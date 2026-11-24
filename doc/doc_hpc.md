@@ -8,6 +8,7 @@ On this page:
 - [Job Resources](#job-resources): wall time, memory, and the other `hpc.*` keys.
 - [GPU Support](#gpu-support): requesting GPUs and partitions.
 - [Post-Job Resource Report](#post-job-resource-report): what a finished SLURM job used.
+- [Why a Job Failed](#why-a-job-failed): checks before submission, and one table of every job's outcome.
 
 !!! note "At a glance"
     - **When you need it:** For head simulations without a local GPU, and whenever you run many simulations.
@@ -98,3 +99,21 @@ After a SLURM job finishes, `hpc_job_report` writes `log_hpc/sub-XXX_job<ID>_rep
 
     For local runs, each BabelBrain run also prints one summary line to the pipeline log, e.g.
     `[memory_summary] BabelBrain: BabelBrain peak=7.2 GB | MATLAB peak=3.1 GB | cgroup peak=10.5 GB, limit=64.0 GB`.
+
+## Why a Job Failed
+
+Before a job is submitted, `prestus_pipeline_start` checks the tools the enabled stages need and the settings that only a late stage reads, so that a run with an invalid value stops in seconds instead of after its acoustic simulation. The settings check stops with `prestus:invalidRunSettings` and lists every problem:
+
+- **Thermal timing:** with `modules.run_heating_sims`, the pulse protocol (`timing.*`) must divide into whole time steps.
+- **ISPPA baseline:** a `transducer.target_isppa_wcm2` with `modules.run_water_baseline: 0` and no calibration ISPPA cannot be met; set `run_water_baseline: auto`.
+- **Output folder:** it must be writable; less than 1 GB free stops the run, and less than 10 GB free warns.
+
+After jobs have run, `hpc_job_triage` reads the scheduler state and each job's SLURM logs, and gives every job one class with its cause: `ok`, `running`, `pending`, `dependency` (waits on a failed job and will never start), `timeout`, `out_of_memory`, `gpu_error`, `matlab_error` (message and the function and line it came from), `python_error`, `node_fail`, `cancelled`, or `failed`.
+
+```matlab
+T = hpc_job_triage('/project/<id>/data/tussim/<study>', Recursive=true);   % every log_hpc folder below
+T = hpc_job_triage(log_dir, Since="2026-11-20", CsvFile="triage.csv");      % one folder, recent jobs
+T = hpc_job_triage([56447388 56447390]);                                    % job IDs
+```
+
+It prints one line per job that needs attention and a count per class. For `timeout` and `out_of_memory`, raise `hpc.timelimit` or `hpc.memorylimit` (the [post-job report](#post-job-resource-report) shows what a similar job used). A `dependency` job never starts: cancel it, fix the job it waits on, and resubmit both. Run it where `sacct` is available (a cluster node); elsewhere the class comes from the logs alone.

@@ -276,6 +276,7 @@ On this page:
 | `check_availability`                    | Verify that a list of files or glob patterns exist on disk |
 | `check_cache_signature`                 | Refuse to reuse a cache built from different settings |
 | `check_layers`                          | Validate requested medium layers against available segmentation values |
+| `check_run_settings`                    | Stop before any computation on settings that would fail a later stage |
 | `check_sidecar_signature`               | Compare a sidecar's recorded settings with the current run's |
 | `check_tool_availability`               | Check that the external tools the requested stages need exist |
 | `compute_ramp_factor`                   | Pulse-average / temporal-peak intensity ratio for a ramped pulse |
@@ -365,11 +366,13 @@ On this page:
 | **Function Name**                       | **Description**                                                                                 |
 |-----------------------------------------|-------------------------------------------------------------------------------------------------|
 | `hpc_add_dependency`                    | Add scheduler job IDs to the jobs a submission waits for |
+| `hpc_classify_job`                      | Classify one scheduler job from its state and log text |
 | `hpc_detect_system`                     | Detect the available HPC job scheduler |
 | `hpc_job_active`                        | True while a scheduler job is queued or running |
 | `hpc_job_info`                          | Build a formatted job-info struct and optionally print it |
 | `hpc_job_name`                          | Generate a standardised HPC job name for a PRESTUS pipeline run |
 | `hpc_job_report`                        | Query scheduler for post-job resource usage and carbon metrics |
+| `hpc_job_triage`                        | Classify the SLURM jobs of a run folder (or a list of job IDs) and say why each failed |
 | `hpc_scratch_finalize`                  | Remove a job's node-local scratch folder |
 | `hpc_scratch_setup`                     | Put the k-Wave .h5 files of a SLURM job on node-local scratch |
 | `hpc_setup_temp_files`                  | Create output/log directories and timestamped temp files |
