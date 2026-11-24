@@ -76,6 +76,9 @@ function [parameters] = prestus_pipeline(parameters, options, legacy_options)
     % Stop before any computation if a tool a requested stage needs is missing
     % (SimNIBS binaries, k-Wave binary, GPU, JVM).
     check_tool_availability(parameters);
+    % ... and on settings that a later stage would reject (thermal timing,
+    % ISPPA baseline, output folder).
+    check_run_settings(parameters);
 
     % ====================================================================
     %% TELEMETRY  (opt-in, fully anonymous)

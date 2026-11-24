@@ -14,7 +14,7 @@ classdef (SharedTestFixtures = {prestus_paths}) test_physics_water < matlab.unit
 % the ISPPA targeting:
 %   - doubling the drive doubles the pressure          (axisymmetric)
 %   - a target ISPPA on an uncalibrated transducer is met in water, and with
-%     modules.run_water_baseline = 0 the run stops instead (axisymmetric)
+%     modules.run_water_baseline = 0 the run stops before simulating (axisymmetric)
 %
 % Tags:
 %   'physics_axisym'  2D axisymmetric grid (kspaceFirstOrderAS, 0.5 mm), CPU, minutes
@@ -83,8 +83,9 @@ classdef (SharedTestFixtures = {prestus_paths}) test_physics_water < matlab.unit
         end
 
         function test_axisym_unmet_target_stops_run(tc)
+            % Stopped by the settings check before any simulation (CHECK_RUN_SETTINGS)
             tc.verifyError(@() tc.run_case('axisym', struct('target', 20, 'baseline', 0)), ...
-                'prestus:isppa:noBaseline');
+                'prestus:invalidRunSettings');
         end
 
     end
