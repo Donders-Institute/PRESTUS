@@ -1,6 +1,7 @@
 """Launcher script, MATLAB commands and the Run page."""
 
 import os
+import re
 import stat
 import subprocess
 from pathlib import Path
@@ -37,12 +38,63 @@ def test_plantus_script(tmp_path, prestus_root):
     assert "'placement.plantus.interactive', 0;" in launcher.plantus_script(study, prestus_root, False)
 
 
+def batch_text(argv):
+    """Text of the script a -sd <folder> -batch <name> command starts."""
+    assert argv[1] == "-sd" and argv[3] == "-batch" and len(argv) == 5
+    return (Path(argv[2]) / f"{argv[4]}.m").read_text()
+
+
 def test_commands_wrap_sentinels(tmp_path, prestus_root):
     argv = launcher.validate_command("/x/matlab", tmp_path / "config_a.yaml", prestus_root)
-    assert argv[:2] == ["/x/matlab", "-batch"]
-    assert launcher.OK_SENTINEL in argv[2] and launcher.FAIL_SENTINEL in argv[2]
+    text = batch_text(argv)
+    assert launcher.OK_SENTINEL in text and launcher.FAIL_SENTINEL in text
+    assert "load_parameters('config_a.yaml'" in text
     run = launcher.run_command("/x/matlab", tmp_path / "run_a.m")
-    assert run[1] == "-sd" and "run('" in run[-1]
+    assert argv[0] == run[0] == "/x/matlab"
+    assert Path(run[2]) == tmp_path.resolve() and f"run('{(tmp_path / 'run_a.m').resolve()}')" in batch_text(run)
+
+
+def test_every_batch_command_is_a_bare_script_name(tmp_path, prestus_root):
+    """Each -batch builder passes only a script name (an identifier), so a launcher wrapper
+    that re-splits -batch's argument at spaces cannot break it; the script holds the
+    statements and deletes itself first."""
+    from prestus_nexus import bridge, remote
+    study = tmp_path / "my study's" / "config_a.yaml"
+    study.parent.mkdir()
+    study.write_text("{}\n")
+    cmds = {
+        "validate": launcher.validate_command("/x/matlab", study, prestus_root),
+        "run": launcher.run_command("/x/matlab", study.with_name("run_a.m")),
+        "study_dry_run": launcher.study_dry_run_command("/x/matlab", study, prestus_root),
+        "group_report": launcher.group_report_command("/x/matlab", study, prestus_root),
+        "bridge": bridge.bridge_command("/x/matlab", prestus_root, tmp_path / "bridge"),
+    }
+    for what, argv in cmds.items():
+        assert argv[4].isidentifier() and len(argv[4]) <= 63, what
+        text = batch_text(argv)
+        assert text.startswith("delete([mfilename('fullpath') '.m']);"), what
+    r = remote.RemoteHost("h", path_map=[(str(tmp_path), "/project/x")], prestus_root="/project/x/PRESTUS")
+    cmd = remote.submit_command(r, study, prestus_root)[-1]
+    name = re.search(r"-batch (nexus_batch_[0-9a-f]{12})", cmd).group(1)
+    assert name.isidentifier() and (study.parent / f"{name}.m").is_file()
+
+
+@pytest.mark.skipif(os.name == "nt", reason="POSIX shell wrapper")
+def test_batch_command_survives_resplitting_wrapper(tmp_path, prestus_root):
+    """A matlab wrapper that re-splits its arguments (as a cluster's module/scheduler
+    script does) still receives -batch and one script name; negative control: the old
+    inline statement arrives in pieces."""
+    fake = tmp_path / "matlab"
+    fake.write_text('#!/bin/sh\nset -- $*\nprintf "%s\\n" "$#" "$@"\n')   # unquoted $*: re-split
+    fake.chmod(fake.stat().st_mode | stat.S_IEXEC)
+    study = tmp_path / "config_a.yaml"
+    study.write_text("{}\n")
+    out = subprocess.run(launcher.validate_command(str(fake), study, prestus_root),
+                         capture_output=True, text=True, timeout=30).stdout.split("\n")
+    assert out[0] == "4" and out[3] == "-batch" and out[4].startswith("nexus_batch_")
+    old = subprocess.run([str(fake), "-batch", launcher._wrapped("a = 1; disp(a)")],
+                         capture_output=True, text=True, timeout=30).stdout.split("\n")
+    assert int(old[0]) > 2
 
 
 MATLAB = launcher.find_matlab()
@@ -130,12 +182,13 @@ def test_matlab_gui_commands(tmp_path, prestus_root):
 
 @pytest.mark.matlab
 @pytest.mark.skipif(MATLAB is None, reason="MATLAB not available")
-def test_matlab_gui_entry_points_exist(prestus_root):
+def test_matlab_gui_entry_points_exist(prestus_root, tmp_path):
     # the GUIs themselves need a display; check the functions resolve and take our inputs
     body = (f"addpath(genpath(fullfile('{prestus_root}', 'functions'))); "
             "assert(~isempty(which('neuronav_gui')) && nargin('neuronav_gui') == 1); "
             "assert(~isempty(which('calibration_gui')) && nargin('calibration_gui') == 1)")
-    proc = subprocess.run([MATLAB, "-batch", body], capture_output=True, text=True, timeout=600)
+    proc = subprocess.run(launcher.batch_command(MATLAB, body, tmp_path),
+                          capture_output=True, text=True, timeout=600)
     assert proc.returncode == 0, proc.stdout[-2000:] + proc.stderr[-2000:]
 
 

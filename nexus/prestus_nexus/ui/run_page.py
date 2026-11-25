@@ -685,8 +685,9 @@ class RunPage(QWidget):
             body = launcher.kwave_drive_submit_body(r_script, r_mat, r_cfg,
                                                     remote.remote_root(self.window.prestus_root))
             r_dir = str(PurePosixPath(r_script).parent)
-            argv = remote.ssh(f"cd {shlex.quote(r_dir)} && {remote.matlab} -batch "
-                              f"{shlex.quote(launcher._wrapped(body))}")
+            name = launcher.batch_script(body, Path(script).parent)   # r_dir on the host
+            argv = remote.ssh(f"cd {shlex.quote(r_dir)} && {remote.matlab} -sd {shlex.quote(r_dir)} "
+                              f"-batch {name}")
             self.job_remote = remote
         else:
             if self.scheduler is None:

@@ -265,8 +265,9 @@ def submit_command(remote: RemoteHost, study: Path, prestus_root: Path,
     body = (f"addpath(genpath(fullfile({launcher._q(rroot)}, 'functions'))); "
             f"parameters = load_parameters({launcher._q(study.name)}, {launcher._q(str(rdir))}{cell}); "
             f"{extra + ' ' if extra else ''}{' '.join(opts) + ' ' if opts else ''}{start}")
-    matlab = f"{remote.matlab} -batch {shlex.quote(launcher._wrapped(body))}"
-    return remote.ssh(f"cd {shlex.quote(str(rdir))} && {matlab}")
+    # the script goes into the study folder, which the host sees as rdir (path_map)
+    name = launcher.batch_script(body, study.parent)
+    return remote.ssh(f"cd {shlex.quote(str(rdir))} && {remote.matlab} -sd {shlex.quote(str(rdir))} -batch {name}")
 
 
 def probe_command(remote: RemoteHost, prestus_root: Path) -> list[str]:

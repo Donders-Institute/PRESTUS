@@ -6,6 +6,7 @@ import datetime as _dt
 import glob
 import os
 import shutil
+import uuid
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -201,6 +202,27 @@ def _wrapped(body: str) -> str:
             f"fprintf(2, '%s\\n', getReport(err, 'extended', 'hyperlinks', 'off')); exit(1); end")
 
 
+def batch_script(body: str, folder: Path, wrapped: bool = True) -> str:
+    """Write MATLAB statements to a one-off script in folder; return its name.
+
+    Started as ``matlab -sd <folder> -batch <name>``: a bare script name reaches MATLAB
+    intact through launcher wrappers that re-split -batch's argument at spaces (e.g. a
+    cluster's module or scheduler ``matlab`` script). The script deletes itself when
+    it starts; MATLAB has read it by then."""
+    folder = Path(folder)
+    folder.mkdir(parents=True, exist_ok=True)
+    name = f"nexus_batch_{uuid.uuid4().hex[:12]}"
+    text = ("delete([mfilename('fullpath') '.m']);\n"
+            + (_wrapped(body) if wrapped else body) + "\n")
+    write_text_atomic(folder / f"{name}.m", text)
+    return name
+
+
+def batch_command(matlab: str, body: str, folder: Path, wrapped: bool = True) -> list[str]:
+    """matlab -sd <folder> -batch <script> running body (see batch_script)."""
+    return [matlab, "-sd", str(folder), "-batch", batch_script(body, folder, wrapped)]
+
+
 def validate_command(matlab: str, study: Path, prestus_root: Path) -> list[str]:
     """Load the config with load_parameters only (no simulation)."""
     study = Path(study).resolve()
@@ -208,12 +230,12 @@ def validate_command(matlab: str, study: Path, prestus_root: Path) -> list[str]:
             f"p = load_parameters({_q(study.name)}, {_q(study.parent)}); "
             "fprintf('Loaded: subject %d, %d transducer(s), medium %s\\n', "
             "p.subject_id, numel(p.transducer), string(p.simulation.medium))")
-    return [matlab, "-batch", _wrapped(body)]
+    return batch_command(matlab, body, study.parent)
 
 
 def run_command(matlab: str, launcher: Path) -> list[str]:
     launcher = Path(launcher).resolve()
-    return [matlab, "-sd", str(launcher.parent), "-batch", _wrapped(f"run({_q(launcher)})")]
+    return batch_command(matlab, f"run({_q(launcher)})", launcher.parent)
 
 
 # ── PRESTUS' MATLAB GUIs (need an interactive MATLAB session, not -batch) ──
@@ -275,7 +297,7 @@ def study_dry_run_command(matlab: str, study: Path, prestus_root: Path) -> list[
     study = Path(study).resolve()
     body = (f"addpath(genpath(fullfile({_q(prestus_root)}, 'functions'))); "
             f"prestus_study_start({_q(study)}, 'DryRun', true)")
-    return [matlab, "-batch", _wrapped(body)]
+    return batch_command(matlab, body, study.parent)
 
 
 def group_report_command(matlab: str, study: Path, prestus_root: Path) -> list[str]:
@@ -284,7 +306,7 @@ def group_report_command(matlab: str, study: Path, prestus_root: Path) -> list[s
     body = (f"addpath(genpath(fullfile({_q(prestus_root)}, 'functions'))); "
             f"rp = prestus_group_report_start({_q(study)}); "
             "if isempty(rp), error('no group report was written'); end")
-    return [matlab, "-batch", _wrapped(body)]
+    return batch_command(matlab, body, study.parent)
 
 
 # ── Localite batch ingestion and the k-Wave drive check (long: Run tab, not the bridge) ──
