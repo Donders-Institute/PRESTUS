@@ -75,8 +75,19 @@ With the default `model: none`, the check is a warning, not a model of the air: 
 
 With `headmodel.air_cavities.model: pressure_off`, the solvers hold the pressure inside the cavities at zero, as BabelBrain does with its air mask. A pressure-release region reflects nearly all incoming sound with inverted sign, so the field beyond a sinus includes its shadow. The report then says that the air was modelled instead of flagging it.
 
+To simulate the air, set the model in your study configuration; the cavities come from `source` as for the check:
+
+```yaml
+headmodel:
+  air_cavities:
+    source: simnibs      # default; or segmentation, hu
+    model: pressure_off
+```
+
+With jwave, also set `jwave.solver: helmholtz` and `jwave.helmholtz_operator: conservative`. In the Nexus, the setting is **Simulate air (experimental)**.
+
 !!! warning "Experimental"
-    Validated in 2D against a flat-interface reflection and across backends, not yet against measurements.
+    Validated against a flat-interface reflection and on layered phantoms (water, skin, brain) with a sphere or a slab of air in front of the focus, in 2D and 3D; not yet against measurements. In 3D, k-Wave (elastic included) and jwave reproduce the reference k-Wave field change caused by the air to within 10 % (relative L2 difference of the air/no-air pressure maps). BabelBrain does so for the slab but differs by 18 % for the sphere: it resamples the air onto its own grid, which makes the sphere about 6 % smaller.
 
 - **k-Wave** (MATLAB, C++, elastic): the air voxels become a Dirichlet pressure source with a zero signal. k-Wave takes one pressure-source mode per run, so the transducer becomes a velocity source along its bowl normals (amplitude p/ρc), in the free-water baseline too, so ISPPA targeting compares the same source model. Annular transducers only; no axisymmetric grids or time reversal.
 - **jwave**: the conservative Helmholtz solver (`jwave.solver: helmholtz`, `jwave.helmholtz_operator: conservative`) solves with zero pressure in air.
