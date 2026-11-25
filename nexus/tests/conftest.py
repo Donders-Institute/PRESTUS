@@ -74,6 +74,21 @@ def _fresh_caches(monkeypatch, tmp_path_factory):
     monkeypatch.setenv("PRESTUS_NEXUS_CACHE", str(tmp_path_factory.mktemp("nexus_cache")))
 
 
+_HOST_SCHEDULER = None
+
+
+@pytest.fixture(autouse=True)
+def _no_host_scheduler(monkeypatch):
+    """Tests see no SLURM/qsub, whatever the host has: on a cluster node sbatch is on PATH,
+    and 'Run on: auto' would then submit real jobs instead of the local path a test expects.
+    Tests that need a scheduler patch it themselves (their monkeypatch wins)."""
+    global _HOST_SCHEDULER
+    from prestus_nexus import jobs
+    if _HOST_SCHEDULER is None:
+        _HOST_SCHEDULER = jobs.scheduler          # the real detection, for its own test
+    monkeypatch.setattr(jobs, "scheduler", lambda: None)
+
+
 @pytest.fixture(autouse=True)
 def _no_modal_dialogs(monkeypatch):
     """Offscreen, a modal dialog would block forever: fail instead.
