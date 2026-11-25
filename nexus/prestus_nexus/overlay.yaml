@@ -265,9 +265,9 @@ fields:
   placement.heuristic.mni_target_mm: {kind: vec3, unit: MNI mm}
   placement.heuristic.target_name: {kind: str}
   placement.heuristic.save_localite_t1: {kind: bool}
-  placement.heuristic.left_ear_center: {kind: vec3, unit: voxels}
-  placement.heuristic.right_ear_center: {kind: vec3, unit: voxels}
-  placement.heuristic.ear_radius: {unit: mm}
+  placement.ears.posterior_shift_mm: {unit: mm}
+  placement.ears.search_radius_mm: {unit: mm}
+  placement.ears.opening_radius_mm: {unit: mm}
   placement.heuristic.dist_close: {unit: mm}
   placement.mni: {visible_if: {key: placement.mode, in: [mni]}}
   placement.mni.trans_pos_mm: {kind: vec3, unit: MNI mm}
@@ -528,6 +528,9 @@ deprecated:
   calibration.weights: {use: calibration.opt_weights, kind: convert, convert: calibration_weights, since: v0.6.0, note: "the meaning is inverted (now 0 = uniform, w >= 1 = Gaussian with SD = centre/w); set calibration.opt_weights"}
   calibration.path_input_phase: {use: [], kind: removed, since: v0.7.0, note: "no longer read"}
   calibration.submit_medium: {use: [], kind: removed, since: v0.6.0, note: "calibration runs use platform"}
+  placement.heuristic.ear_radius: {use: [], kind: removed, since: v0.7.0, note: "the outer ear is found from the SimNIBS fiducials: placement.ears.avoid_in_heuristic"}
+  placement.heuristic.left_ear_center: {use: [], kind: removed, since: v0.7.0, note: "the outer ear is found from the SimNIBS fiducials: placement.ears.avoid_in_heuristic"}
+  placement.heuristic.right_ear_center: {use: [], kind: removed, since: v0.7.0, note: "the outer ear is found from the SimNIBS fiducials: placement.ears.avoid_in_heuristic"}
   calibration.save_in_calibration_folder: {use: [], kind: removed, since: v0.7.0, note: "outputs go to calibration.path_output, path_output_profiles, and library_path"}
   calibration.interpolateToEP: {use: [], kind: removed, since: v0.6.0, note: "v0.5.0 overwrote it before use, so it had no effect"}
   calibration.fit_velocity_to_intensity: {use: [], kind: removed, since: v0.6.1, note: "the drive scales with sqrt(ISPPA)"}
@@ -1140,9 +1143,11 @@ display:
   placement.heuristic.mni_target_mm: {label: Target (MNI), advanced: false}
   placement.heuristic.target_name: {label: Target name, advanced: false}
   placement.heuristic.dist_close: {label: Minimum distance to target, help: Minimum allowed transducer-to-target distance of candidate positions.}
-  placement.heuristic.ear_radius: {label: Ear exclusion radius, help: Candidate positions within this radius of the ear centres are excluded.}
-  placement.heuristic.left_ear_center: {label: Left ear centre, help: Voxel position of the left ear centre (empty = estimated).}
-  placement.heuristic.right_ear_center: {label: Right ear centre, help: Voxel position of the right ear centre (empty = estimated).}
+  placement.ears.ignore_in_clearance: {label: Ignore the outer ear in the clearance check, help: "The outer ear folds under a transducer, so the run does not stop when only the ear lies behind the exit plane."}
+  placement.ears.avoid_in_heuristic: {label: Avoid the outer ear, help: Heuristic placement drops candidate positions whose transducer would cover the outer ear.}
+  placement.ears.posterior_shift_mm: {label: Ear point shift, help: "The ear point is the SimNIBS preauricular fiducial (LPA, RPA) moved this far towards posterior, as in PlanTUS."}
+  placement.ears.search_radius_mm: {label: Ear search radius, help: Skin within this distance of an ear point can count as outer ear.}
+  placement.ears.opening_radius_mm: {label: Ear opening radius, help: "Skin thinner than this ball's diameter that sticks out of the head counts as outer ear."}
   placement.heuristic.save_localite_t1: {label: Save Localite-aligned T1}
   placement.heuristic.criterion_intersection: {label: Max. beam intersection criterion, help: Maximum fraction of the beam path that may intersect excluded tissue.}
   placement.heuristic.criterion_skin_mean: {label: Skin mean criterion, help: Limit on the mean skin value along the beam entry (empty = no limit).}

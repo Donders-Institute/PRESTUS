@@ -356,6 +356,15 @@ placement:
   skin_gap_mm: 5    # Gap between scalp and transducer exit plane along the beam axis [mm] (e.g. gel pad),
                     #   for heuristic, mni, plantus and tus_entry placement and their time-reversal pose search. The exit plane is
                     #   curv_radius_mm - dist_geom_ep_mm in front of the bowl apex (BabelBrain's SkinDistance).
+  max_head_overlap_mm: 1 # Stop the run when head tissue lies more than this far behind a transducer's exit plane
+                    #   (inside the bowl or housing), within the aperture, for every placement mode [mm].
+                    #   The error gives the outward shift; covers voxelisation of the scalp at the exit plane.
+  ears:                 # Outer ear (pinna), found from the SimNIBS fiducials and the head's shape
+    ignore_in_clearance: 1 # 1: leave the pinna out of the max_head_overlap_mm check (it folds under a transducer); 0: whole head
+    avoid_in_heuristic: 1  # 1: heuristic placement drops candidates whose transducer would cover the pinna; 0: keep them
+    posterior_shift_mm: 15 # Ear point = SimNIBS fiducial LPA/RPA moved this far posterior (as PlanTUS) [mm]
+    search_radius_mm: 40   # Pinna searched within this distance of each ear point [mm]
+    opening_radius_mm: 8   # Ball of the morphological opening; skin thinner than its diameter counts as pinna [mm]
   manual:
     coordinate_space: 'voxel' # Space of transducer.trans_pos / focus_pos in mode='manual':
                               #   'voxel' (1-based T1 voxel indices) |
@@ -391,10 +400,7 @@ placement:
     mni_target_mm: []    # [x y z] MNI coordinate of the sonication target (required for mode='heuristic')
     target_name: ''      # Label string for the target, used in output filenames (required for mode='heuristic')
     dist_close: []       # [mm]
-    ear_radius: 35       # [mm]
     save_localite_t1: false # Save Localite-aligned T1 output for header correction?
-    left_ear_center: []  # [image voxels]
-    right_ear_center: [] # [image voxels]
     criterion_intersection: 0.05 # [fraction]
     criterion_skin_mean: []   # [quantile]
     criterion_skull_mean: []  # [quantile]

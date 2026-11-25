@@ -27,6 +27,8 @@ PRESTUS v0.7 adds the PRESTUS Nexus as the interface to configure, check, and ru
 - Coherent multi-transducer runs scale each transducer to its own `transducer(k).target_isppa_wcm2`; ISPPA sweeps with coherent runs stop with an error
 - `io.overwrite_files: always` re-runs the output stages of chained pipelines (async, multi-ISPPA, uncertainty); new `force` also re-runs their intermediate stages
 - `placement.reuse: auto` reuses a recorded heuristic, PlanTUS, or TUS_entry placement with matching settings, also under `io.overwrite_files: always`
+- A transducer with head tissue more than `placement.max_head_overlap_mm` (1 mm) behind its exit plane stops the run, in every placement mode (the outer ear, found from the SimNIBS fiducials, is left out when it alone fails the check, `placement.ears.ignore_in_clearance`); the Nexus placement viewer moves such a transducer outward to the scalp gap
+- Heuristic placement drops candidates whose transducer would cover the outer ear, found from the SimNIBS fiducials (`placement.ears.avoid_in_heuristic`, default on); `placement.heuristic.ear_radius`, `left_ear_center`, and `right_ear_center` are removed
 - Caches and stage outputs (pseudo-CT, placement runs, T1w pressure maps) record the settings and segmentation they were built from; reuse with other settings stops the run (`io.cache_signature_check`)
 
 **Configs and scripts**

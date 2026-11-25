@@ -7,7 +7,7 @@ When only a target is known, the transducer position still has to be chosen, and
 On this page:
 
 - [Candidate Table](#candidate-table): the metrics computed for every candidate position.
-- [Ear Exclusion Zones](#ear-exclusion-zones): optionally excluding candidates over the ears.
+- [Avoiding the Ears](#avoiding-the-ears): dropping candidates whose transducer would cover the outer ear.
 - [Position Selection](#position-selection): the selection criteria and the coordinate output.
 - [Placement Figures](#placement-figures): the overview and T1 overlay figures.
 - [Localite Planning Image](#localite-planning-image): a header-adjusted T1 for [Localite](https://www.localite.de/en/).
@@ -48,9 +48,9 @@ The search converts the target to subject space with SimNIBS tools, finds candid
 |`mean_dist_skull`| Mean distance from **all** voxels in the plane to the nearest skull boundary. | Average clearance between the plane and skull. |
 |`var_dist_skull` | Variance of distances to the skull boundary. | Irregularity of skull spacing within the beam footprint. |
 
-## Ear Exclusion Zones
+## Avoiding the Ears
 
-Optional. Transducer locations over the ears are not wanted. Candidates within `placement.heuristic.ear_radius` (radius of the no-go zone in voxels, default 35) around `left_ear_center` and `right_ear_center` (approximate ear coordinates, voxels) are removed when the centres are set.
+A transducer over the ear would rest on the pinna, not on the scalp. PRESTUS marks the outer ear automatically, from the SimNIBS fiducials and the shape of the head (see [how the outer ear is found](doc_placement.md)). A candidate covers the ear when outer-ear tissue lies inside its aperture, from 10 mm behind the bowl apex to 20 mm in front of the exit plane. With `placement.ears.avoid_in_heuristic` (default on), such candidates are dropped before the position is selected; the candidate table lists the covered ear volume as `ear_ml`. Without the fiducials (segmentations from before SimNIBS 4), no candidate is dropped and the log says why.
 
 ## Position Selection
 

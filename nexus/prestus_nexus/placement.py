@@ -341,6 +341,53 @@ def snap_to_scalp(seg: Volume, focus, towards_transducer, bowl: Bowl, gap_mm: fl
     return exit_pt + d * (gap_mm + bowl.offset)
 
 
+def head_clearance(seg: Volume, trans, focus, bowl: Bowl, behind_mm: float = 10.0,
+                   ahead_mm: float = 30.0, step: float = 1.0) -> float:
+    """Signed distance [mm] from the exit plane to the nearest head voxel (label > 0) within
+    the aperture, along the beam: negative when head tissue lies behind the exit plane
+    (inside the bowl or the housing, up to behind_mm behind the apex); nan when no head lies
+    within ahead_mm in front. The same measure as PRESTUS's tp_head_clearance, which stops
+    a run past placement.max_head_overlap_mm."""
+    trans = np.asarray(trans, float)
+    axis = _unit(np.asarray(focus, float) - trans)
+    u, v = _orthonormal(axis)
+    R = bowl.aperture / 2
+    r = np.arange(-R, R + 1e-9, step)
+    a, b = np.meshgrid(r, r, indexing="ij")
+    disk = a[a ** 2 + b ** 2 <= R ** 2], b[a ** 2 + b ** 2 <= R ** 2]
+    disk = np.outer(disk[0], u) + np.outer(disk[1], v)
+    s = np.arange(-(bowl.offset + behind_mm), ahead_mm + 1e-9, step / 2)
+    centres = trans + np.outer(bowl.offset + s, axis)
+    head = seg.sample((centres[:, None, :] + disk[None, :, :]).reshape(-1, 3)) > 0
+    head = head.reshape(len(s), len(disk)).any(axis=1)
+    return float(s[np.argmax(head)]) if head.any() else math.nan
+
+
+def keep_outside(seg: Volume, trans, focus, bowl: Bowl, gap_mm: float) -> tuple[np.ndarray, float] | None:
+    """When the exit plane lies inside the head (head_clearance < 0), the apex moved outward
+    along the beam axis so that the exit plane sits gap_mm (at least 0) off the skin, with
+    the distance moved [mm]; None when the transducer is outside the head (or no head is
+    in reach). The beam direction stays; the focus point is not moved."""
+    behind = 10.0
+    gap = head_clearance(seg, trans, focus, bowl, behind_mm=behind, ahead_mm=0.0)
+    if not math.isfinite(gap) or gap >= 0:
+        return None
+    trans = np.asarray(trans, float)
+    out = _unit(trans - np.asarray(focus, float))
+    target = max(gap_mm, 0.0)
+    moved = 0.0
+    for _ in range(40):
+        gap = head_clearance(seg, trans + out * moved, focus, bowl, behind_mm=behind,
+                             ahead_mm=target + 1.0)
+        if not math.isfinite(gap) or gap >= target - 0.5:
+            break
+        if gap <= -(bowl.offset + behind) + 1e-9:
+            moved -= gap       # head fills the checked depth: step back by it, measure again
+        else:
+            moved += target - gap
+    return trans + out * moved, moved
+
+
 # ── Beam QC (same measures as the placement comparison) ──────────────────
 
 BONE_LABELS = (4, 7, 8)       # SimNIBS charm: bone, compact bone, spongy bone

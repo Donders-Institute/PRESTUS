@@ -231,6 +231,10 @@ On this page:
 | `air_cavity_charm`                      | Internal air from the SimNIBS charm atlas labelling, on the simulation grid |
 | `air_cavity_mask`                       | Internal air cavities (sinuses, mastoid air cells) on the simulation grid |
 | `autopad_grid_for_transducers`          | Expand grid if any transducer/focus position falls outside |
+| `ear_mask`                              | Outer-ear (pinna) voxels on the simulation grid |
+| `ear_options`                           | placement.ears with its defaults |
+| `ear_points_grid`                       | Ear points from the SimNIBS fiducials, in simulation-grid voxels |
+| `ear_points_ras`                        | Ear points from the SimNIBS fiducials, in subject RAS |
 | `export_placement`                      | Write the placed transducer poses for other tools (placement.export_formats) |
 | `head_model_load_or_build`              | Pose-independent head model of one subject, built once and cached |
 | `head_model_place`                      | Simulation grid of one transducer placement from the shared head model |
@@ -615,6 +619,7 @@ On this page:
 | `annular_aperture_points`               | Sample points on the radiating surface of a curved annular array |
 | `annular_bowl_depth_mm`                 | Distance from the transducer position (bowl apex) to the exit plane |
 | `annular_geometric_phases`              | Ring phases that steer a curved annular array to a point, in water |
+| `check_transducer_head_clearance`       | Stop a run whose transducer lies inside the head |
 | `convert_to_element_pos`                | Generate element positions for matrix transducers |
 | `exit_plane_depth_mm`                   | Distance from the bowl apex to the exit plane used for placement |
 | `extract_element_pos`                   | Read matrix transducer element positions from file |
@@ -629,12 +634,13 @@ On this page:
 | `reciprocity_pose_candidates`           | Transducer poses around the planned one, for scoring on one reverse field |
 | `reciprocity_score_poses`               | Score transducer poses on one reverse field (acoustic reciprocity) |
 | `tp_candidate_mesh`                     | Build coordinate mesh and candidate transducer geometry |
+| `tp_ear_candidates`                     | Outer ear under each heuristic candidate; drop those that cover it |
 | `tp_evaluate_candidate_positions`       | Evaluate candidate transducer positions on skull surface |
 | `tp_find_initial_candidate`             | Find an initial candidate transducer position on the skull surface |
+| `tp_head_clearance`                     | Gap between a transducer's exit plane and the head, within its aperture |
 | `tp_plot_candidate_positions`           | Plot transducer candidate positions on a skull surface slice |
 | `tp_plot_geometry_overlay`              | Visualise transducer geometry on a skin segmentation slice |
 | `tp_plot_heuristic_position`            | Create visualisation of heuristic transducer placement |
-| `tp_remove_ear_locations`               | Exclude candidate positions near ear centres |
 | `tp_scalp_boundary`                     | Outer (scalp) boundary voxels of a segmented head volume |
 | `tp_select_heuristic_position`          | Select optimal transducer position and export Localite coordinates |
 | `transducer_analyze_position`           | Compute geometric and statistical measures for a transducer position |

@@ -106,9 +106,9 @@ else
     tpos = readtable(tpos_output_file, 'Delimiter', ',');
 end
 
-%% [Optional] Remove ear locations
+%% Outer ear under each candidate (placement.ears.avoid_in_heuristic removes those)
 
-[tpos] = tp_remove_ear_locations(parameters, tpos);
+tpos = tp_ear_candidates(tpos, img, img_header, parameters, m2m_folder, voxel_size);
 
 %% Select heuristic transducer position
 

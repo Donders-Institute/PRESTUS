@@ -17,6 +17,21 @@ On this page:
 
 PRESTUS works with the transducer (`transducer.trans_pos`) and the target (`transducer.focus_pos`) as voxels of the T1w planning image. The transducer coordinate is the bowl apex, not the [exit plane](doc_glossary.md#exit-plane) of a curved transducer. All modes put the exit plane `curv_radius_mm − dist_geom_ep_mm` in front of the apex ([BabelBrain](https://github.com/ProteusMRIgHIFU/BabelBrain)'s `FocalLength − NaturalOutPlaneDistance`) and, where they place the transducer on the scalp, leave `placement.skin_gap_mm` (default 5 mm) between scalp and exit plane. You can enter both points directly (in voxels, subject RAS mm, or MNI mm), or let a placement mode derive them.
 
+Whatever the mode, a run stops after the grid stage if head tissue lies more than `placement.max_head_overlap_mm` (default 1 mm) behind the exit plane within the transducer's aperture. The error gives the outward shift and the corrected apex.
+
+The outer ear does not count towards this limit (`placement.ears.ignore_in_clearance`, default on): the pinna folds under a transducer, so a bowl whose rim rests on the ear is not inside the head. When the check would fail, PRESTUS marks the outer ear and measures again without it. The log gives both gaps and the ear volume. The ear stays in the simulated medium.
+
+??? note "How the outer ear is found"
+    PRESTUS marks the outer ear automatically on the simulation grid, from the segmentation alone:
+
+    1. **Ear point.** SimNIBS charm writes the preauricular fiducials LPA and RPA to `m2m_sub-XXX/eeg_positions/Fiducials.csv`. Each is moved 15 mm posterior (`posterior_shift_mm`), as [PlanTUS](doc_placement_plantus.md) does to centre its ear no-go zone, and mapped to the grid like the transducer positions.
+    2. **Search region.** Only skin within 40 mm of an ear point can be ear (`search_radius_mm`).
+    3. **Solid head.** Everything except the outside water: the water connected to the water voxel farthest from any tissue. Enclosed water (air cells, CSF) thus counts as head, and so does water that lies closer to brain than to skin, which is CSF that reaches the outside through gaps in the segmented skull. Without this, scalp and skull would form a thin shell that the next step strips away.
+    4. **Thin structures.** A morphological opening of the solid head with a ball of radius 8 mm (`opening_radius_mm`), an erosion followed by a dilation, keeps every region the ball fits into and removes structures thinner than its 16 mm diameter. The skin it removes within the search region is a candidate.
+    5. **Outer ear.** Per ear point, the largest connected (6-neighbourhood) candidate region.
+
+    The fiducials need a SimNIBS 4 segmentation. Without them, the check measures the whole head and the log says why. The defaults were set on one adult head at 0.75 mm resolution, where they mark about 5.5 ml per ear; smaller opening radii left part of the ear in place.
+
 ## Choosing a Placement Mode
 
 | Mode | Primary objective | Requires |

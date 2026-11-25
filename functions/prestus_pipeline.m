@@ -205,6 +205,8 @@ function [parameters] = prestus_pipeline(parameters, options, legacy_options)
 
     [parameters, planimg, medium_masks, segmentation, bone_mask, pseudoCT, trans_pos, focus_pos] = ...
         grid_stage(parameters);
+    % No transducer inside the head (placement.max_head_overlap_mm), whatever the placement mode
+    check_transducer_head_clearance(parameters, medium_masks, planimg);
     % Internal air from the charm atlas labelling (headmodel.air_cavities.source
     % 'simnibs', the default), mapped like the segmentation; [] for every other
     % source and when the acoustic analysis does not run

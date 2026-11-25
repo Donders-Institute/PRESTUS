@@ -70,6 +70,7 @@ class PlacementPage(QWidget):
     def __init__(self, model: ConfigModel, parent: QWidget | None = None, history: History | None = None):
         super().__init__(parent)
         self.position_source = ""         # where a non-manual position came from (banner)
+        self.snap_note = ""               # banner line after an automatic snap out of the head
         # Import trajectory of a Localite XML asks MATLAB for its series (MainWindow sets these)
         self.bridge_getter = None         # MainWindow.bridge: the shared MATLAB session
         self.saved_config_getter = None   # saves the study config, returns its path (or None)
@@ -200,8 +201,9 @@ class PlacementPage(QWidget):
                           "setting lands on the target.")
         a_axis.triggered.connect(self._place_on_axis)
         more.addSeparator()
-        self.gap = QDoubleSpinBox(minimum=-20, maximum=50, value=5, singleStep=0.5, suffix=" mm")
-        self.gap.setToolTip("Distance between scalp and exit plane that 'Snap to scalp' leaves")
+        self.gap = QDoubleSpinBox(minimum=0, maximum=50, value=5, singleStep=0.5, suffix=" mm")
+        self.gap.setToolTip("Distance between scalp and exit plane that 'Snap to scalp' leaves, and the "
+                            "automatic snap when a placement puts the exit plane inside the head")
         more.addAction(self._menu_row("Scalp gap", self.gap, more))
         more.setToolTipsVisible(True)
         self.more_btn.clicked.connect(lambda: self._popup(more, self.more_btn))
@@ -674,12 +676,37 @@ class PlacementPage(QWidget):
     def _write(self, key: str, ras: np.ndarray) -> None:
         self._finish_load()
         self._record("Move " + ("focus" if key == "focus_pos" else "transducer"))
+        self._set_position(key, ras)
+        self._keep_outside()
+        self.changed.emit()
+
+    def _set_position(self, key: str, ras: np.ndarray) -> None:
         if self._space() == "ras":
             value = [round(float(c), 2) for c in ras]
         else:
             value = pl.ras_to_prestus_voxel(self.t1, ras)
         self.model.set(f"{TX}.{key}", value, self.ti)
-        self.changed.emit()
+
+    def _keep_outside(self) -> None:
+        """Never leave the transducer inside the head: when a click, typed position, import,
+        or focus move puts head tissue behind the exit plane, move the transducer outward
+        along the beam to the scalp gap (part of the same undo step). PRESTUS stops such a
+        run (placement.max_head_overlap_mm)."""
+        self.snap_note = ""
+        trans, focus = self.positions()
+        bowl = self._bowl()
+        if self.seg is None or trans is None or focus is None or bowl is None \
+                or np.linalg.norm(focus - trans) == 0:
+            return
+        res = pl.keep_outside(self.seg, trans, focus, bowl, self.gap.value())
+        if res is None:
+            return
+        apex, moved = res
+        self._set_position("trans_pos", apex)
+        self.snap_note = (f"The exit plane was inside the head: the transducer moved {moved:.1f} mm "
+                          f"outward along the beam, to {max(self.gap.value(), 0):g} mm off the scalp "
+                          "(Scalp gap under More). 'Set focal depth to target' moves the focus back "
+                          "onto the target.")
 
     # ── undo / redo ─────────────────────────────────────────────────────
     def _record(self, label: str = "Placement change") -> None:
@@ -694,6 +721,7 @@ class PlacementPage(QWidget):
         self.history.redo()
 
     def _history_restored(self, _label: str) -> None:
+        self.snap_note = ""
         self._cursor_set_by_user = False
         if self.history.parent() is self:  # standalone; in the main window every page refreshes
             self.changed.emit()
@@ -821,6 +849,8 @@ class PlacementPage(QWidget):
         if self.seg is None:
             msgs.append("No segmentation (m2m_sub-XXX/final_tissues.nii.gz): no tissue overlay "
                         "and no scalp snapping.")
+        if self.snap_note:
+            msgs.append(self.snap_note)
         self._set_banner(level, msgs)
         self.fov_diam.blockSignals(True)
         self.fov_len.blockSignals(True)

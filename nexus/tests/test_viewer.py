@@ -84,13 +84,44 @@ def test_qc_issues_flag_depth_mismatch_and_exit_plane_in_scalp(app, schema, pres
     m.set("transducer.focal_distance_ep", m.get("transducer.focal_distance_ep") + 10)
     msgs = [i.message for i in page.qc_issues()]
     assert len(msgs) == 1 and "short of the focus" in msgs[0]
-    page.gap.setValue(-8)                          # exit plane 8 mm inside the scalp
-    page._snap()
+    # exit plane 8 mm inside the scalp, typed into the config field (the viewer itself
+    # snaps such a pose out of the head; test_inside_head_snaps_out)
+    trans, _ = page.positions()
+    m.set("transducer.trans_pos", [round(float(c), 2) for c in trans - [0, 0, 13]])
     page._match_focal_distance()
     msgs = [i.message for i in page.qc_issues()]
     assert len(msgs) == 1 and "inside the scalp" in msgs[0]
     m.set("placement.mode", "localite")            # resolved at run time: not checked here
     assert page.qc_issues() == []
+
+
+@pytest.mark.parametrize("space", ["ras", "voxel"])
+def test_inside_head_snaps_out(app, schema, prestus_root, subject, space):
+    """No viewer action leaves the exit plane inside the head: the transducer moves outward
+    along the beam to the scalp gap, in the same undo step, with a banner line."""
+    m, page = _page(app, schema, prestus_root, subject, space)
+    page._write("focus_pos", np.array([0.0, 0.0, 10.0]))
+    bowl = page._bowl()
+    page._write("trans_pos", np.array([0.0, 0.0, 45.0]))      # apex inside the skull
+    trans, _ = page.positions()
+    assert trans[2] - bowl.offset == pytest.approx(55, abs=1.1)   # exit plane 5 mm off z = 50
+    assert pl.head_clearance(page.seg, trans, [0, 0, 10], bowl) >= -0.5
+    assert "moved" in page.snap_note
+    page.refresh()
+    assert "inside the head" in page.banner.text()
+    page.undo()                                    # one step undoes the click and the snap
+    assert page.positions()[0] is None             # (the focus write shares the step here: no event loop)
+    page._write("focus_pos", np.array([0.0, 0.0, 10.0]))
+    # a gap set in the menu is kept; the spin box allows no negative gap
+    page.gap.setValue(-8)
+    assert page.gap.value() == 0
+    page.gap.setValue(2)
+    page._write("trans_pos", np.array([0.0, 0.0, 30.0]))
+    trans, _ = page.positions()
+    assert trans[2] - bowl.offset == pytest.approx(52, abs=1.1)
+    # outside the head: nothing moves, no note
+    page._write("trans_pos", np.array([0.0, 0.0, 80.0]))
+    assert page.positions()[0][2] == pytest.approx(80, abs=1.0) and page.snap_note == ""
 
 
 def _fake_mni2subject_coords(bin_dir, fail_for: str | None = None, offset=5.0):
