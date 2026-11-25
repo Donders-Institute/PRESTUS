@@ -303,6 +303,17 @@ acoustic:
     range: [19.736, 20.938]
     n: 2
     studies: 1
+  - device: 'CPU, 4 cores'
+    kind: 'cpu'
+    match: []
+    code_type: 'matlab_cpu'
+    backend: 'kwave'
+    axisymmetric: 1
+    precision: 'single'
+    ns: 1431.822
+    t0_s: 5.0
+    range: [1431.822, 1431.822]
+    n: 1
 thermal:
   - device: 'NVIDIA A100 80GB'
     kind: 'gpu'

@@ -82,7 +82,7 @@ def test_coherent_sweep_rule(schema):
 
 def test_value_checks(schema):
     m = ConfigModel(schema)
-    m.load_dict({"transducer": {"trans_pos": [1, 2]}, "simulation": {"medium": "vacuum"},
+    m.load_dict({"transducer": {"trans_pos": [1, 2, 3, 4]}, "simulation": {"medium": "vacuum"},
                  "subject_id": 12.0})
     found = _msgs(checks.value_issues(m), "error")
     assert ("transducer.trans_pos", "error") in found

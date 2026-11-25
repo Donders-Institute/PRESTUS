@@ -1,5 +1,8 @@
 # Study config to try the Nexus progress bar and live view: a small free-water run
 # (no MRI, no SimNIBS) with an acoustic and a thermal simulation, a few minutes on a CPU.
+# The bowl is rotationally symmetric, so the acoustic simulation runs on a 2D axisymmetric
+# grid; the field is expanded to 3D for the thermal simulation. The Nexus free-water demo
+# (File > New free-water demo) writes these settings with the paths filled in.
 # Only the values that differ from config/config_default.yaml are listed.
 # Replace the three paths (path.sim, path.anat, path.seg) before running. Open this file in the Nexus, then
 # Run tab: Run locally (platform matlab), or set platform: slurm and Submit to cluster.
@@ -23,17 +26,19 @@ io:
   output_affix: _progress_demo
 
 grid:
-  resolution_mm: 1.0             # small grid, same as the water integration test
-  default_dims: [72, 72, 128]
-  axisymmetric: 0
+  resolution_mm: 1.0
+  default_dims: [73, 128]        # [lateral, axial] voxels; the beam axis is the centre column
+  axisymmetric: 1                # 2D axisymmetric acoustics (kspaceFirstOrderAS)
 
 modules:
   run_heating_sims: 1            # a thermal simulation after the acoustic one
   generate_report: 0
 
-transducer:                      # single-element 250 kHz bowl, positions in grid voxels
+transducer:                      # single-element 250 kHz bowl; in free water PRESTUS centres an annular
+                                 # transducer itself, beam along the last grid axis
   type: annular
   freq_hz: 250000
+  focal_distance_bowl: 59         # focus 59 mm from the bowl apex (sets the beam axis and expected focus)
   annular:
     elem_n: 1
     elem_id_mm: 0
@@ -42,8 +47,6 @@ transducer:                      # single-element 250 kHz bowl, positions in gri
     dist_geom_ep_mm: 52.38
     elem_p_amp: 91590
     elem_phase_deg: 0
-  trans_pos: [36, 36, 5]
-  focus_pos: [36, 36, 64]
   # target_isppa_wcm2 (default 30) adds a free-water baseline simulation before the run
 
 timing:                          # 4 s of 20 ms pulses at 5 Hz, then 4 s of cooling

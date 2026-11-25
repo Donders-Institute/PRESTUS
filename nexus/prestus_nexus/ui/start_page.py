@@ -89,6 +89,12 @@ class _Step(QFrame):
         v.addLayout(self.body)
         self.set_state("todo", "To do")
 
+    def set_number(self, number: int) -> None:
+        """Renumber the step (steps that do not apply are hidden, e.g. in free water)."""
+        self.badge.setProperty("n", str(number))
+        if self.state != "done":
+            self.badge.setText(str(number))
+
     def set_doc(self, ref: str) -> None:
         """Show a 'Learn more' link that opens doc reference `ref`."""
         self.learn.setText(f"<a href='{ref}'>Learn more</a>")
@@ -164,6 +170,10 @@ class StartPage(QWidget):
         scroll = QScrollArea()
         scroll.setWidgetResizable(True)
         outer.addWidget(scroll)
+        from .load_footer import LoadFooter
+        self.load_footer = LoadFooter(window.model)       # as on the other tabs: expected run time
+        self.load_footer.details.connect(window.show_plan)
+        outer.addWidget(self.load_footer)
         host = QWidget()
         hl = QHBoxLayout(host)
         hl.setContentsMargins(16, 16, 16, 24)
@@ -181,6 +191,28 @@ class StartPage(QWidget):
         title.setToolTip("Four steps. Everything else uses the PRESTUS defaults, which suit most "
                          "studies; the other tabs hold every setting if you need to change one.")
         self.col.addWidget(title)
+        # Start-from chooser: always shown, so a demo study has a way back to the user's own data
+        chooser = QHBoxLayout()
+        chooser.setSpacing(8)
+        lab = QLabel("Start from")
+        lab.setObjectName("CardSub")
+        chooser.addWidget(lab)
+        self.own_btn = QPushButton("Head image")
+        self.own_btn.setToolTip("A new, empty study from a participant's T1 image: give it, a transducer, and a target below")
+        self.own_btn.clicked.connect(lambda: self.window.new_own_study())
+        chooser.addWidget(self.own_btn)
+        self.water_btn = QPushButton("Free-water demo…")
+        self.water_btn.setToolTip("Writes a study config with a single-element 250 kHz bowl in free water, "
+                                  "an acoustic and a thermal simulation, and live view "
+                                  "(examples/example_progress_water.yaml), then opens the Run tab")
+        self.water_btn.clicked.connect(lambda: self.window.new_water_demo())
+        chooser.addWidget(self.water_btn)
+        chooser.addStretch(1)
+        self.col.addLayout(chooser)
+        self.demo_lbl = QLabel()
+        self.demo_lbl.setObjectName("CardSub")
+        self.demo_lbl.setWordWrap(True)
+        self.col.addWidget(self.demo_lbl)
 
         self.step_image = self._build_image_step()
         self.step_tx = self._build_transducer_step()
@@ -411,6 +443,11 @@ class StartPage(QWidget):
                 g.addLayout(w, r, 1)
             else:
                 g.addWidget(w, r, 1, Qt.AlignmentFlag.AlignLeft if w is self.isppa else Qt.AlignmentFlag(0))
+        self.tx_manual_lbl = QLabel()            # a transducer typed in by its geometry, no library device
+        self.tx_manual_lbl.setWordWrap(True)
+        self.tx_manual_lbl.setTextFormat(Qt.TextFormat.RichText)
+        self.tx_manual_lbl.setVisible(False)
+        s.body.addWidget(self.tx_manual_lbl)
         s.body.addLayout(g)
         self.cal_lbl = _value_label(links=True)
         self.cal_lbl.linkActivated.connect(self._cal_link)
@@ -810,6 +847,31 @@ class StartPage(QWidget):
         where.addWidget(self.where)
         where.addStretch(1)
         s.body.addLayout(where)
+        solver = QGridLayout()
+        solver.setHorizontalSpacing(14)
+        solver.setColumnStretch(2, 1)
+        self.backend = QComboBox()
+        self.backend.setToolTip("acoustic_backend: the acoustic solver. k-Wave is the default and the "
+                                "validated one; the others are experimental")
+        node = self.window.model.schema.get("acoustic_backend")
+        for v in (node.choices if node is not None else ["kwave"]):
+            self.backend.addItem(labels.choice(node, v), v)
+        self.backend.currentIndexChanged.connect(self._backend_chosen)
+        self.code_type = QComboBox()
+        self.code_type.setToolTip("simulation.code_type: where k-Wave computes. The C++ binaries are fastest; "
+                                  "the live view shows the pressure field only with the MATLAB solvers. "
+                                  "A GPU choice also requests a GPU for cluster jobs")
+        node = self.window.model.schema.get("simulation.code_type")
+        for v in (node.choices if node is not None else []):
+            self.code_type.addItem(labels.choice(node, v), v)
+        self.code_type.currentIndexChanged.connect(self._code_type_chosen)
+        self.code_type_lab = QLabel("k-Wave computes on")
+        for r, (name, w) in enumerate((("Acoustic solver", self.backend), ("", self.code_type))):
+            lab = QLabel(name) if name else self.code_type_lab
+            lab.setObjectName("CardSub")
+            solver.addWidget(lab, r, 0)
+            solver.addWidget(w, r, 1)
+        s.body.addLayout(solver)
         self.problems = QLabel()
         self.problems.setWordWrap(True)
         self.problems.setTextFormat(Qt.TextFormat.RichText)
@@ -832,6 +894,16 @@ class StartPage(QWidget):
         s.body.addLayout(buttons)
         return s
 
+    def _backend_chosen(self, index: int) -> None:
+        if not self._setting and index >= 0:
+            self.model.set("acoustic_backend", self.backend.itemData(index))
+            self.window.on_model_edited()
+
+    def _code_type_chosen(self, index: int) -> None:
+        if not self._setting and index >= 0:
+            self.model.set("simulation.code_type", self.code_type.itemData(index))
+            self.window.on_model_edited()
+
     def _where_chosen(self, index: int) -> None:
         if not self._setting and index >= 0:
             self.model.set("platform", self.where.itemData(index))
@@ -849,6 +921,12 @@ class StartPage(QWidget):
     def _refresh_run(self) -> None:
         platform = self.model.get("platform")
         self.where.setCurrentIndex(max(self.where.findData(platform), 0))
+        backend = self.model.get("acoustic_backend") or "kwave"
+        self.backend.setCurrentIndex(max(self.backend.findData(backend), 0))
+        self.code_type.setCurrentIndex(max(self.code_type.findData(self.model.get("simulation.code_type")), 0))
+        kwave = str(backend).startswith("kwave")       # code_type is read by the k-Wave solvers
+        self.code_type.setVisible(kwave)
+        self.code_type_lab.setVisible(kwave)
         errors = [i for i in self.window.issues if i.level == "error"]
         c = style.active()
         if errors:
@@ -902,9 +980,32 @@ class StartPage(QWidget):
         finally:
             self._setting = False
         m = self.model
-        self._set_step_state(self.step_image, "image", bool(self.t1_edit.text()))
-        self._set_step_state(self.step_tx, "transducer", not is_empty(m.get(f"{TX}.serial"))
-                             and isinstance(m.get(f"{TX}.focal_distance_ep"), (int, float)))
+        water = m.get("simulation.medium") == "water"
+        self.demo_lbl.setText(
+            "Free-water run: no head image or target, so only the transducer and the run are set here. "
+            "Head image starts a study for a participant."
+            if water else
+            "New to PRESTUS? Try the free-water demo first: no MRI or SimNIBS, on a CPU, with heating "
+            "and live view.")
+        # free water reads no anatomy and no placement: only Transducer and Check and run
+        for s in (self.step_image, self.step_target):
+            s.setVisible(not water)
+        shown = [s for s in (self.step_image, self.step_tx, self.step_target, self.step_run) if not s.isHidden()]
+        for n, s in enumerate(shown, 1):
+            s.set_number(n)
+        if not water:
+            self._set_step_state(self.step_image, "image", bool(self.t1_edit.text()))
+        manual_drive = not is_empty(m.get(f"{TX}.annular.elem_p_amp"))     # geometry typed in, no library
+        summary = self._manual_transducer_text() if is_empty(m.get(f"{TX}.serial")) and manual_drive else ""
+        self.tx_manual_lbl.setText(summary)
+        self.tx_manual_lbl.setVisible(bool(summary))
+        self._set_step_state(self.step_tx, "transducer",
+                             (water and manual_drive) or (not is_empty(m.get(f"{TX}.serial"))
+                                                          and isinstance(m.get(f"{TX}.focal_distance_ep"),
+                                                                         (int, float))))
+        if water:
+            self._finish_run_state()
+            return
         choice, _ = self._placement()
         if choice in ("auto", "entry"):
             vec3 = lambda k: k is not None and isinstance(m.get(k), list) and len(m.get(k)) == 3  # noqa: E731
@@ -914,6 +1015,26 @@ class StartPage(QWidget):
         else:
             placed = choice == "other"          # localite/plantus/…: their checks are the issues
         self._set_step_state(self.step_target, "target", placed)
+        self._finish_run_state()
+
+    def _manual_transducer_text(self) -> str:
+        """One line on a transducer given by its geometry (transducer.annular.*), as the demo has."""
+        g = self.model.get
+        def first(v):
+            return v[0] if isinstance(v, list) and v else v
+        def num(v, scale=1.0, fmt="{:g}"):
+            v = first(v)
+            return fmt.format(v * scale) if isinstance(v, (int, float)) else "?"
+        od = g(f"{TX}.annular.elem_od_mm")
+        aperture = max(od) if isinstance(od, list) and od else od
+        n = g(f"{TX}.annular.elem_n")
+        return (f"<b>Typed-in transducer</b> (no library device): {num(n)} element{'s' if n != 1 else ''}, "
+                f"{num(g(f'{TX}.freq_hz'), 1e-3)} kHz, curvature radius {num(g(f'{TX}.annular.curv_radius_mm'))} mm, "
+                f"aperture {num(aperture)} mm, source pressure {num(g(f'{TX}.annular.elem_p_amp'), 1e-3, '{:.1f}')} kPa. "
+                "Edit it on the Transducer tab, or choose a library device below.")
+
+    def _finish_run_state(self) -> None:
+        self.load_footer.refresh()
         n_err = sum(1 for i in self.window.issues if i.level == "error")
         self.step_run.set_state("done" if not n_err else "todo",
                                 "Ready" if not n_err else f"{labels.plural(n_err, 'error')} left")

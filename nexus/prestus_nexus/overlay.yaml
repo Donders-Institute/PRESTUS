@@ -34,10 +34,11 @@
 # the calibration workflow and are not reported as unknown.
 #
 # Field attributes:
-#   kind:        str | int | float | number | numbers | vec3 | flag | bool |
+#   kind:        str | int | float | number | numbers | vec3 | gridpos | flag | bool |
 #                tristate | dir | file | path | strlist | yaml
 #                (flag = 0/1 integer shown as a checkbox; numbers = scalar or
-#                row vector; yaml = free YAML text, e.g. int-or-'auto')
+#                row vector; gridpos = [x, y, z], or [x, z] on a 2D grid;
+#                yaml = free YAML text, e.g. int-or-'auto')
 #   choices:     allowed values (rendered as a drop-down)
 #   unit:        display unit
 #   visible_if:  {key: <dotted path>, in: [values]}  (or not_in); a list of
@@ -194,8 +195,8 @@ fields:
   transducer.type: {kind: str, choices: [annular, matrix]}
   transducer.freq_hz: {kind: number, unit: Hz}
   transducer.target_isppa_wcm2: {kind: numbers, unit: W/cm²}
-  transducer.trans_pos: {kind: vec3, group: placement}
-  transducer.focus_pos: {kind: vec3, group: placement}
+  transducer.trans_pos: {kind: gridpos, group: placement}
+  transducer.focus_pos: {kind: gridpos, group: placement}
   transducer.focal_distance_ep: {kind: number, unit: mm, group: tx_drive, group_first: true}
   transducer.focal_distance_bowl: {kind: number, unit: mm, group: tx_drive, advanced: true}
   transducer.focal_distance_offset: {kind: number, unit: mm, derived: true, group: tx_drive, advanced: true}

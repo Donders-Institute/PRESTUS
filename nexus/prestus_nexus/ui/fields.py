@@ -84,7 +84,7 @@ class TextEditor(FieldEditor):
             browse = icons.PathButton("file" if node.kind == "file" else "dir")
             browse.clicked.connect(self._browse)
             self._layout.addWidget(browse)
-        placeholder = {"vec3": "x, y, z", "numbers": "value or v1, v2, …",
+        placeholder = {"vec3": "x, y, z", "gridpos": "x, y, z (x, z on a 2D grid)", "numbers": "value or v1, v2, …",
                        "strlist": "item1; item2", "yaml": "YAML value"}.get(node.kind)
         if placeholder:
             self.edit.setPlaceholderText(placeholder)

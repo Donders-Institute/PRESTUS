@@ -106,6 +106,8 @@ When the study folder holds a copy of `config_default.yaml` (from *File ▸ New 
 
 ## A First Simulation
 
+To check your installation before you use a head image, start in free water: *Start from ▸ Free-water demo…* at the top of QuickStart (or **File ▸ New free-water demo…**) asks for a folder, writes `config_water_demo.yaml` there with the settings of `examples/example_progress_water.yaml`, and opens the Run tab. The run needs no MRI or SimNIBS and takes a few minutes on a CPU: the bowl is rotationally symmetric, so the acoustic simulation runs on a 2D axisymmetric grid, and the field is expanded to 3D for the thermal simulation. Both show in the live view. Results go to `prestus_sim` in that folder. *Start from ▸ Head image* returns to an empty study for your own participant.
+
 The steps below take one participant from a T1 image to results. The screenshots show the demo subject `sub-009`.
 
 ### 1. Fill In the QuickStart Tab

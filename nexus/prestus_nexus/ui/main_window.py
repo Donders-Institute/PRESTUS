@@ -649,10 +649,13 @@ class MainWindow(QMainWindow):
     def _build_menu(self) -> None:
         file_menu = self.menuBar().addMenu("&File")
         for text, slot, key in [("New study…", self.new_study, QKeySequence.StandardKey.New),
+                                ("New study from a head image", lambda: self.new_own_study(), None),
+                                ("New free-water demo…", lambda: self.new_water_demo(), None),
                                 ("Open…", lambda: self.open_study(), QKeySequence.StandardKey.Open)]:
             action = QAction(text, self)
             action.triggered.connect(slot)
-            action.setShortcut(key)
+            if key is not None:
+                action.setShortcut(key)
             file_menu.addAction(action)
         self.recent_menu = file_menu.addMenu("Open recent")
         self.recent_menu.aboutToShow.connect(self._fill_recent)
@@ -1720,6 +1723,49 @@ class MainWindow(QMainWindow):
         if g.failed:
             return None
         return self._switch_to(model)
+
+    def new_own_study(self) -> "MainWindow | None":
+        """A fresh, unsaved study on the toolbox defaults: QuickStart from a head image (the way
+        back from a demo). Saving it later asks where."""
+        if not self._discard_ok():
+            return None
+        with guarded(self, "Starting a new study") as g:
+            model = ConfigModel(Schema(toolbox_default(self.prestus_root),
+                                       toolbox_path=toolbox_default(self.prestus_root)), self.model.library)
+        if g.failed:
+            return None
+        self.dirty = False
+        window = self._switch_to(model)
+        window.tabs.setCurrentIndex(0)
+        return window
+
+    def new_water_demo(self, folder: str | Path | None = None) -> "MainWindow | None":
+        """Write the free-water demo study into `folder`, open it, and show the Run tab."""
+        from ..demo import DEMO_NAME, write_water_demo
+        if not self._discard_ok():
+            return None
+        if folder is None:
+            start = str(self.model.path.parent if self.model.path else Path.home())
+            folder = QFileDialog.getExistingDirectory(
+                self, "Folder for the free-water demo (config and results)", start)
+            if not folder:
+                return None
+        target = Path(folder).expanduser().resolve() / DEMO_NAME
+        if target.exists() and QMessageBox.question(
+                self, "Free-water demo", f"{target} exists. Replace it?") != QMessageBox.StandardButton.Yes:
+            return None
+        with guarded(self, "Writing the free-water demo") as g:
+            path = write_water_demo(self.prestus_root, folder)
+        if g.failed:
+            return None
+        self.dirty = False                    # saved or discarded above: do not ask twice
+        window = self.open_study(path)
+        if window is not None:
+            window.show_special(RUN)
+            window.statusBar().showMessage(
+                "Free-water demo: start it with Run locally or Submit to cluster; results go to "
+                f"{path.parent / 'prestus_sim'}", 15000)
+        return window
 
     def update_project_defaults(self) -> "MainWindow | None":
         """Refresh the project's config_default.yaml from the toolbox (prestus_config_upgrade)."""

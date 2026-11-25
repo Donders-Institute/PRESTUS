@@ -21,7 +21,7 @@ from .paths import package_dir
 
 OVERLAY_PATH = Path(__file__).with_name("overlay.yaml")
 
-KINDS = {"str", "int", "float", "number", "numbers", "vec3", "flag", "bool",
+KINDS = {"str", "int", "float", "number", "numbers", "vec3", "gridpos", "flag", "bool",
          "tristate", "dir", "file", "path", "strlist", "yaml"}
 
 # Top-level scalar keys are shown in a pseudo-section of this name

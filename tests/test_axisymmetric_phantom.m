@@ -88,6 +88,34 @@ classdef (SharedTestFixtures = {prestus_paths}, TestTags = {'unit'}) test_axisym
             tc.verifyEqual(p.grid.dims, [240 71]);
         end
 
+        function test_water_annular_is_centred_at_its_focal_distance(tc)
+            % Free water, annular: PRESTUS centres the bowl (beam along the
+            % last axis) and puts the focus focal_distance_bowl further on
+            p = water_2d(make_minimal_parameters(tc.Dir));
+            p.transducer.focal_distance_bowl = 59;
+            [~, p] = evalc('grid_transducer_location(p, struct())');
+            tc.verifyEqual(p.transducer.trans_pos, [37 2]);
+            tc.verifyEqual(p.transducer.focus_pos, [37 61]);
+        end
+
+        function test_water_annular_focal_distance_from_positions(tc)
+            % Without a focal distance, the trans_pos -> focus_pos distance
+            % (59 voxels at 1 mm) sets it; the positions themselves are not used
+            p = water_2d(make_minimal_parameters(tc.Dir));
+            p.transducer.trans_pos = [10 5];
+            p.transducer.focus_pos = [10 64];
+            p = focal_distance_calculation(p);
+            [~, p] = evalc('grid_transducer_location(p, struct())');
+            tc.verifyEqual(p.transducer.trans_pos, [37 2]);
+            tc.verifyEqual(p.transducer.focus_pos, [37 61]);
+        end
+
+        function test_water_annular_without_focal_distance_stops(tc)
+            % Neither a focal distance nor both positions: a named error
+            p = water_2d(make_minimal_parameters(tc.Dir));
+            tc.verifyError(@() locate_quietly(p), 'PRESTUS:grid:noFocalDistance');
+        end
+
     end
 
     % ------------------------------------------------------------------ %
@@ -207,6 +235,24 @@ end
 % =========================================================================
 %% Local helpers
 % =========================================================================
+
+function p = locate_quietly(p)
+% GRID_TRANSDUCER_LOCATION without its console output (evalc needs p in a named workspace).
+    [~, p] = evalc('grid_transducer_location(p, struct())');
+end
+
+function p = water_2d(p)
+% A 2D axisymmetric free-water grid (73 x 128 at 1 mm) with no positions and no focal distance.
+    p.simulation.medium = 'water';
+    p.grid.axisymmetric = 1;
+    p.grid.default_dims = [73 128];
+    p.grid.dims = [73 128];
+    p.transducer = p.transducer(1);
+    p.transducer.trans_pos = [];
+    p.transducer.focus_pos = [];
+    p.transducer.focal_distance_ep = [];
+    p.transducer.focal_distance_bowl = [];
+end
 
 function p = axisym_params(dims, bilateral_dims, tp_bilateral, fp_bilateral)
 % Parameters of an axisymmetric run after GRID_AXISYMMETRY.

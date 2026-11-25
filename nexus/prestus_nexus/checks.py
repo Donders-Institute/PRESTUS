@@ -54,6 +54,12 @@ def check_value(node: Node, value: Any) -> str | None:
         if isinstance(value, list) and len(value) == 3 and all(_is_num(v) for v in value):
             return None
         return "must be three numbers [x, y, z]"
+    if kind == "gridpos":               # a grid position: [x, z] on 2D grids (grid_position_issues)
+        if is_empty(value):
+            return None
+        if isinstance(value, list) and len(value) in (2, 3) and all(_is_num(v) for v in value):
+            return None
+        return "must be three numbers [x, y, z], or two [x, z] on a 2D grid"
     if kind == "flag":
         return None if value in (0, 1) else "must be 0 or 1"
     if kind == "bool":
@@ -412,7 +418,7 @@ _STATUS_KEYS = ("subject_id", "path.anat", "path.t1_pattern", "path.seg", "start
                 "placement.manual.coordinate_space", "placement.localite.file", "path.localite_post",
                 "path.localite_raw", "path.localite", "placement.plantus.script_path",
                 "placement.plantus.env_path", "placement.plantus.focal_distance_list",
-                "placement.tus_entry.script_path", "placement.tus_entry.env_path")
+                "placement.tus_entry.script_path", "placement.tus_entry.env_path", "simulation.medium")
 _STATUS_TTL_S = 5.0
 _status_cache: dict[tuple, tuple[float, dict]] = {}
 
@@ -439,9 +445,14 @@ def placement_mode_status(model: ConfigModel) -> dict[str, ModeStatus]:
 def _placement_mode_status(model: ConfigModel) -> dict[str, ModeStatus]:
     t1 = _t1_status(model)
     seg = _segmentation_status(model)
+    space = model.get("placement.manual.coordinate_space") or "voxel"
     manual = t1
-    if model.get("placement.manual.coordinate_space") == "mni":
+    if space == "mni":
         manual = _worst(t1, seg)
+    elif space == "voxel" and model.get("simulation.medium") == "water":
+        # voxel positions are used as given (preproc_transducer_placement.m), and free water
+        # builds its grid without the head images: no T1 needed
+        manual = ModeStatus("ready")
     return {
         "manual":    manual,
         "localite":  _worst(t1, _localite_status(model)),
@@ -595,7 +606,8 @@ def rule_issues(model: ConfigModel) -> list[Issue]:
                                 "Set a transducer type (or an equipment serial)", ti))
         if is_empty(t.get("serial")) and is_empty(t.get("freq_hz")):
             issues.append(Issue("warning", f"{TX}.freq_hz", "Frequency not set", ti))
-        if g("placement.mode") == "manual":
+        water_annular = g("simulation.medium") == "water" and t.get("type") == "annular"
+        if g("placement.mode") == "manual" and not water_annular:   # PRESTUS centres it in water
             for key in ("trans_pos", "focus_pos"):
                 if is_empty(t.get(key)):
                     issues.append(Issue("warning", f"{TX}.{key}",
@@ -721,6 +733,46 @@ def defaults_issues(model: ConfigModel) -> list[Issue]:
 
 
 STAIRCASE_MM = 0.75     # coarser grids: staircased skull and tissue boundaries in head media
+
+
+def grid_position_issues(model: ConfigModel) -> list[Issue]:
+    """transducer.trans_pos / focus_pos against the grid: two numbers [x, z] only on a 2D grid
+    (two-element grid.default_dims, water or phantom; grid_tissue_setup.m), three otherwise.
+    An annular transducer in free water ignores them (grid_transducer_location.m): info only.
+    A 2D phantom grid may take a 3D phantom (axisymmetric plane cut), so three numbers are left
+    to PRESTUS there."""
+    issues: list[Issue] = []
+    medium = str(model.get("simulation.medium") or "")
+    dims = model.get("grid.default_dims")
+    grid_2d = isinstance(dims, list) and len(dims) == 2 and medium in ("water", "phantom")
+    for ti in range(len(model.tx)):
+        if medium == "water" and model.get(f"{TX}.type", ti) == "annular":
+            # grid_transducer_location.m centres the bowl, beam along the last axis, and puts the focus at
+            # focal_distance_bowl; without one it is derived from the trans_pos -> focus_pos distance
+            # (focal_distance_calculation.m), else PRESTUS stops (PRESTUS:grid:noFocalDistance)
+            has_fd = any(not is_empty(model.get(f"{TX}.{k}", ti))
+                         for k in ("focal_distance_ep", "focal_distance_bowl"))
+            set_pos = [k for k in ("trans_pos", "focus_pos") if not is_empty(model.get(f"{TX}.{k}", ti))]
+            if not has_fd and len(set_pos) < 2:
+                issues.append(Issue("error", f"{TX}.focal_distance_bowl", "Free water needs a focal distance: "
+                                    "set focal_distance_ep or focal_distance_bowl, or trans_pos and focus_pos "
+                                    "(their distance sets it)", ti))
+            for key in set_pos:
+                issues.append(Issue("info", f"{TX}.{key}", "In free water PRESTUS centres an annular transducer; "
+                                    + ("the focal distance set here is used instead" if has_fd else
+                                       "only the distance between trans_pos and focus_pos is used, as the focal distance"),
+                                    ti))
+            continue
+        for key in ("trans_pos", "focus_pos"):
+            v = model.get(f"{TX}.{key}", ti)
+            if not isinstance(v, list) or len(v) not in (2, 3):
+                continue
+            if len(v) == 2 and not grid_2d:
+                issues.append(Issue("error", f"{TX}.{key}", "two numbers [x, z] need a 2D grid: a water or "
+                                    "phantom medium with two values in grid.default_dims", ti))
+            elif len(v) == 3 and grid_2d and medium == "water":
+                issues.append(Issue("error", f"{TX}.{key}", "grid.default_dims is 2D: give [x, z]", ti))
+    return issues
 
 
 def grid_issues(model: ConfigModel) -> list[Issue]:
@@ -999,7 +1051,8 @@ def all_issues(model: ConfigModel) -> list[Issue]:
     issues = (value_issues(model) + model.unknown_keys()
               + subject_issues(model) + rule_issues(model) + placement_issues(model)
               + library_issues(model) + isppa_issues(model) + defaults_issues(model)
-              + uncertainty_issues(model) + grid_issues(model) + drive_issues(model)
+              + uncertainty_issues(model) + grid_issues(model) + grid_position_issues(model)
+              + drive_issues(model)
               + followup_issues(model)
               + multitransducer_issues(model) + heating_issues(model) + elastic_issues(model)
               + sequence_issues(model))
