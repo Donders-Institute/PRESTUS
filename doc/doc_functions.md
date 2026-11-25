@@ -571,6 +571,7 @@ On this page:
 | `grid_tissue_setup`                     | Set up computational grid and tissue masks for TUS simulation |
 | `grid_transducer_location`              | Map transducer and focus positions into the simulation grid |
 | `source_create`                         | Build a k-Wave source struct from PRESTUS transducer parameters |
+| `source_dense_signal`                   | Dense per-point source signals, built in blocks of time steps |
 | `source_sensor_setup`                   | Create kWaveGrid, CW source, and full-grid sensor for a TUS simulation |
 | `transducer_velocity_source`            | Turn the transducer's pressure source into a normal-velocity source |
 | `water_grid_dims`                       | Free-water grid size from the transducer aperture and focal depth |

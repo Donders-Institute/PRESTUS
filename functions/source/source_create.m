@@ -581,9 +581,9 @@ end
                     r = offsets(it) + (1:elem_counts(it));
                     all_cw(r, :) = cw_signals_all{it};
                 end
-                % Sparse CPU multiply. Cast immediately to simulation precision:
-                % W_src (double sparse) * all_cw (single) would upcast to double otherwise.
-                distributed_source_signal = cast(W_src * double(all_cw), parameters.simulation.precision);
+                % Sparse CPU multiply in blocks of time steps, cast to the simulation
+                % precision per block (no double copy of the whole matrix); checks memory first.
+                distributed_source_signal = source_dense_signal(W_src, all_cw, parameters.simulation.precision);
             end
 
             % source_labels: sum of element indices weighted by binary occupancy.
