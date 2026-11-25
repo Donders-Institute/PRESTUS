@@ -406,6 +406,9 @@ placement:
     criterion_skull_mean: []  # [quantile]
     criterion_skin_var: []    # [quantile]
     criterion_skull_var: []   # [quantile]
+    criterion_air: []         # EXPERIMENTAL, not validated: [fraction] max share of a beam cross-section (cone from exit plane to
+                              # target) in internal air (sinuses; mask from headmodel.air_cavities), e.g. 0.1; [] = off. Candidates
+                              # above it are dropped, or the least-air ones kept
     expand_step: 0.01         # [fraction]
     candidate: []        # idx of a candidate of the last heuristic run (tpars_sub-XXX_<target>.csv) to place instead of
                          # the heuristic's choice (set on the Nexus Heuristic page); [] = apply the criteria
@@ -594,6 +597,7 @@ headmodel:
   reuse_across_placements: false # Build the smoothed head model once per subject (unrotated, at grid.resolution_mm; <dir_cache>/sub-XXX_<medium>_headmodel_<res>mm.mat) and only rotate and crop it for each transducer placement
   # Internal air cavities (sinuses, mastoid air cells): a beam-path check, layered medium only. The cavities keep the
   # properties of their layer (water unless layers assigns them); the run reports how much of the beam enters them.
+  # EXPERIMENTAL, not validated: the flag thresholds (warn_db, warn_beam_fraction) are not calibrated against measured transmission.
   air_cavities:
     source: 'simnibs'       # Where the cavities come from: 'none' (off) | 'simnibs' (charm Air-Internal label, m2m segmentation/labeling.nii.gz) | 'segmentation' (the labels below) | 'hu' (CT/pseudo-CT voxels in hu_window; needs pct.enabled)
     simnibs_labels: [501]   # source 'simnibs': label indices in the charm labelling (segmentation/labeling_LUT.txt; 501 = Air-Internal)

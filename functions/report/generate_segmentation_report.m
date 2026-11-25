@@ -1,4 +1,4 @@
-function report_path = generate_segmentation_report(parameters)
+function report_path = generate_segmentation_report(parameters, options)
 % GENERATE_SEGMENTATION_REPORT  HTML report of the head-model postprocessing
 %
 % Shows how the SimNIBS segmentation became the simulation medium, one step
@@ -17,9 +17,16 @@ function report_path = generate_segmentation_report(parameters)
 %
 % Use as:
 %   report_path = generate_segmentation_report(parameters)
+%   report_path = generate_segmentation_report(parameters, 'AirCavities', air, 'Segmentation', seg)
 %
 % Input:
 %   parameters - PRESTUS parameters of the run (layered medium)
+%
+% Options:
+%   AirCavities  - internal air mask on the simulation grid (AIR_CAVITY_CHARM);
+%                  with Segmentation, adds an 'Internal air' step that shows
+%                  the cavities on the charm labels. [] (default): no step.
+%   Segmentation - charm labels on the same grid
 %
 % Output:
 %   report_path - <io.dir_reports>/sub-XXX_<medium>_segmentation_report<affix>.html,
@@ -29,6 +36,8 @@ function report_path = generate_segmentation_report(parameters)
 
 arguments
     parameters (1,1) struct
+    options.AirCavities = []
+    options.Segmentation = []
 end
 
 report_path = '';
@@ -64,6 +73,10 @@ try
         qc_info.resolution_mm = parameters.grid.resolution_mm;
     end
     lab = label_tables(qc_info.labels_medium);
+    if ~isempty(steps) && ~isempty(options.AirCavities) && any(options.AirCavities(:)) && ...
+            isequal(size(options.AirCavities), size(options.Segmentation))
+        [steps, lab] = add_air_step(steps, lab, options.Segmentation, options.AirCavities);
+    end
 
     h = {};
     h{end+1} = '<!DOCTYPE html>';
@@ -143,6 +156,30 @@ function lab = label_tables(labels_medium)
     chm_cols = cellfun(@tissue_colour, chm_names, 'UniformOutput', false);
     lab = struct('medium', struct('names', {med_names}, 'colours', {med_cols}), ...
                  'charm',  struct('names', {chm_names}, 'colours', {chm_cols}));
+end
+
+function [steps, lab] = add_air_step(steps, lab, seg, air)
+% Internal air (headmodel.air_cavities) drawn on the charm labels as one more label
+    v = max(numel(lab.charm.names), double(max(seg(:))) + 1);
+    after = seg;
+    after(air) = v;
+    sz = size(seg, 1:3);
+    ref = round(sz / 2);
+    same = find(arrayfun(@(s) isequal(s.size, sz), steps), 1, 'last');
+    if ~isempty(same); ref = steps(same).ref_pos; end
+    st = seg_qc('make_step', 'air_cavities', seg, after, ref, struct( ...
+        'title', 'Internal air', ...
+        'description', ['Internal air cavities (sinuses, nasal cavity, mastoid air cells) from the ' ...
+            'SimNIBS charm labelling, on the simulation grid. They keep the properties of their layer; ' ...
+            'the acoustic analysis reports how much of the beam enters them (headmodel.air_cavities).'], ...
+        'grid', 'simulation grid (cropped)', 'label_space', 'charm'));
+    steps(end+1) = orderfields(st, steps(1));
+    for k = numel(lab.charm.names)+1:v
+        lab.charm.names{k} = sprintf('label %d', k-1);
+        lab.charm.colours{k} = '#000000';
+    end
+    lab.charm.names{v+1} = 'internal air';
+    lab.charm.colours{v+1} = '#33d6f0';
 end
 
 function c = tissue_colour(name)

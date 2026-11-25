@@ -77,7 +77,7 @@ See [Head Model](doc_head-model.md).
 
 ### Air-Cavity Check (`headmodel.air_cavities`)
 
-See [Air-Cavity Check](doc_head-model.md#air-cavity-check).
+Experimental. See [Air-Cavity Check](doc_head-model.md#air-cavity-check).
 
 | **Parameter** | **Description** | **Default** | **Comments** |
 |---|---|---|---|

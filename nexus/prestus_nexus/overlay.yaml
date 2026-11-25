@@ -1154,6 +1154,7 @@ display:
   placement.heuristic.criterion_skull_mean: {label: Skull mean criterion, help: Limit on the mean skull value along the beam path (empty = no limit).}
   placement.heuristic.criterion_skin_var: {label: Skin variance criterion, help: Limit on the skin variance at the entry (empty = no limit).}
   placement.heuristic.criterion_skull_var: {label: Skull variance criterion, help: Limit on the skull variance along the beam path (empty = no limit).}
+  placement.heuristic.criterion_air: {label: Max. air on beam path (experimental), help: 'Experimental, not validated. Largest share of a beam cross-section, between the exit plane and the target (approximated by a cone), that may lie in internal air (sinuses, nasal cavity, mastoid cells), for example 0.1. Air from headmodel.air_cavities. Empty = off (default).'}
   placement.heuristic.expand_step: {label: Search sphere expansion step, help: Relative growth of the search sphere per iteration.}
   placement.mni: {label: MNI coordinates}
   placement.mni.trans_pos_mm: {label: Transducer entry (MNI)}
@@ -1316,7 +1317,7 @@ display:
   headmodel.skull_fill_method: {label: "Skull hole filling"}
   headmodel.skull_wrap_radius_mm: {label: "Rubber-wrap radius"}
   headmodel.reuse_across_placements: {label: "Reuse the head model across placements"}
-  headmodel.air_cavities: {label: "Air-cavity check"}
+  headmodel.air_cavities: {label: "Air-cavity check (experimental)"}
   headmodel.air_cavities.source: {label: "Air cavities from"}
   headmodel.air_cavities.simnibs_labels: {label: "Charm air labels", advanced: true}
   headmodel.air_cavities.labels: {label: "Air-cavity labels"}

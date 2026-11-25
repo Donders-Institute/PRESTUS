@@ -17,6 +17,7 @@ function out = seg_qc(action, varargin)
 %   seg_qc('begin', parameters)               % open a session
 %   tf = seg_qc('active')
 %   seg_qc('add', id, before, after, ref_pos, meta)
+%   st = seg_qc('make_step', id, before, after, ref_pos, meta)  % a record, no session needed
 %   seg_qc('add_mapping', parameters, segmentation, medium_masks, ref_pos, grid_note)
 %   steps = seg_qc('steps')                   % records so far
 %   seg_qc('import', steps)                   % prepend earlier records
@@ -61,6 +62,10 @@ persistent S is_active info
             if isempty(is_active) || ~is_active, return; end
             [id, before, after, ref_pos, meta] = varargin{1:5};
             S(end+1) = make_step(id, before, after, ref_pos, meta);
+
+        case 'make_step'
+            [id, before, after, ref_pos, meta] = varargin{1:5};
+            out = make_step(id, before, after, ref_pos, meta);
 
         case 'add_mapping'
             if isempty(is_active) || ~is_active, return; end

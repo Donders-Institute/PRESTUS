@@ -118,6 +118,7 @@ PRESTUS exports 3D volumes (2D for axisymmetric simulations) in subject-native T
     | `pressure` | Peak pressure [Pa]; with a JSON sidecar so a later run can start from it ([Starting from earlier stage outputs](doc_outputs_reuse.md#starting-from-earlier-stage-outputs)) |
     | `focal_mask_3dB` | −3 dB focal zone binary mask (IPA ≥ 50 % of peak; restricted to brain for layered, to beyond-exit-plane for free-field) |
     | `focal_mask_6dB` | −6 dB / FWHM focal zone binary mask (IPA ≥ 25 % of peak = P ≥ Pmax/2; same region restriction) |
+    | `aircav` | Internal air cavities on the simulation grid (sinuses, nasal cavity, mastoid air cells; binary), as the [air-cavity check](doc_head-model.md#air-cavity-check) used them. Layered medium with `headmodel.air_cavities` on. |
 
 ??? note "Thermal maps (written after thermal analysis)"
     | Type | Description |
@@ -135,7 +136,7 @@ PRESTUS exports 3D volumes (2D for axisymmetric simulations) in subject-native T
 
 ## Figures
 
-PRESTUS saves PNG overlays of intensity and temperature on the segmentation.
+PRESTUS saves PNG overlays of intensity and temperature on the segmentation. The intensity overlay on the T1 outlines the internal air cavities in cyan where they meet the slice.
 
 ![Thermal outputs: maximum temperature overlaid on the segmentation, and temperature over time in skull, skin, brain, and target in the focal plane](https://github.com/jkosciessa/PRESTUS_bin/raw/main/img/thermal_fig_examples.png)
 

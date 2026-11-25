@@ -218,7 +218,7 @@ function [parameters] = prestus_pipeline(parameters, options, legacy_options)
     log_timer('stop','preproc');
 
     % Head-model postprocessing, step by step (report.segmentation; layered media)
-    generate_segmentation_report(parameters);
+    generate_segmentation_report(parameters, 'AirCavities', charm_air, 'Segmentation', segmentation);
 
     % ====================================================================
     %% STAGE 4 — MEDIUM PROPERTY MAPPING
@@ -472,17 +472,22 @@ function [parameters] = prestus_pipeline(parameters, options, legacy_options)
             if ~isempty(acoustic_Ita)
                 acoustic_Ita_full = fov_backproject_volume(acoustic_Ita, fov_state.offset, fov_state.full_dims);
             end
+            aircav_full = [];
+            if ~isempty(aircav_mask)
+                aircav_full = fov_backproject_volume(uint8(aircav_mask), fov_state.offset, fov_state.full_dims) > 0;
+            end
             nifti_acoustic(params_nii, planimg, results_acoustic, ...
                 fov_backproject_volume(acoustic_Itp,      fov_state.offset, fov_state.full_dims), ...
                 fov_backproject_volume(acoustic_Ipa,      fov_state.offset, fov_state.full_dims), ...
                 acoustic_Ita_full, ...
                 fov_backproject_volume(acoustic_MI,       fov_state.offset, fov_state.full_dims), ...
                 fov_backproject_volume(acoustic_pressure, fov_state.offset, fov_state.full_dims), ...
-                fov_to_grid_pos(highlighted_pos, fov_state.offset));
-            clear params_nii acoustic_Ita_full
+                fov_to_grid_pos(highlighted_pos, fov_state.offset), 'AirCavities', aircav_full);
+            clear params_nii acoustic_Ita_full aircav_full
         else
             nifti_acoustic(parameters, planimg, results_acoustic, ...
-                acoustic_Itp, acoustic_Ipa, acoustic_Ita, acoustic_MI, acoustic_pressure, highlighted_pos);
+                acoustic_Itp, acoustic_Ipa, acoustic_Ita, acoustic_MI, acoustic_pressure, highlighted_pos, ...
+                'AirCavities', aircav_mask);
         end
         log_timer('stop', 'nifti_acoustic');
 

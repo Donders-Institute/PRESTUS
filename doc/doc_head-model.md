@@ -53,11 +53,16 @@ Which property each tissue gets is described in [Medium properties](doc_medium.m
 
 Air reflects almost all ultrasound that reaches it, but the head model fills the sinuses and mastoid air cells with their layer's properties, water by default. A beam that crosses the frontal sinus, as frontal approaches to medial prefrontal targets can, is therefore shown reaching the brain when in reality little of it would. The air-cavity check reports how much of the simulated beam enters these cavities, so you can recognise such placements and choose another.
 
+!!! warning "Experimental"
+    The check is not validated: its flag thresholds (`warn_db`, `warn_beam_fraction`) are not calibrated against measured transmission. Treat a flag as a prompt to inspect the placement.
+
 The check runs by default for layered media. `headmodel.air_cavities.source` selects where the air comes from (`none` turns the check off):
 
 - `simnibs` (default) takes the internal air that SimNIBS charm segments (label 501, Air-Internal, in `segmentation/labeling.nii.gz` of the m2m folder): the sinuses, the nasal cavity and airway, and the mastoid air cells. It needs only the T1 segmentation. `final_tissues.nii.gz` does not contain this label: charm merges internal air into the background (0) there. If the labelling has been deleted from the m2m folder, the run warns and skips the check.
 - `hu` takes air from the CT or pseudo-CT. A pseudo-CT may show parts of the nasal cavity and airway as soft tissue, so it can find less air than `simnibs`.
 - `segmentation` takes the labels you list in `labels`, for a segmentation that labels air.
+
+The cavities can also be used before any simulation: [heuristic placement](doc_placement_heuristic.md#position-selection) can drop candidates whose beam path crosses them (`placement.heuristic.criterion_air`, experimental, off by default). After a run, the segmentation report shows them as an *Internal air* step (source `simnibs`), the `aircav` NIfTI holds them in T1 space, and the intensity overlay on the T1 outlines them.
 
 The check leaves the medium and the field unchanged. After the acoustic simulation it reports two measures: the peak pressure inside the cavities relative to the brain peak, and the largest share of the −6 dB beam cross-section that the cavities fill at any depth between the exit plane and the focus. When either exceeds its threshold (`warn_db`, `warn_beam_fraction`), the run log warns and the report flags the placement. The settings are listed under [`headmodel.air_cavities`](doc_parameters_head-model.md#air-cavity-check-headmodelair_cavities); the values are in the [metrics table](doc_outputs_metrics-table.md#acoustic-metrics).
 
@@ -70,7 +75,7 @@ The check is a warning, not a model of the air: the field beyond a flagged cavit
 
 Each step above changes tissue labels, and a setting that suits one head can open or thicken the skull in another. The segmentation report shows what each step did on your subject, so you can check the head model before relying on the simulation.
 
-A layered run writes `sub-XXX_layered_segmentation_report<affix>.html` next to the simulation report after the grid stage (`report.segmentation: 1`, default). It lists the steps in order: SimNIBS segmentation, tissue mapping and smoothing, skull hole filling, eyes to water, CSF-based crop, and grid crop. For each step it shows:
+A layered run writes `sub-XXX_layered_segmentation_report<affix>.html` next to the simulation report after the grid stage (`report.segmentation: 1`, default). It lists the steps in order: SimNIBS segmentation, tissue mapping and smoothing, skull hole filling, eyes to water, CSF-based crop, and grid crop, followed by the internal air of the [air-cavity check](#air-cavity-check) when its source is `simnibs`. For each step it shows:
 
 - slices through the focus before and after the step, and the voxels it changed; choose the plane and size, and hover for the voxel index and tissue;
 - the voxels moved between tissues, with their volume and their share of the source tissue;

@@ -97,6 +97,9 @@ if confirm_overwriting(tpos_output_file, parameters)
     tpos = tp_evaluate_candidate_positions(...
         img, target_vox, parameters, voxel_size);
 
+    %% Internal air (sinuses) on each candidate's beam path
+    tpos = tp_air_path(tpos, img, img_header, parameters, m2m_folder, voxel_size);
+
     %% Save results table
 
     writetable(tpos, tpos_output_file, 'Delimiter', ',');
@@ -104,6 +107,9 @@ if confirm_overwriting(tpos_output_file, parameters)
 else
     fprintf('[transducer_positioning] Skipping positioning, loading existing output file...\n')
     tpos = readtable(tpos_output_file, 'Delimiter', ',');
+    if ~ismember('air_frac_max', tpos.Properties.VariableNames)   % table of an earlier version
+        tpos = tp_air_path(tpos, img, img_header, parameters, m2m_folder, voxel_size);
+    end
 end
 
 %% Outer ear under each candidate (placement.ears.avoid_in_heuristic removes those)

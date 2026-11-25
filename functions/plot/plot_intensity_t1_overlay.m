@@ -1,4 +1,4 @@
-function plot_intensity_t1_overlay(intensity_t1, planimg, parameters, results_acoustic, highlighted_pos)
+function plot_intensity_t1_overlay(intensity_t1, planimg, parameters, results_acoustic, highlighted_pos, options)
 % PLOT_INTENSITY_T1_OVERLAY  Overlay back-transformed intensity on T1 image
 %
 % Plots the intensity map (already in T1 space) over the T1 anatomical image
@@ -15,7 +15,20 @@ function plot_intensity_t1_overlay(intensity_t1, planimg, parameters, results_ac
 %   results_acoustic - struct with fields: Isppa (and optionally Isppa_brain)
 %   highlighted_pos  - [1x3] grid-space peak intensity position [voxels]
 %
+% Options:
+%   AirCavities      - logical internal air mask in T1 space (the _aircav map);
+%                      outlined in cyan where it meets the slice. [] (default): none.
+%
 % See also: NIFTI_ACOUSTIC, PLOT_OVERLAY
+
+arguments
+    intensity_t1
+    planimg
+    parameters
+    results_acoustic
+    highlighted_pos
+    options.AirCavities = []
+end
 
 n_trans = numel(parameters.transducer);
 sync_mode = n_trans > 1 && ~is_async_mode(parameters);
@@ -83,6 +96,7 @@ if sync_mode
             'rotation', 0, ...
             'do_transpose', do_t, 'flip_rows', flip_r, 'flip_cols', flip_c);
         draw_fov_outline(ax_ov, parameters, planimg, ref_btc(2,2), do_t, flip_r, flip_c);
+        draw_air_outline(ax_ov, options.AirCavities, ref_btc(2,2), do_t, flip_r, flip_c);
 
         output_plot_filename = fullfile(parameters.io.dir_img, ...
             sprintf('sub-%03d_%s_intensity_t1w%s.png', ...
@@ -133,6 +147,7 @@ else
                 'rotation', 0, ...
                 'do_transpose', do_t, 'flip_rows', flip_r, 'flip_cols', flip_c);
             draw_fov_outline(ax_ov, parameters, planimg, backtransf_coordinates(2,2), do_t, flip_r, flip_c);
+            draw_air_outline(ax_ov, options.AirCavities, backtransf_coordinates(2,2), do_t, flip_r, flip_c);
 
             t_suffix = trans_suffix(ti, max_plots);
             output_plot_filename = fullfile(parameters.io.dir_img, ...
@@ -169,6 +184,22 @@ padded(2:end-1, 2:end-1) = fov_mask;
 hold(ax, 'on');
 contour(ax, 0:nc+1, 0:nr+1, padded, [0.5 0.5], ...
     'LineColor', [1 0.3 0.3], 'LineStyle', '--', 'LineWidth', 1.2);
+hold(ax, 'off');
+end
+
+function draw_air_outline(ax, air_t1, y_slice, do_t, flip_r, flip_c)
+% Internal air cavities (headmodel.air_cavities) on the displayed coronal slice
+if isempty(air_t1) || y_slice < 1 || y_slice > size(air_t1, 2)
+    return
+end
+m = double(squeeze(air_t1(:, y_slice, :)) > 0);
+if do_t;   m = m';        end
+if flip_r; m = flipud(m); end
+if flip_c; m = fliplr(m); end
+if ~any(m(:)); return; end
+[nr, nc] = size(m);
+hold(ax, 'on');
+contour(ax, 1:nc, 1:nr, m, [0.5 0.5], 'LineColor', [0.2 0.9 1], 'LineWidth', 1);
 hold(ax, 'off');
 end
 

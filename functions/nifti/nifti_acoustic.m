@@ -1,4 +1,4 @@
-function nifti_acoustic(parameters, planimg, results_acoustic, acoustic_Itp, acoustic_Ipa, acoustic_Ita, acoustic_MI, acoustic_pressure, highlighted_pos)
+function nifti_acoustic(parameters, planimg, results_acoustic, acoustic_Itp, acoustic_Ipa, acoustic_Ita, acoustic_MI, acoustic_pressure, highlighted_pos, options)
 % NIFTI_ACOUSTIC  Export acoustic-stage data to NIfTI in T1 and MNI space
 %
 % Writes intensity maps, mechanical index, and pressure back-transformed to T1
@@ -30,6 +30,11 @@ function nifti_acoustic(parameters, planimg, results_acoustic, acoustic_Itp, aco
 %   acoustic_pressure- (:,:,:) single, temporal peak pressure map [Pa]
 %   highlighted_pos  - [1x3] grid-space peak intensity position [voxels]
 %
+% Options:
+%   AirCavities      - logical internal air mask on the grid (AIR_CAVITY_MASK);
+%                      written as the binary map _aircav and outlined on the
+%                      T1 overlay plot. [] (default): neither.
+%
 % See also: NIFTI_MEDIUM, NIFTI_THERMAL, CONVERT_FINAL_TO_MNI_SIMNIBS
 
 arguments
@@ -42,6 +47,7 @@ arguments
     acoustic_MI
     acoustic_pressure
     highlighted_pos   (1,:) {mustBeNumeric}
+    options.AirCavities = []
 end
 
     % a recomputed stage replaces its existing outputs, also under 'never'
@@ -62,6 +68,7 @@ end
 
     has_mask_3dB = isfield(results_acoustic, 'focal_mask_3dB') && ~isempty(results_acoustic.focal_mask_3dB);
     has_mask_6dB = isfield(results_acoustic, 'focal_mask_6dB') && ~isempty(results_acoustic.focal_mask_6dB);
+    has_aircav   = ~isempty(options.AirCavities) && any(options.AirCavities(:));
 
     % --- Build ordered list of continuous (non-binary) volumes to write ---
     % Itp is always written.
@@ -89,8 +96,11 @@ end
     n_cont = numel(cont_types);
 
     data_types = cont_types;
-    if has_mask_3dB; data_types(end+1) = "focal_mask_3dB"; end
-    if has_mask_6dB; data_types(end+1) = "focal_mask_6dB"; end
+    % Binary maps, in the order of data_types(n_cont+1:end)
+    mask_list = {};
+    if has_mask_3dB; data_types(end+1) = "focal_mask_3dB"; mask_list{end+1} = results_acoustic.focal_mask_3dB; end
+    if has_mask_6dB; data_types(end+1) = "focal_mask_6dB"; mask_list{end+1} = results_acoustic.focal_mask_6dB; end
+    if has_aircav;   data_types(end+1) = "aircav";         mask_list{end+1} = options.AirCavities; end
     n = numel(data_types);
 
     % Build file paths up front
@@ -134,15 +144,13 @@ end
             niftiwrite(backtransf(:,:,:,k), [orig_files{k} '.nii'], orig_hdr, 'Compressed', true);
         end
 
-        % Focal masks: nearest-neighbour back-transform (binary, order-0)
-        mask_raw = {results_acoustic.focal_mask_3dB, results_acoustic.focal_mask_6dB};
-        mask_present = [has_mask_3dB, has_mask_6dB];
+        % Binary maps (focal masks, air cavities): nearest-neighbour back-transform (order 0)
         for k = (n_cont+1):n
-            mi = k - n_cont;  % index into mask_raw / mask_present
-            if ~mask_present(mi) || ~needs_t1w(k); continue; end
+            mi = k - n_cont;  % index into mask_list
+            if ~needs_t1w(k); continue; end
             mask_hdr          = planimg.t1_header;
             mask_hdr.Datatype = 'uint8';
-            mask_t1w = affine_resample_3d(uint8(mask_raw{mi}), ...
+            mask_t1w = affine_resample_3d(uint8(mask_list{mi}), ...
                 planimg.inv_transf, size(planimg.t1_image_orig), 'nearest', 0);
             niftiwrite(uint8(mask_t1w > 0), [orig_files{k} '.nii'], mask_hdr, 'Compressed', true);
         end
@@ -151,12 +159,10 @@ end
             if ~confirm_overwriting(orig_files_gz{k}, parameters); continue; end
             nifti_to_t1w(cont_vols{k}, orig_files{k}, parameters, planimg, 'IsLayered', false);
         end
-        mask_raw     = {results_acoustic.focal_mask_3dB, results_acoustic.focal_mask_6dB};
-        mask_present = [has_mask_3dB, has_mask_6dB];
         for k = (n_cont+1):n
             mi = k - n_cont;
-            if ~mask_present(mi) || ~needs_t1w(k); continue; end
-            nifti_to_t1w(uint8(mask_raw{mi}), orig_files{k}, ...
+            if ~needs_t1w(k); continue; end
+            nifti_to_t1w(uint8(mask_list{mi}), orig_files{k}, ...
                 parameters, planimg, 'IsLayered', false, 'Resampler', 'nearest');
         end
     end
@@ -168,8 +174,13 @@ end
         overlay_idx = 1;  % Itp
     end
     if is_layered && isfile(orig_files_gz{overlay_idx})
+        air_t1 = [];
+        k_air = find(data_types == "aircav", 1);
+        if ~isempty(k_air) && isfile(orig_files_gz{k_air})
+            air_t1 = niftiread(orig_files_gz{k_air}) > 0;
+        end
         plot_intensity_t1_overlay(niftiread(orig_files_gz{overlay_idx}), planimg, parameters, ...
-            results_acoustic, highlighted_pos);
+            results_acoustic, highlighted_pos, 'AirCavities', air_t1);
     end
 
     % -------------------------------------------------------------------------

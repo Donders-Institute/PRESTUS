@@ -85,6 +85,7 @@ See [Heuristic Transducer Placement](doc_placement_heuristic.md).
 | `criterion_skull_mean` | Mean distance of EP voxels from skull [quantile]. | `[]` | Favours a short exit-plane distance to the skull. `[]` = off. |
 | `criterion_skin_var` | Variance of EP voxel distance from skin [quantile]. | `[]` | Favours an exit plane parallel to the skin (little curvature). `[]` = off. |
 | `criterion_skull_var` | Variance of EP voxel distance from skull [quantile]. | `[]` | Favours an exit plane parallel to the skull (irregular bone distorts the wavefront). `[]` = off. |
+| `criterion_air` | Max share of a beam cross-section in internal air [fraction]. | `[]` | Experimental, not validated. Avoids beam paths through the sinuses, nasal cavity, and mastoid cells, for example `0.1`; the air comes from [`headmodel.air_cavities`](doc_parameters_head-model.md). When every candidate exceeds it, those with the least air are kept. `[]` = off. See [position selection](doc_placement_heuristic.md#position-selection). |
 | `expand_step` | Expansion step for skin intersection criterion. | `0.01` | 1% |
 | `candidate` | Candidate to place instead of the heuristic's choice. | `[]` | `idx` in `tpars_sub-XXX_<target>.csv` of the last run; the criteria are not applied. Set by *Place here* on the Nexus Heuristic page. See [position selection](doc_placement_heuristic.md#position-selection). |
 

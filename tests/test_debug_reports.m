@@ -335,6 +335,27 @@ classdef (SharedTestFixtures = {prestus_paths}, TestTags = {'unit'}) test_debug_
             end
         end
 
+        function test_segmentation_report_air_step(tc)
+            % Internal air (AIR_CAVITY_CHARM) adds a last step on the charm labels
+            [p, seg, c] = tc.head();
+            steps = tc.record_head(p, seg, c);
+            seg_qc('save', p);
+            seg_qc('end');
+            air = false(size(seg));
+            air(c(1)-3:c(1)+3, c(2)-3:c(2)+3, c(3)+11:c(3)+12) = true;   % in the skin shell
+            html = fileread(generate_segmentation_report(p, 'AirCavities', air, 'Segmentation', seg));
+            tc.verifySubstring(html, 'Internal air');
+            tc.verifySubstring(html, 'internal air');
+            tok = regexp(html, '<script type="application/json" id="segqc-data">(.*?)</script>', 'tokens', 'once');
+            D = jsondecode(strrep(tok{1}, '<\/', '</'));
+            tc.verifyEqual(numel(D.steps), numel(steps) + 1);
+            % Negative controls: no mask, or a mask on another grid: no extra step
+            html0 = fileread(generate_segmentation_report(p));
+            tc.verifyFalse(contains(html0, 'Internal air'));
+            html1 = fileread(generate_segmentation_report(p, 'AirCavities', air(1:end-1, :, :), 'Segmentation', seg));
+            tc.verifyFalse(contains(html1, 'Internal air'));
+        end
+
         function test_segmentation_report_without_records_and_switch(tc)
             [p, ~, ~] = tc.head();
             html = fileread(generate_segmentation_report(p));
