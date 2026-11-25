@@ -106,7 +106,7 @@ function varargout = live_view(action, parameters, varargin)
             end
             t = timer('Period', min_interval_s, 'ExecutionMode', 'fixedSpacing', ...
                 'BusyMode', 'drop', 'StartDelay', min_interval_s, 'UserData', stage, ...
-                'TimerFcn', @(~, ~) live_view('frame', parameters, newest_figure(), stage));
+                'TimerFcn', @(~, ~) watch_tick(parameters, stage));
             start(t);
             varargout{1} = t;
 
@@ -174,12 +174,27 @@ function ok = write_data(plane, meta, file)
     end
 end
 
+function watch_tick(parameters, stage)
+% Timer callback of 'watch'. MATLAB stops a timer whose callback throws, so a
+% failed tick is reported and the next one tries again.
+    try
+        live_view('frame', parameters, newest_figure(), stage);
+    catch me
+        warning('live_view:tick', 'Live view frame not written (%s).', me.message);
+    end
+end
+
 function fig = newest_figure()
 % The most recently created figure that is not a waitbar (k-Wave opens one
-% next to its plot); [] when there is none.
+% next to its plot); [] when there is none, e.g. before the solver opens its
+% figure or after it closed it.
     fig = [];
     figs = findall(groot, 'Type', 'figure');
-    figs = figs(~strcmp(get(figs, 'Tag'), 'TMWWaitbar'));
+    if isempty(figs)
+        return
+    end
+    tags = get(figs, 'Tag');            % char for one figure, cell for several
+    figs = figs(~strcmp(cellstr(tags), 'TMWWaitbar'));
     if isempty(figs)
         return
     end
