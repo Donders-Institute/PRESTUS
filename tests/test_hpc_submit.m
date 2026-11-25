@@ -103,6 +103,33 @@ classdef (SharedTestFixtures = {prestus_paths}, TestTags = {'unit'}) test_hpc_su
             tc.verifySubstring(txt, '#SBATCH --error=sub-001_slurm_error_%j.log');
         end
 
+        function test_same_second_submissions_keep_own_scripts(tc)
+            % Two submissions into one log folder within one second (as two
+            % controller jobs do) each keep their scheduler script, and each
+            % script starts its own MATLAB script; negative control: one call
+            % writes one script.
+            tmp = tc.applyFixture(matlab.unittest.fixtures.TemporaryFolderFixture).Folder;
+            p = hpc_params();
+            names = {'temp_matlab_20261123_191516_82e4c2ce', 'temp_matlab_20261123_191516_2860b64f'};
+            for type = {'slurm', 'qsub'}
+                delete(fullfile(tmp, 'temp_*.sh'));
+                try %#ok<TRYNC>
+                    hpc_submit_job(type{1}, names{1}, p, tmp);
+                end
+                tc.verifyNumElements(dir(fullfile(tmp, ['temp_' type{1} '_*.sh'])), 1, type{1});
+                try %#ok<TRYNC>
+                    hpc_submit_job(type{1}, names{2}, p, tmp);
+                end
+                for k = 1:2
+                    sh = fullfile(tmp, ['temp_' type{1} '_' erase(names{k}, 'temp_matlab_') '.sh']);
+                    tc.assertTrue(isfile(sh), sh);
+                    txt = fileread(sh);
+                    tc.verifySubstring(txt, sprintf('matlab -batch "%s"', names{k}), type{1});
+                    tc.verifyEmpty(strfind(txt, names{3 - k}), type{1});
+                end
+            end
+        end
+
         function test_tmp_request_follows_tmp_gb(tc)
             % --tmp only with hpc.tmp_gb > 0; 0, empty, or no key requests nothing
             tmp = tc.applyFixture(matlab.unittest.fixtures.TemporaryFolderFixture).Folder;

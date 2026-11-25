@@ -37,7 +37,9 @@ end
 
 switch hpc_type
     case 'slurm'
-        temp_slurm_path = fullfile(log_dir, sprintf('temp_slurm_%s.sh', datestr(now, 'yyyymmdd_HHMMSS')));
+        % Named after the unique .m script (timestamp + random suffix): two
+        % submissions in the same second must not share one scheduler script.
+        temp_slurm_path = fullfile(log_dir, ['temp_slurm_', regexprep(char(temp_m_file), '^temp_matlab_', ''), '.sh']);
 
         % Define HPC type
 	    if ~isfield(parameters.hpc, 'name')
@@ -53,7 +55,7 @@ switch hpc_type
         job_id = submit_slurm_job(temp_slurm_path, log_dir);
 
     case 'qsub'
-        temp_qsub_path = fullfile(log_dir, sprintf('temp_qsub_%s.sh', datestr(now, 'yyyymmdd_HHMMSS')));
+        temp_qsub_path = fullfile(log_dir, ['temp_qsub_', regexprep(char(temp_m_file), '^temp_matlab_', ''), '.sh']);
         write_qsub_script(temp_qsub_path, parameters, temp_m_file, log_dir);
         job_id = submit_qsub_job(temp_qsub_path, log_dir);
 
