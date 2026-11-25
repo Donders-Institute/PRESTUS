@@ -69,7 +69,21 @@ The check leaves the medium and the field unchanged. After the acoustic simulati
 ??? note "How the beam share is measured"
     Along each transducer's axis, from the exit plane to the focus, the field is cut into slabs one voxel thick, within a cylinder of the aperture radius. In each slab the −6 dB beam cross-section is the set of voxels with at least half the slab's peak pressure. The beam share is the fraction of these voxels inside the cavities; slabs with fewer than 5 beam voxels are skipped. The largest share over all slabs and transducers is reported, with its depth from the exit plane, and so is the share over the whole prefocal −6 dB volume. With `source: simnibs`, the charm labelling is mapped onto the simulation grid with the same rotation, scaling, and crop as the segmentation (nearest neighbour). With `source: hu`, voxels in `hu_window` are filtered by a 3-voxel majority vote, and the largest connected component (the air around the head) is removed, together with every component touching the grid edge unless `keep_boundary` is set, as in BabelBrain's air regions.
 
-The check is a warning, not a model of the air: the field beyond a flagged cavity is not corrected.
+With the default `model: none`, the check is a warning, not a model of the air: the field beyond a flagged cavity is not corrected.
+
+### Simulating the Air
+
+With `headmodel.air_cavities.model: pressure_off`, the solvers hold the pressure inside the cavities at zero, as BabelBrain does with its air mask. A pressure-release region reflects nearly all incoming sound with inverted sign, so the field beyond a sinus includes its shadow. The report then says that the air was modelled instead of flagging it.
+
+!!! warning "Experimental"
+    Validated in 2D against a flat-interface reflection and across backends, not yet against measurements.
+
+- **k-Wave** (MATLAB, C++, elastic): the air voxels become a Dirichlet pressure source with a zero signal. k-Wave takes one pressure-source mode per run, so the transducer becomes a velocity source along its bowl normals (amplitude p/ρc), in the free-water baseline too, so ISPPA targeting compares the same source model. Annular transducers only; no axisymmetric grids or time reversal.
+- **jwave**: the conservative Helmholtz solver (`jwave.solver: helmholtz`, `jwave.helmholtz_operator: conservative`) solves with zero pressure in air.
+- **BabelBrain**: the air mask becomes BabelBrain's reflector mask, with or without a CT, in place of `babelbrain.air_regions`.
+
+??? note "Why not low-density air"
+    Giving air voxels a very low density ("pseudo-air") is unstable in k-Wave at the usual time step and, where stable, reflects too little at 0.5 mm (a pressure reflection of −0.67 instead of −0.99 at 5 kg/m³). Holding the pressure at zero reflects −0.999 at the same resolution.
 
 ## Segmentation Report
 

@@ -111,6 +111,9 @@ end
             input_args.PMLAlpha = parameters.grid.pml_alpha;
         end
 
+        % Same source model as the head run: with headmodel.air_cavities.model
+        % 'pressure_off' the transducer is a velocity source there (no air here)
+        source = air_pressure_off_source(bp, source, kgrid, water_medium, [], box_offset);
         fprintf('Running free-water baseline simulation (%s)...\n', bp.simulation.code_type);
         sensor_data_baseline = acoustic_simulation(kgrid, water_medium, source, sensor, ...
                                                    input_args, bp);

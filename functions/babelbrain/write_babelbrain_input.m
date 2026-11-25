@@ -1,4 +1,4 @@
-function [out_path, ct_out_path, materials_path] = write_babelbrain_input(medium_masks, focus_pos, parameters, planimg, out_dir, target_name, ppw_override, pseudoCT, trans_pos, medium_table)
+function [out_path, ct_out_path, materials_path] = write_babelbrain_input(medium_masks, focus_pos, parameters, planimg, out_dir, target_name, ppw_override, pseudoCT, trans_pos, medium_table, air_mask)
 % WRITE_BABELBRAIN_INPUT  Write BabelViscoInput NIfTI from PRESTUS medium masks
 %
 % Converts PRESTUS medium_masks (layer index volume in grid space) to a
@@ -61,6 +61,11 @@ function [out_path, ct_out_path, materials_path] = write_babelbrain_input(medium
 %   medium_table  - (optional) struct with cls, table and water from
 %                   BABELBRAIN_MEDIUM_TABLE (same grid as medium_masks); [] =
 %                   tissue labels
+%   air_mask      - (optional) logical internal-air mask on the grid of
+%                   medium_masks (headmodel.air_cavities.model 'pressure_off').
+%                   Written as <target>_<f>kHz_<PPW>PPW_AirRegions.nii.gz with the
+%                   same resampling, flip, trim and header as the tissue mask;
+%                   run_babelbrain_case.py hands it to BabelBrain's reflector mask
 %
 % Output:
 %   out_path      - full path to the written BabelViscoInput NIfTI file
@@ -82,6 +87,7 @@ arguments
     pseudoCT               {mustBeNumeric} = []
     trans_pos              {mustBeNumeric} = []   % [1x3] transducer voxel in the same grid as focus_pos; sets beam direction for the depth flip
     medium_table           = []                   % struct from babelbrain_medium_table; [] = tissue labels
+    air_mask               = []                   % internal air on the grid of medium_masks; [] = none
 end
 
 materials_path = '';
@@ -426,6 +432,29 @@ if use_table
     fclose(fid);
     fprintf('[write_babelbrain_input] Material table: %d materials (%d classes) -> %s\n', ...
         size(mats, 1), size(medium_table.table, 1), materials_path);
+end
+
+%% Internal air (headmodel.air_cavities.model 'pressure_off'), same grid as the mask
+if ~isempty(air_mask) && any(air_mask(:))
+    air_vol = single(air_mask);
+    if abs(resample_factor - 1) > 1e-6
+        air_vol = affine_resample_3d(air_vol, M_old_to_new, new_dims, 'nearest', 0);
+    end
+    if do_flip
+        air_vol = flip(air_vol, 3);
+    end
+    air_vol = uint8(air_vol(:, :, 1:Nz_full-n_trim) > 0.5);
+    air_path = fullfile(sub_dir, strrep(fname, 'BabelViscoInput', 'AirRegions'));
+    air_tmp = tempname;
+    niftiwrite(air_vol, air_tmp);
+    air_hdr = niftiinfo([air_tmp '.nii']);
+    delete([air_tmp '.nii']);
+    air_hdr.PixelDimensions = repmat(bb_native_res_mm, 1, 3);
+    air_hdr.SpaceUnits      = 'Millimeter';
+    air_hdr.Description     = 'PRESTUS internal air (pressure release)';
+    air_hdr.Transform       = hdr.Transform;
+    niftiwrite(air_vol, strrep(air_path, '.nii.gz', ''), air_hdr, 'Compressed', true);
+    fprintf('[write_babelbrain_input] Internal air mask written (%d voxels): %s\n', nnz(air_vol), air_path);
 end
 
 %% Write companion CT NIfTI (raw HU, pre-quantization), same grid as the mask

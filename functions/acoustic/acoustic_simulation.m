@@ -225,7 +225,12 @@ switch parameters.simulation.code_type
          input_args.DataName = sprintf('kwave_sub-%03d%s', parameters.subject_id, parameters.io.output_affix);
          input_args.DataPath = h5_dir;
          input_args.DeleteData = true;
-         input_args.FunctionName = 'kspaceFirstOrder3D';
+         % 2D grids run the 2D CUDA solver (as cpp_cpu picks its function by grid)
+         if numel(parameters.grid.dims) == 2
+            input_args.FunctionName = 'kspaceFirstOrder2D';
+         else
+            input_args.FunctionName = 'kspaceFirstOrder3D';
+         end
          gpu_id = str2double(getenv('SLURM_LOCALID'));
          input_args.DeviceNum = gpu_id;
          input_args.NumThreads = 1;

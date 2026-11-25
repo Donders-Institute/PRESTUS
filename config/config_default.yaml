@@ -604,6 +604,10 @@ headmodel:
     labels: []              # source 'segmentation': label indices of internal air in a segmentation that has them (SimNIBS final_tissues has none: air is 0); never 0
     hu_window: [-1200, -400] # source 'hu': HU range classified as air (as babelbrain.air_hu_window)
     keep_boundary: false    # source 'hu': keep air components touching the grid edge (default: removed with the air around the head)
+    model: 'none'           # How air enters the acoustic simulation: 'none' (filled like water; the beam-path check reports it) |
+                            #   'pressure_off' (EXPERIMENTAL: pressure held at zero in air, as BabelBrain's air mask; k-Wave runs
+                            #   the transducer as a velocity source, jwave needs the conservative Helmholtz solver; no axisymmetric
+                            #   grids, matrix arrays or time reversal)
     warn_db: -6             # Flag the run when the peak pressure inside a cavity exceeds this level relative to the brain peak [dB]
     warn_beam_fraction: 0.1 # Flag the run when, at any depth before the focus, cavities fill more than this share of the -6 dB beam cross-section
 

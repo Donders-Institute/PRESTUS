@@ -320,6 +320,7 @@ fields:
   headmodel.air_cavities.labels: {kind: yaml, visible_if: {key: headmodel.air_cavities.source, in: [segmentation]}}
   headmodel.air_cavities.hu_window: {kind: numbers, unit: HU, visible_if: {key: headmodel.air_cavities.source, in: [hu]}}
   headmodel.air_cavities.keep_boundary: {kind: bool, visible_if: {key: headmodel.air_cavities.source, in: [hu]}}
+  headmodel.air_cavities.model: {choices: [none, pressure_off], visible_if: {key: headmodel.air_cavities.source, not_in: [none]}}
   headmodel.air_cavities.warn_db: {kind: number, unit: dB, visible_if: {key: headmodel.air_cavities.source, not_in: [none]}}
   headmodel.air_cavities.warn_beam_fraction: {kind: number, min: 0, max: 1, visible_if: {key: headmodel.air_cavities.source, not_in: [none]}}
 
@@ -1323,6 +1324,7 @@ display:
   headmodel.air_cavities.labels: {label: "Air-cavity labels"}
   headmodel.air_cavities.hu_window: {label: "Air HU window", advanced: true}
   headmodel.air_cavities.keep_boundary: {label: "Keep air at the grid edge", advanced: true}
+  headmodel.air_cavities.model: {label: "Simulate air (experimental)", help: "Experimental. none: air is filled like water and only reported. pressure_off: the pressure in air is held at zero, so the field includes its reflection (k-Wave runs the transducer as a velocity source; jwave needs the conservative Helmholtz solver)."}
   headmodel.air_cavities.warn_db: {label: "Warn above (re brain peak)", advanced: true}
   headmodel.air_cavities.warn_beam_fraction: {label: "Warn above beam share", advanced: true}
   pct.enabled: {label: "Use CT-based skull mapping"}
@@ -1457,6 +1459,7 @@ choice_labels:
   simulation.uncertainty_fov: {config: As configured, partial: "Partial FOV (rescaled, experimental)"}
   time_reversal.pose_workflow.rank_by: {target_intensity: Target intensity, focus_error: Focus error}
   jwave.solver: {helmholtz: Helmholtz (frequency domain), pseudo_spectral: Pseudo-spectral (time domain), finite_differences: Finite differences (time domain)}
+  headmodel.air_cavities.model: {none: Report only (filled like water), pressure_off: Pressure release (p = 0 in air)}
   elastic.shear_mapping: {pichardo: Pichardo et al. 2017, 'off': Off (fluid skull)}
   elastic.long_attenuation: {elastic: Elastic model, medium: Fluid medium}
   babelbrain.computing_backend: {auto: Auto, cuda: CUDA, opencl: OpenCL, metal: Metal, cpu: CPU}

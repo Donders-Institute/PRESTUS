@@ -109,6 +109,7 @@ Focal distances come in two references: columns ending in `_ep_mm` count from th
     | `aircav_beam_frac_depth_mm` | mm | Depth of that share from the exit plane |
     | `aircav_beam_frac_vol` | 0–1 | Share of the prefocal −6 dB beam volume inside the cavities |
     | `aircav_flag` | 0/1 | 1 when `aircav_rel_db` exceeds `warn_db` or `aircav_beam_frac_max` exceeds `warn_beam_fraction` |
+    | `aircav_modelled` | 0/1 | 1 when the air was simulated as a pressure-release region (`headmodel.air_cavities.model: pressure_off`); the flag is then 0 |
 
 ### Thermal Metrics
 

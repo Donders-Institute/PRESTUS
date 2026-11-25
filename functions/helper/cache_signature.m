@@ -42,7 +42,8 @@ function sig = cache_signature(parameters, kind)
         sig.(f{1}) = get_field(parameters, f);
     end
     % headmodel.air_cavities is a read-out (ACOUSTIC_ANALYSIS) that leaves the
-    % medium and field unchanged, so it never invalidates a cache
+    % grid and medium unchanged; with model 'pressure_off' it changes the
+    % field, which the 'acoustic' signature records below
     if isstruct(sig.headmodel) && isfield(sig.headmodel, 'air_cavities')
         sig.headmodel = rmfield(sig.headmodel, 'air_cavities');
     end
@@ -113,6 +114,14 @@ function sig = cache_signature(parameters, kind)
             % the solver that computed the field (as ACOUSTIC_STORE_KEY); a run
             % starting from the map (LOAD_ACOUSTIC_INPUT) does not compare it
             sig.acoustic_solver = acoustic_solver(parameters);
+            % internal air held at p = 0 changes the field (field only when set,
+            % so existing pressure maps keep their signature)
+            if strcmp(air_model(parameters), 'pressure_off')
+                ac = parameters.headmodel.air_cavities;
+                sig.air_model = struct('model', 'pressure_off', 'source', get_field(ac, {'source'}, ''), ...
+                    'labels', get_field(ac, {'labels'}, []), 'simnibs_labels', get_field(ac, {'simnibs_labels'}, []), ...
+                    'hu_window', get_field(ac, {'hu_window'}, []), 'keep_boundary', get_field(ac, {'keep_boundary'}, []));
+            end
             if isstruct(sig.grid)
                 g = fieldnames(sig.grid);
                 sig.grid = rmfield(sig.grid, g(startsWith(g, 'thermal_')));

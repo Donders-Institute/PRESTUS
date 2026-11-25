@@ -21,6 +21,7 @@ On this page:
 | `acoustic_water_baseline`               | Decide and run the free-water baseline simulation. |
 | `acoustic_wrapper`                      | Run the acoustic simulation and convert axisymmetric output to 2D or 3D |
 | `air_cavity_metrics`                    | How much of the beam enters internal air cavities |
+| `air_pressure_off_source`               | Model internal air as a pressure-release region in k-Wave |
 | `axisymmetric_output_mode`              | Form into which axisymmetric results are expanded |
 | `cache_acoustic`                        | Save or load the slim acoustic results cache. |
 | `coherent_drive_calibration`            | Set each transducer's drive to its own ISPPA target (coherent runs) |
@@ -271,6 +272,7 @@ On this page:
 
 | **Function Name**                       | **Description**                                                                                 |
 |-----------------------------------------|-------------------------------------------------------------------------------------------------|
+| `air_model`                             | How internal air enters the acoustic simulation (headmodel.air_cavities.model) |
 | `apply_config_overrides`                | Set config values by dotted key, e.g. from a study manifest row |
 | `bb_tissuemask_binary`                  | Build per-tissue binary masks from a BabelBrain material map |
 | `bwconncomp_3d`                         | Find connected components in a 3-D binary volume |
@@ -570,6 +572,7 @@ On this page:
 | `grid_transducer_location`              | Map transducer and focus positions into the simulation grid |
 | `source_create`                         | Build a k-Wave source struct from PRESTUS transducer parameters |
 | `source_sensor_setup`                   | Create kWaveGrid, CW source, and full-grid sensor for a TUS simulation |
+| `transducer_velocity_source`            | Turn the transducer's pressure source into a normal-velocity source |
 | `water_grid_dims`                       | Free-water grid size from the transducer aperture and focal depth |
 
 #### TELEMETRY

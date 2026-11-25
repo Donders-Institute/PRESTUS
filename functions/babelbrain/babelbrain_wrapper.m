@@ -1,5 +1,5 @@
 function sensor_data = babelbrain_wrapper( ...
-        parameters, medium_masks, kwave_medium, focus_pos, trans_pos, planimg, pseudoCT)
+        parameters, medium_masks, kwave_medium, focus_pos, trans_pos, planimg, pseudoCT, air_mask)
 % BABELBRAIN_WRAPPER  Run BabelBrain acoustic simulation as PRESTUS backend
 %
 % Alternative to ACOUSTIC_WRAPPER that uses BabelBrain's BabelViscoFDTD solver
@@ -124,6 +124,8 @@ function sensor_data = babelbrain_wrapper( ...
 %   sensor_data = babelbrain_wrapper(parameters, medium_masks, kwave_medium, ...
 %                     focus_pos, trans_pos, planimg)
 %   sensor_data = babelbrain_wrapper(..., pseudoCT)
+%   sensor_data = babelbrain_wrapper(..., pseudoCT, air_mask)   % internal air as BabelBrain's
+%                     reflector mask (headmodel.air_cavities.model 'pressure_off')
 %
 % Input:
 %   parameters   - PRESTUS config struct with .babelbrain sub-struct
@@ -154,6 +156,7 @@ arguments
     trans_pos    (1,3) {mustBeNumeric}
     planimg      (1,1) struct
     pseudoCT           {mustBeNumeric} = []
+    air_mask           = []
 end
 
 tr_chk = parameters.transducer(1);
@@ -730,6 +733,18 @@ pseudoCT_for_write = [];
 if ~isempty(bb.ct_mapping)
     pseudoCT_for_write = pseudoCT;
 end
+% headmodel.air_cavities.model 'pressure_off': PRESTUS's air mask becomes
+% BabelBrain's reflector mask (fields not updated in air), on both paths
+air_for_write = [];
+if strcmp(air_model(parameters), 'pressure_off') && ~is_water_medium && ...
+        ~isempty(air_mask) && any(air_mask(:))
+    air_for_write = air_mask;
+    if bb.air_regions
+        fprintf(['[babelbrain_wrapper] babelbrain.air_regions not used: headmodel.air_cavities.model ' ...
+                 '''pressure_off'' supplies the air mask.\n']);
+        bb.air_regions = false;
+    end
+end
 medium_table = [];
 if prestus_medium && ~is_water_medium
     [mt.cls, mt.table, mt.water, mt_info] = babelbrain_medium_table(kwave_medium, ...
@@ -749,7 +764,7 @@ if prestus_medium && ~is_water_medium
         mt_info.max_abs_error);
 end
 [nii_path, ct_nii_path, materials_path] = write_babelbrain_input(medium_masks, focus_pos, parameters, planimg, ...
-    out_dir, target, ppw_use, pseudoCT_for_write, trans_pos, medium_table);
+    out_dir, target, ppw_use, pseudoCT_for_write, trans_pos, medium_table, air_for_write);
 
 %% Step 2b — Export PRESTUS medium properties for BabelBrain material injection
 % BabelBrain's non-CT path uses its own built-in material database (MatFreq).
@@ -953,6 +968,7 @@ babelbrain_argv = [{python_bin, bb_runner, ...
     bb_ct_hu_flags(parameters, bb), ...
     bb_petra_flag(bb.ct_use_petra), ...
     bb_air_flag(bb), ...
+    bb_airmask_flag(~isempty(air_for_write)), ...
     bb_medium_json_flag(medium_json_path), ...
     bb_wateronly_flag(is_water_medium), ...
     bb_rayleigh_water_flag(bb.use_rayleigh_for_water), ...
@@ -1366,6 +1382,15 @@ function flag = bb_air_flag(bb)
         if bb.air_keep_boundary
             flag{end+1} = '--air_keep_boundary';
         end
+    else
+        flag = {};
+    end
+end
+
+function flag = bb_airmask_flag(use)
+    % PRESTUS's air mask (AirRegions.nii.gz next to the input) as the reflector mask
+    if use
+        flag = {'--air_mask'};
     else
         flag = {};
     end

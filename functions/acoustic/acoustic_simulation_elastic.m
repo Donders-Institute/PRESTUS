@@ -15,6 +15,9 @@ function [sensor_data] = acoustic_simulation_elastic(kgrid, medium, source, sens
 %             k-Wave scales both by 2*dt*c0/dx and pstdElastic records
 %             p = -(sxx + syy + szz)/3, so the injected pressure matches the
 %             fluid solver in a fluid region.
+%             A velocity source with a zero Dirichlet pressure mask (internal
+%             air, AIR_PRESSURE_OFF_SOURCE) passes the velocity source on
+%             and holds every stress component in the mask at zero.
 %   sensor  - unchanged (p_max_all, p_min_all, p_final, p are all supported).
 %
 % Only the MATLAB solvers exist for elastic waves: cpp_* code types fall
@@ -60,6 +63,33 @@ end
             'alpha_coeff_compression', 'alpha_coeff_shear'};
     medium = rmfield(medium, setdiff(fieldnames(medium), keep));
 
+    %% Source
+    if isfield(source, 'u_mask')
+        % Velocity source (AIR_PRESSURE_OFF_SOURCE): passed on as it is; a
+        % Dirichlet pressure mask (air held at p = 0) becomes zero stress, all
+        % components, i.e. a traction-free region
+        elastic_source = struct('u_mask', source.u_mask);
+        copy = intersect({'ux', 'uy', 'uz', 'u_mode'}, fieldnames(source));   % a column: index it
+        for k = 1:numel(copy)
+            elastic_source.(copy{k}) = source.(copy{k});
+        end
+        if isfield(elastic_source, 'u_mode') && startsWith(char(elastic_source.u_mode), 'additive')
+            elastic_source.u_mode = 'additive';
+        end
+        if isfield(source, 'p_mask') && any(source.p_mask(:))
+            if ~isfield(source, 'p_mode') || ~strcmp(char(source.p_mode), 'dirichlet')
+                error('acoustic_simulation_elastic:source', ...
+                    'With a velocity source, a pressure mask must be a zero Dirichlet mask (air).');
+            end
+            z = zeros(1, size(source.p, 2));
+            elastic_source.s_mask = source.p_mask;
+            comps = {'sxx', 'syy', 'sxy'};
+            if kgrid.dim == 3, comps = {'sxx', 'syy', 'szz', 'sxy', 'sxz', 'syz'}; end
+            for c = comps, elastic_source.(c{1}) = z; end
+            elastic_source.s_mode = 'dirichlet';
+        end
+        clear source
+    else
     %% Source: pressure -> normal stress
     if ~isfield(source, 'p_mask') || ~isfield(source, 'p')
         error('acoustic_simulation_elastic:source', ...
@@ -77,6 +107,7 @@ end
         elastic_source.s_mode = mode;
     end
     clear neg_p source
+    end
 
     %% Solver options
     % C++/CUDA binaries do not implement the elastic equations.

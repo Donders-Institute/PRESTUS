@@ -9,7 +9,8 @@ function [sensor_data, parameters, segmentation, medium_masks, kwave_medium, kgr
     filename_sensor_data, ...
     segmentation, ...
     source_labels, ...
-    acoustic_provenance)
+    acoustic_provenance, ...
+    air_mask)
 % ACOUSTIC_WRAPPER  Run the acoustic simulation and convert axisymmetric output to 2D or 3D
 %
 % Calls acoustic_simulation with PMLInside=false and an optional skull-edge
@@ -26,6 +27,7 @@ function [sensor_data, parameters, segmentation, medium_masks, kwave_medium, kgr
 %       acoustic_wrapper(parameters, kgrid, kwave_medium, source, sensor, ...
 %                        medium_masks, filename_sensor_data, segmentation, source_labels)
 %       acoustic_wrapper(..., acoustic_provenance)
+%       acoustic_wrapper(..., acoustic_provenance, air_mask)
 %
 % Input:
 %   parameters          - (1,1) struct, PRESTUS config
@@ -39,6 +41,9 @@ function [sensor_data, parameters, segmentation, medium_masks, kwave_medium, kgr
 %   source_labels       - (:,:) or (:,:,:) numeric, transducer element label map
 %   acoustic_provenance - (1,1) struct, optional; FOV crop offsets (fov_offset_ac,
 %                         full_ac_dims) for the p_complex files, saved in the cache
+%   air_mask            - logical mask of internal air on kgrid, optional; held at p = 0
+%                         when headmodel.air_cavities.model is 'pressure_off'
+%                         (AIR_PRESSURE_OFF_SOURCE)
 %
 % Output:
 %   sensor_data  - (1,1) struct, k-Wave output expanded to 2D or 3D [Pa]
@@ -64,6 +69,7 @@ arguments
     segmentation         {mustBeNumericOrLogical}
     source_labels        {mustBeNumericOrLogical}
     acoustic_provenance  (1,1) struct = struct()
+    air_mask             = []
 end
 
     % PML is always applied outside the user-defined grid (PMLInside=false).
@@ -204,8 +210,11 @@ end
     else
         sim_medium = kwave_medium;
     end
-    sensor_data = acoustic_simulation(kgrid, sim_medium, source, sensor, kwave_input_args, parameters, p_complex_freqs);
-    clear sim_medium
+    % headmodel.air_cavities.model 'pressure_off': air held at p = 0, the
+    % transducer as a velocity source (the returned source keeps its p_mask)
+    sim_source = air_pressure_off_source(parameters, source, kgrid, kwave_medium, air_mask);
+    sensor_data = acoustic_simulation(kgrid, sim_medium, sim_source, sensor, kwave_input_args, parameters, p_complex_freqs);
+    clear sim_medium sim_source
 
     % Complex pressure amplitude over the recorded steady-state window
     % (STEADY_STATE_COMPLEX_AMPLITUDE, via ACOUSTIC_SIMULATION).

@@ -2119,6 +2119,12 @@ function html = build_aircav_box(csv_table)
         return
     end
     n_vox = csv_value(csv_table, 'aircav_n_vox');
+    if csv_value(csv_table, 'aircav_modelled') == 1
+        html = sprintf(['<div class="aircav"><strong>Internal air modelled as pressure release</strong> ' ...
+            '(experimental): the pressure in %d air voxels was held at zero, so the field includes their ' ...
+            'reflection. The air-cavity warning does not apply.</div>'], n_vox);
+        return
+    end
     if n_vox == 0
         html = ['<div class="aircav"><strong>Air cavities:</strong> none on the simulation grid, ' ...
             'so the beam-path check found nothing to test.</div>'];

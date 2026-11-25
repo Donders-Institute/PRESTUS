@@ -1,4 +1,4 @@
-function sensor_data = jwave_wrapper(parameters, kgrid, medium, source, source_labels, sensor)
+function sensor_data = jwave_wrapper(parameters, kgrid, medium, source, source_labels, sensor, air_mask)
 % JWAVE_WRAPPER  Run acoustic simulation via jwave (JAX-based Python backend)
 %
 % Translates PRESTUS kgrid/medium/source structs to HDF5, invokes
@@ -20,6 +20,8 @@ function sensor_data = jwave_wrapper(parameters, kgrid, medium, source, source_l
 %
 % Use as:
 %   sensor_data = jwave_wrapper(parameters, kgrid, medium, source, source_labels, sensor)
+%   sensor_data = jwave_wrapper(..., air_mask)   % internal air held at p = 0
+%                 (headmodel.air_cavities.model 'pressure_off'; Helmholtz, conservative operator)
 %
 % Input:
 %   parameters    - PRESTUS config; must contain parameters.jwave (see below)
@@ -109,6 +111,7 @@ arguments
     source        (1,1) struct
     source_labels = []
     sensor        = struct()
+    air_mask      = []
 end
 
 % sensor.record_start_index (from source_sensor_setup.m) marks the start of
@@ -156,6 +159,18 @@ valid_operators = {'conservative', 'jwave'};
 if ~any(strcmp(helmholtz_operator, valid_operators))
     error('jwave_wrapper: unknown helmholtz_operator ''%s''. Valid options: %s.', ...
           helmholtz_operator, strjoin(valid_operators, ', '));
+end
+% headmodel.air_cavities.model 'pressure_off': air held at p = 0 inside the
+% conservative Helmholtz operator (identity rows, zero right-hand side)
+if ~strcmp(air_model(parameters), 'pressure_off') || isempty(air_mask) || ~any(air_mask(:))
+    air_mask = [];
+elseif ~strcmp(solver, 'helmholtz') || ~strcmp(helmholtz_operator, 'conservative')
+    error('jwave_wrapper:airModel', ...
+        ['headmodel.air_cavities.model ''pressure_off'' needs jwave.solver ''helmholtz'' with ' ...
+         'jwave.helmholtz_operator ''conservative'' (got %s / %s).'], solver, helmholtz_operator);
+elseif ~isequal(size(air_mask), size(source.p_mask))
+    error('jwave_wrapper:airModel', 'Air mask [%s] and grid [%s] differ.', ...
+        num2str(size(air_mask)), num2str(size(source.p_mask)));
 end
 
 % convergence_threshold — relative spectral residual above which the Helmholtz
@@ -358,7 +373,7 @@ if ismember(solver, {'pseudo_spectral', 'finite_differences'})
 end
 
 fprintf('[jwave_wrapper] Writing simulation input: %s\n', input_h5);
-write_jwave_input(input_h5, kgrid, medium, source, parameters, pml_size, kgrid_dt_write, kgrid_Nt_write, record_start_index);
+write_jwave_input(input_h5, kgrid, medium, source, parameters, pml_size, kgrid_dt_write, kgrid_Nt_write, record_start_index, air_mask);
 
 if dry_run
     fprintf('[jwave_wrapper] Dry run — skipping simulation.\n');
@@ -534,7 +549,7 @@ end
 % Local helper: write_jwave_input
 % =========================================================================
 
-function write_jwave_input(h5_path, kgrid, medium, source, parameters, pml_size, dt_override, Nt_override, record_start_index)
+function write_jwave_input(h5_path, kgrid, medium, source, parameters, pml_size, dt_override, Nt_override, record_start_index, air_mask)
 % Write kgrid, medium, and source to HDF5 for run_jwave_sim.py.
 % Writes to a local temp file first to avoid HDF5 file-locking errors on
 % network/Docker filesystems where MATLAB's repeated h5create open/close
@@ -550,6 +565,9 @@ function write_jwave_input(h5_path, kgrid, medium, source, parameters, pml_size,
 
 if nargin < 9 || isempty(record_start_index)
     record_start_index = 1;
+end
+if nargin < 10
+    air_mask = [];
 end
 
 if isfile(h5_path)
@@ -591,6 +609,10 @@ write_medium_field(write_path, 'alpha_coeff', medium.alpha_coeff, grid_sz, cast_
 
 alpha_power = get_alpha_power(medium, grid_sz);
 write_medium_field(write_path, 'alpha_power', alpha_power, grid_sz, cast_fn);
+if ~isempty(air_mask)
+    % internal air held at p = 0 (headmodel.air_cavities.model 'pressure_off')
+    write_medium_field(write_path, 'air', single(air_mask), grid_sz, cast_fn);
+end
 
 % --- Source ---
 % p_mask: store linear indices of active source voxels

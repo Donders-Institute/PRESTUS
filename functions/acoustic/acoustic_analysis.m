@@ -395,6 +395,7 @@ end
                 results.aircav_beam_frac_depth_mm = aircav.beam_frac_depth_mm;
                 results.aircav_beam_frac_vol      = aircav.beam_frac_vol;
                 results.aircav_flag               = aircav.flag;
+                results.aircav_modelled           = aircav.modelled;
             else
                 warning('acoustic_analysis:aircavSize', ...
                     'Air-cavity mask [%s] does not match the field [%s]; air-cavity check skipped.', ...
@@ -466,6 +467,7 @@ end
             T.aircav_beam_frac_depth_mm = aircav.beam_frac_depth_mm;
             T.aircav_beam_frac_vol      = aircav.beam_frac_vol;
             T.aircav_flag               = aircav.flag;
+            T.aircav_modelled           = aircav.modelled;
         end
         writetable(T, parameters.io.filename_table);
     else
@@ -674,6 +676,15 @@ function m = aircav_check(parameters, acoustic_pressure, aircav_mask, p_ref)
     warn_db   = double(get_field(cfg, {'warn_db'}, -6));
     warn_frac = double(get_field(cfg, {'warn_beam_fraction'}, 0.1));
     m = air_cavity_metrics(acoustic_pressure, aircav_mask, p_ref, beams, res, warn_db, warn_frac);
+    m.modelled = double(strcmp(air_model(parameters), 'pressure_off'));
+    if m.modelled
+        % The solver held the pressure in air at zero: the field already contains
+        % the reflection, and the thresholds (pressure inside air) do not apply
+        m.flag = 0;
+        fprintf(['[acoustic_analysis] Air cavities: %d voxels modelled as pressure release ' ...
+                 '(headmodel.air_cavities.model); peak inside them %.3g Pa.\n'], m.n_vox, m.Psptp_aircav);
+        return
+    end
     fprintf(['[acoustic_analysis] Air cavities: %d voxels; peak %.3g Pa (%.1f dB re brain peak); ' ...
              'largest share of the -6 dB beam cross-section %.0f%% (%.1f mm from the exit plane); ' ...
              'prefocal -6 dB volume %.0f%%.\n'], m.n_vox, m.Psptp_aircav, m.rel_db, ...

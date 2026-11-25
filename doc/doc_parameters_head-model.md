@@ -81,11 +81,12 @@ Experimental. See [Air-Cavity Check](doc_head-model.md#air-cavity-check).
 
 | **Parameter** | **Description** | **Default** | **Comments** |
 |---|---|---|---|
-| `source` | Where the internal air cavities come from. | `'simnibs'` | `none`: off. `simnibs`: the charm Air-Internal label (`simnibs_labels`) from `segmentation/labeling.nii.gz` in the m2m folder. `segmentation`: voxels with the labels in `labels`. `hu`: CT or pseudo-CT voxels in `hu_window`; needs `pct.enabled: 1`. Layered medium only. |
+| `source` | Where the internal air cavities come from. | `'simnibs'` | `none`: off. `simnibs`: the charm Air-Internal label (`simnibs_labels`) from `segmentation/labeling.nii.gz` in the m2m folder. `segmentation`: voxels with the labels in `labels`. `hu`: CT or pseudo-CT voxels in `hu_window`; needs `pct.enabled: 1`. Layered media, and phantoms with `segmentation` (air labelled in the phantom). |
 | `simnibs_labels` | Label indices of internal air in the charm labelling. | `[501]` | `source: simnibs`. 501 is Air-Internal in `segmentation/labeling_LUT.txt` (SimNIBS 4.0 to 4.6). |
 | `labels` | Segmentation label indices of internal air. | `[]` | Required with `source: segmentation`, for a segmentation that labels air. SimNIBS `final_tissues.nii.gz` has no air label (internal air is 0); use `source: simnibs`. Label 0 (background) is not allowed. |
 | `hu_window` | HU range classified as air. | `[-1200, -400]` | `source: hu`. As `babelbrain.air_hu_window`. |
 | `keep_boundary` | Keep air components that touch the grid edge. | `false` | `source: hu`. By default they are removed with the air around the head. |
+| `model` | How the air enters the acoustic simulation. | `'none'` | Experimental. `none`: filled like water and reported by the check. `pressure_off`: the pressure in air is held at zero, so the field includes the reflection ([Simulating the Air](doc_head-model.md#simulating-the-air)). |
 | `warn_db` | Flag the run when the peak pressure inside a cavity exceeds this level relative to the brain peak [dB]. | `-6` | |
 | `warn_beam_fraction` | Flag the run when, at any depth before the focus, cavities fill more than this share of the −6 dB beam cross-section. | `0.1` | Between 0 and 1. |
 

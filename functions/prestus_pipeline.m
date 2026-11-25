@@ -361,6 +361,12 @@ function [parameters] = prestus_pipeline(parameters, options, legacy_options)
     % After the free-water baseline, so that ISPPA targeting keeps the drive
     % amplitudes of the geometric drive when time-reversal phases are applied.
 
+    if isfield(parameters, 'time_reversal') && parameters.time_reversal.enabled && ...
+            strcmp(air_model(parameters), 'pressure_off')
+        error('prestus_pipeline:airModelTimeReversal', ...
+            ['time_reversal does not support headmodel.air_cavities.model ''pressure_off'' ' ...
+             '(its point source would need the pressure-source mode the air mask uses).']);
+    end
     if isfield(parameters, 'time_reversal') && parameters.time_reversal.enabled
         if isempty(kgrid)
             warning('prestus_pipeline:timeReversalNoGrid', ...
@@ -393,14 +399,24 @@ function [parameters] = prestus_pipeline(parameters, options, legacy_options)
     fprintf('========================================\n\n========================================\n\n');
     log_timer('start','acoustic', parameters.io.dir_output);
 
+    % headmodel.air_cavities.model 'pressure_off' (experimental): the solvers
+    % hold the pressure in internal air at zero, so the mask is built first, on
+    % the simulation grid (axisymmetric grids are refused)
+    air_modelled = strcmp(air_model(parameters), 'pressure_off');
+    aircav_mask = [];
+    if air_modelled
+        aircav_mask = air_cavity_mask(parameters, segmentation, pseudoCT, charm_air);
+    end
     [sensor_data, parameters, kgrid, kwave_medium, medium_masks, segmentation, ...
      source, source_labels, acoustic_provenance] = ...
         acoustic_stage(parameters, kgrid, kwave_medium, source, sensor, ...
                        medium_masks, segmentation, source_labels, acoustic_provenance, ...
-                       planimg, trans_pos, focus_pos, pseudoCT);
+                       planimg, trans_pos, focus_pos, pseudoCT, aircav_mask);
     % Internal air cavities for the beam-path check (headmodel.air_cavities),
     % on the grid of the analysed field
-    aircav_mask = air_cavity_mask(parameters, segmentation, pseudoCT, charm_air);
+    if ~air_modelled
+        aircav_mask = air_cavity_mask(parameters, segmentation, pseudoCT, charm_air);
+    end
     clear pseudoCT charm_air
 
     log_timer('stop', 'acoustic');
