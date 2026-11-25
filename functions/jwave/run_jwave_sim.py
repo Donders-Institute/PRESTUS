@@ -341,7 +341,31 @@ def _apply_helmholtz_attenuation_floor(alpha_coeff):
     return np.maximum(arr, floor)
 
 
-def build_medium_and_domain(inp, use_fourier_series=False):
+def _is_scalar_like(val):
+    """True for a Python/NumPy scalar or a one-element array (HDF5 reads give (1,1))."""
+    return np.isscalar(val) or np.asarray(val).size == 1
+
+
+def _medium_values(inp, need_field=False):
+    """Sound speed, density and alpha for jwave's Medium.
+
+    Scalar-like values become floats. jwave's time-domain PML builder
+    (ongrid_wave_prop_params) needs at least one medium property as a field, so
+    a homogeneous medium (free-water baseline) gets its sound speed as a
+    uniform map when need_field is set (time-domain solvers); the physics is
+    unchanged. The Helmholtz path keeps scalars.
+    """
+    N = tuple(inp['N'].tolist())
+    vals = []
+    for key in ('sound_speed', 'density', 'alpha_coeff'):
+        v = inp[key]
+        vals.append(float(np.asarray(v).ravel()[0]) if _is_scalar_like(v) else v)
+    if need_field and all(isinstance(v, float) for v in vals):
+        vals[0] = np.full(N, vals[0], dtype=np.float32)
+    return vals
+
+
+def build_medium_and_domain(inp, use_fourier_series=False, need_field=False):
     """Construct jwave Domain and Medium from input dict.
 
     use_fourier_series: wrap spatially-varying arrays as FourierSeries fields.
@@ -358,8 +382,8 @@ def build_medium_and_domain(inp, use_fourier_series=False):
     _live_state['spacing_mm'] = [1e3 * float(dx[0]), 1e3 * float(dx[-1])]
 
     def to_field(val):
-        if np.isscalar(val):
-            return float(val)
+        if isinstance(val, float):
+            return val
         arr = jnp.array(val, dtype=jnp.float32)
         if use_fourier_series:
             from jaxdf.discretization import FourierSeries
@@ -372,11 +396,12 @@ def build_medium_and_domain(inp, use_fourier_series=False):
 
     # jwave Medium uses alpha in dB/(MHz^y * cm) — same convention as k-Wave.
     # The Helmholtz wavevector operator converts via db2neper with fixed y=2.0.
+    c_val, rho_val, alpha_val = _medium_values(inp, need_field)
     medium = Medium(
         domain=domain,
-        sound_speed=to_field(inp['sound_speed']),
-        density=to_field(inp['density']),
-        attenuation=to_field(inp['alpha_coeff']),
+        sound_speed=to_field(c_val),
+        density=to_field(rho_val),
+        attenuation=to_field(alpha_val),
         pml_size=pml_scalar,
     )
     return domain, medium
@@ -425,17 +450,18 @@ def build_medium_and_domain_fd(inp, accuracy=8):
     _live_state['spacing_mm'] = [1e3 * float(dx[0]), 1e3 * float(dx[-1])]
 
     def to_fd_field(val):
-        if np.isscalar(val):
-            return float(val)
+        if isinstance(val, float):
+            return val
         arr = jnp.array(val, dtype=jnp.float32)
         return FiniteDifferences(params=arr[..., np.newaxis], domain=domain, accuracy=accuracy)
 
     pml_scalar = int(np.asarray(inp['pml_size']).max())
+    c_val, rho_val, alpha_val = _medium_values(inp, need_field=True)
     medium = Medium(
         domain=domain,
-        sound_speed=to_fd_field(inp['sound_speed']),
-        density=to_fd_field(inp['density']),
-        attenuation=to_fd_field(inp['alpha_coeff']),
+        sound_speed=to_fd_field(c_val),
+        density=to_fd_field(rho_val),
+        attenuation=to_fd_field(alpha_val),
         pml_size=pml_scalar,
     )
     return domain, medium
@@ -682,7 +708,7 @@ def run_pseudo_spectral(inp):
     # FourierSeries fields are required for jwave's spectral operator dispatch to
     # select optimised FFT-based stencils.  Plain JAX arrays trigger a slow generic
     # fallback path (jwave warns: "All inputs are Arrays. This is not recommended").
-    domain, medium = build_medium_and_domain(inp, use_fourier_series=True)
+    domain, medium = build_medium_and_domain(inp, use_fourier_series=True, need_field=True)
     sources = build_sources(inp, domain)
 
     Nt   = inp['Nt']
