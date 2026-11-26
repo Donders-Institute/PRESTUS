@@ -360,7 +360,18 @@ if ~ismember(overlap_phase, {'clock', 'burst'})
     error('thermal_schedule:overlapPhase', ...
         'timing.overlap_phase must be ''clock'' or ''burst'', got ''%s''.', overlap_phase);
 end
-sched.overlap      = thermal_overlap_terms(sched, source_freq, source_tx, overlap_phase);
+% Ramps shape both the pulse-average weights and the interference heat of
+% overlapping pulses; the weights are divided by the Ipa factor that
+% ACOUSTIC_ANALYSIS applies later (the ramp factor of timing.pd)
+ramp_dur = 0;  ramp_shape = 'linear';
+if isfield(timing, 'pulse_ramp_dur') && ~isempty(timing.pulse_ramp_dur), ramp_dur = timing.pulse_ramp_dur; end
+if isfield(timing, 'pulse_ramp_shape') && ~isempty(timing.pulse_ramp_shape), ramp_shape = lower(char(timing.pulse_ramp_shape)); end
+ipa_scale = 1;
+if ramp_dur > 0 && isfield(timing, 'pd') && timing.pd > 0
+    ipa_scale = compute_ramp_factor(timing.pd, ramp_dur, ramp_shape);
+end
+sched.overlap      = thermal_overlap_terms(sched, source_freq, source_tx, overlap_phase, ...
+    RampDur=ramp_dur, RampShape=ramp_shape, IpaScale=ipa_scale);
 end
 
 function tf = inside(x, w)

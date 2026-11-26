@@ -291,6 +291,17 @@ classdef (SharedTestFixtures = {prestus_paths}, TestTags = {'unit'}) test_multit
                    'OverlapGroups=[1 2], OverlapFreqs=3e5, OverlapThetas={-pi/2});']);
             s = load(out, 'sensor_data');
             tc.verifyEqual(s.sensor_data.p_max_async(3, 3, 3), 2, 'AbsTol', 1e-9);
+            % pulse-average weights (THERMAL_OVERLAP_TERMS): equal pulses overlapping by half
+            % of the combined pulse (wa = wb = 2/3, wab = 1/3). The peak stays 2 (MI), but the
+            % pulse average is 2/3 + 2/3 + 1/3 * 2 = 2 intensity units, sqrt(2) in pressure:
+            % between one pulse alone (1) and the coherent peak (2)
+            w = struct('wa', 2/3, 'wb', 2/3, 'wab', 1/3); %#ok<NASGU>
+            evalc(['combine_async_intensity({f1, f2}, out, [], ''async'', [1 2], [], ' ...
+                   'OverlapGroups=[1 2], OverlapFreqs=3e5, OverlapThetas={-pi/2}, OverlapWeights=w);']);
+            s = load(out, 'sensor_data', 'acoustic_provenance');
+            tc.verifyEqual(s.sensor_data.p_max_async(3, 3, 3), 2, 'AbsTol', 1e-9);
+            tc.verifyEqual(double(s.sensor_data.p_intensity_equiv(3, 3, 3)), sqrt(2), 'AbsTol', 1e-6);
+            tc.verifyEqual(s.acoustic_provenance.combination_overlap.weights.wab, 1/3, 'AbsTol', 1e-12);
             % negative control: without the pair, the fields do not interfere
             evalc('combine_async_intensity({f1, f2}, out, [], ''async'', [1 2]);');
             s = load(out, 'sensor_data');

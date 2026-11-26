@@ -60,6 +60,75 @@ classdef (SharedTestFixtures = {prestus_paths}, TestTags = {'unit'}) test_therma
             tc.verifyEmpty(thermal_overlap_terms(s, [5e5 5e5], [1 2], 'clock').pairs);
         end
 
+        function test_pulse_average_weights_rectangular(tc)
+            % 20 ms pulses, T2 later by d (10 ms + a quarter period): the combined
+            % pulse lasts 20 ms + d; each pulse is on 20 ms of it, both 20 ms - d
+            s = schedule(tc.p);
+            d = 0.01 + 1 / (4 * 5e5);
+            ov = thermal_overlap_terms(s, [5e5 5e5], [1 2], 'clock');
+            w = ov.pulse(1);
+            T = 0.02 + d;
+            tc.verifyEqual(w.t_union, T, 'AbsTol', 1e-12);
+            tc.verifyEqual([w.wa w.wb w.wab], [0.02 0.02 0.02 - d] / T, 'AbsTol', 1e-12);
+            tc.verifyEqual(w.cross_eta, 1);
+        end
+
+        function test_pulse_average_matches_time_integration(tc)
+            % Ipa from the weights equals the time average of the instantaneous
+            % intensity |a_a P_a + a_b P_b e^(i theta)|^2 over the combined pulse,
+            % with and without a ramp, for several phases (linear superposition)
+            s = schedule(tc.p);
+            d = 0.01 + 1 / (4 * 5e5);
+            Pa = 1.3 * exp(0.4i);  Pb = 0.8 * exp(-1.1i);
+            for ramp = [0, 0.004]
+                for shape = {'linear', 'tukey'}
+                    ov = thermal_overlap_terms(s, [5e5 5e5], [1 2], 'clock', RampDur=ramp, RampShape=shape{1});
+                    w = ov.pulse(1);
+                    t  = linspace(0, 0.02 + d, 400001);
+                    ea = env(t, 0.02, ramp, shape{1});
+                    eb = env(t - d, 0.02, ramp, shape{1});
+                    for th = [0, pi / 3, -pi / 2, pi]
+                        direct  = trapz(t, abs(ea * Pa + eb * Pb * exp(1i * th)) .^ 2) / (0.02 + d);
+                        weights = w.wa * abs(Pa)^2 + w.wb * abs(Pb)^2 + ...
+                                  w.wab * real(2 * Pa * conj(Pb) * exp(-1i * th));
+                        tc.verifyEqual(weights, direct, 'RelTol', 1e-4, ...
+                            sprintf('ramp %g, %s, theta %g', ramp, shape{1}, th));
+                    end
+                end
+            end
+        end
+
+        function test_pulse_average_lies_between_async_and_coherent(tc)
+            % the reason for the weights: at a point where both fields are equal,
+            % the combined-pulse average lies between one pulse alone and the
+            % coherent sum while both are on (negative control: not the coherent peak)
+            s = schedule(tc.p);
+            w = thermal_overlap_terms(s, [5e5 5e5], [1 2], 'clock').pulse(1);
+            P = 1;
+            ipa = w.wa * P^2 + w.wb * P^2 + w.wab * 2 * P^2;
+            tc.verifyGreaterThan(ipa, P^2);
+            tc.verifyLessThan(ipa, (2 * P)^2);
+        end
+
+        function test_ramp_scales_interference_heat(tc)
+            % ramped pulses: the interference term carries the mean envelope
+            % product while both are on (< 1), rectangular pulses keep 1
+            s = schedule(tc.p);
+            ov = thermal_overlap_terms(s, [5e5 5e5], [1 2], 'clock', RampDur=0.004, RampShape='linear');
+            tc.verifyLessThan(ov.pulse(1).cross_eta, 1);
+            tc.verifyGreaterThan(ov.pulse(1).cross_eta, 0);
+            tc.verifyEqual(ov.cos_w(ov.active), ov.pulse(1).cross_eta * ones(nnz(ov.active), 1), 'AbsTol', 1e-12);
+        end
+
+        function test_ipa_scale_divides_the_weights(tc)
+            % ACOUSTIC_ANALYSIS multiplies Ipa by the ramp factor of timing.pd; the
+            % weights are divided by it so that the product is the pulse average
+            s = schedule(tc.p);
+            w1 = thermal_overlap_terms(s, [5e5 5e5], [1 2], 'clock').pulse(1);
+            w2 = thermal_overlap_terms(s, [5e5 5e5], [1 2], 'clock', IpaScale=0.8).pulse(1);
+            tc.verifyEqual([w2.wa w2.wb w2.wab] * 0.8, [w1.wa w1.wb w1.wab], 'AbsTol', 1e-12);
+        end
+
         function test_train_averaged_is_refused(tc)
             s = schedule(tc.p);
             s.pulse_model = 'train_averaged';
@@ -76,4 +145,16 @@ function s = schedule(p)
 w = warning('off', 'thermal_schedule:overlap');
 c = onCleanup(@() warning(w));
 s = thermal_schedule(p, 2, SourceTx=[1 2], SourceFreq=[5e5 5e5 + 1]);
+end
+
+function e = env(t, pd, ramp, shape)
+% Independent envelope for the test (amplitude, pulse starting at t = 0)
+e = double(t >= 0 & t <= pd);
+if ramp > 0
+    u = max(0, min(1, min(t, pd - t) / ramp));
+    if strcmp(shape, 'tukey')
+        u = (1 - cos(pi * u)) / 2;
+    end
+    e = e .* u;
+end
 end

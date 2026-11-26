@@ -58,7 +58,13 @@ function combine_async_intensity(files_in, file_out, targets_wcm2, mode, groups,
 % p_async_cross_pairs naming the two heat sources); THERMAL_SIMULATION adds
 % cos(theta) A + sin(theta) B to the heat source while both are on. The peak
 % pressure |P_a + P_b e^(i theta)| over the phases that occur (OverlapThetas)
-% enters p_max_async / p_min_async and p_intensity_equiv.
+% enters p_max_async / p_min_async (peak pressure, MI). The pulse-average
+% intensity of the combined pulse enters p_intensity_equiv (Ipa, ISPPA): with
+% the envelope weights of OverlapWeights (THERMAL_OVERLAP_TERMS; ITRUSST Eq. 7:
+% pulse-intensity integral over the combined pulse divided by its on-time)
+%   Ipa ~ wa |P_a|^2 + wb |P_b|^2 + wab Re(2 P_a conj(P_b) e^(-i theta)),
+% per voxel the larger of this and each pulse's own average. Without weights
+% (older callers) the intensity while both are on is used, an upper bound.
 %
 % Simultaneous mode (mode = 'simultaneous') is one group of all transducers:
 % transducers at more than one frequency firing at the same time
@@ -143,6 +149,8 @@ function combine_async_intensity(files_in, file_out, targets_wcm2, mode, groups,
 %                  overlap at one frequency (numbered as groups)
 %   OverlapFreqs  - [K x 1] the pair's frequency [Hz]
 %   OverlapThetas - {1 x K} the phases of group b that occur [rad] (THERMAL_OVERLAP_TERMS)
+%   OverlapWeights - [K x 1] struct with wa, wb, wab: pulse-average weights of each
+%                  pair (THERMAL_OVERLAP_TERMS ov.pulse); empty = intensity while both on
 %
 % Notes:
 %   - Axisymmetric (2-D) results are not supported.
@@ -164,10 +172,17 @@ arguments
     opts.OverlapGroups (:,2) double = zeros(0, 2)
     opts.OverlapFreqs  (:,1) double = zeros(0, 1)
     opts.OverlapThetas cell = {}
+    opts.OverlapWeights struct = struct('wa', {}, 'wb', {}, 'wab', {})
 end
 % Pairs of groups whose pulses partly overlap at one frequency (THERMAL_SCHEDULE
 % sched.overlap): they interfere while both are on
 K_ov = size(opts.OverlapGroups, 1);
+use_weights = K_ov > 0 && numel(opts.OverlapWeights) == K_ov;
+if K_ov > 0 && ~use_weights
+    warning('combine_async_intensity:noOverlapWeights', ...
+        ['No pulse-average weights for the overlapping pulses: ISPPA takes the intensity while both ' ...
+         'are on (an upper bound). Combine through the async pipeline to weight by duration.']);
+end
 if numel(opts.OverlapFreqs) ~= K_ov || (K_ov > 0 && numel(opts.OverlapThetas) ~= K_ov)
     error('combine_async_intensity:badOverlap', ...
         'OverlapGroups, OverlapFreqs and OverlapThetas must describe the same %d pair(s).', K_ov);
@@ -443,7 +458,6 @@ for kk = 1:K_ov
     C = 2 * Pa .* conj(Pb);
     p_cross(:, :, :, kk, 1) = single(real(C));
     p_cross(:, :, :, kk, 2) = single(imag(C));
-    clear C
     cross_pairs(kk, :) = [find_source(src_group, src_freq, ga, f), find_source(src_group, src_freq, gb, f)];
     for th = reshape(opts.OverlapThetas{kk}, 1, [])
         S = abs(Pa + Pb * exp(1i * th));
@@ -452,11 +466,19 @@ for kk = 1:K_ov
         pk = S + other_a.amp + other_b.amp;
         p_max_safety = max(p_max_safety, pk);
         p_min_safety = min(p_min_safety, -pk);
-        p_ieq_sq     = max(p_ieq_sq, S .^ 2 + other_a.pow + other_b.pow);
+        if use_weights
+            % pulse-average intensity of the combined pulse (ITRUSST Eq. 7: PII / on-time)
+            w = opts.OverlapWeights(kk);
+            I_pa = w.wa * (abs(Pa) .^ 2 + other_a.pow) + w.wb * (abs(Pb) .^ 2 + other_b.pow) + ...
+                   w.wab * real(C .* exp(-1i * th));
+            p_ieq_sq = max(p_ieq_sq, I_pa);
+        else
+            p_ieq_sq = max(p_ieq_sq, S .^ 2 + other_a.pow + other_b.pow);
+        end
     end
     fprintf('  Overlap: groups %d and %d at %g kHz interfere while both are on (phases %s rad)\n', ...
         ga, gb, f / 1e3, mat2str(reshape(opts.OverlapThetas{kk}, 1, []), 3));
-    clear Pa Pb S pk other_a other_b
+    clear Pa Pb C S pk other_a other_b
 end
 clear P_acc
 
@@ -519,7 +541,8 @@ end
 if K_ov > 0
     % pairs that interfere while both are on (sensor_data.p_async_cross)
     acoustic_provenance.combination_overlap = struct('groups', opts.OverlapGroups, ...
-        'freqs_hz', opts.OverlapFreqs, 'thetas', {opts.OverlapThetas}, 'sources', cross_pairs);
+        'freqs_hz', opts.OverlapFreqs, 'thetas', {opts.OverlapThetas}, 'sources', cross_pairs, ...
+        'weights', opts.OverlapWeights);
 end
 acoustic_provenance.combination_targets                    = targets_log;
 acoustic_provenance.combination_baselines                  = baselines_log;

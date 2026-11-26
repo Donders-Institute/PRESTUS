@@ -443,7 +443,7 @@ sched = thermal_schedule(parameters, n_src, src_opts{:});
 % factor, from the pd of the transducer whose windows it follows (THERMAL_RAMP_FACTORS)
 ramp_eta = thermal_ramp_factors(params_thermal, sched);
 % Partly overlapping pulses: the schedule's pairs must be the cache's (same
-% sources, COMBINE_ASYNC_INTENSITY), and ramped pulses are not modelled for them
+% sources, COMBINE_ASYNC_INTENSITY)
 ov = sched.overlap;
 K_ov = size(ov.pairs, 1);
 if K_ov > 0 || ~isempty(Q_cross)
@@ -459,10 +459,12 @@ if K_ov > 0 || ~isempty(Q_cross)
              'combine the fields again with this timing.'], mat2str(ov.pairs), ...
             mat2str(sensor_data.p_async_cross_pairs));
     end
-    if any(ramp_eta ~= 1)
-        error('thermal_simulation:rampOverlap', ...
-            ['Ramped pulses (timing.pulse_ramp_dur) that partly overlap at one frequency are not ' ...
-             'modelled: their interference depends on both envelopes. Remove the ramp or the overlap.']);
+    % Ramped pulses: each source's own heat carries its ramp factor (below); the
+    % interference heat carries cross_eta, the mean product of the two envelopes
+    % while both are on (THERMAL_OVERLAP_TERMS, already in ov.cos_w / ov.sin_w)
+    for kk = find(arrayfun(@(q) abs(q.cross_eta - 1) > 1e-12, ov.pulse(:)'))
+        fprintf('[thermal_simulation] Ramped overlap (sources %s): interference heat x %.3f\n', ...
+            mat2str(ov.pairs(kk, :)), ov.pulse(kk).cross_eta);
     end
 end
 for i = find(ramp_eta ~= 1)
