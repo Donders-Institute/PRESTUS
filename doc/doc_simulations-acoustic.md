@@ -79,7 +79,7 @@ t_end   = steady_state_transits × grid_diagonal / c_min
 N_steps = round(t_end / dt)
 ```
 
-where `grid_diagonal = sqrt(x_size² + y_size² + z_size²)` and `c_min` is the minimum sound speed across all media (water or brain, ~1500 m/s). Request more transits for compact, reflective domains, or set a fixed duration with `grid.sim_time_us`. The sensor records `p_max_all` and `p_final` over the last `grid.steady_state_num_periods` (default 3) wave periods.
+where `grid_diagonal = sqrt(x_size² + y_size² + z_size²)` and `c_min` is the minimum sound speed across all media (water or brain, ~1500 m/s). Request more transits for compact, reflective domains, or set a fixed duration with `grid.sim_time_us`. The sensor records `p_max_all` and `p_final` over the last `grid.steady_state_num_periods` (default 3) wave periods; a run shorter than that window stops with an error before the source is built.
 
 ## Amplitude Ramping
 
