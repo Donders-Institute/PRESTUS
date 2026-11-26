@@ -168,7 +168,7 @@ See [k-Wave](doc_kwave.md) and [HPC](doc_hpc.md).
 | `reservation` | Request a reserved queue. | `''` | |
 | `name` | Cluster presets. | `'default'` | `'snellius'` selects the [Snellius](https://www.surf.nl/en/services/compute/snellius-the-national-supercomputer) partition presets (`snellius.*`, below). |
 | `exclude` | Nodes to avoid, comma-separated (SLURM `sbatch --exclude`). | `''` | e.g. a node whose GPU is held by a stale process. |
-| `cores` | CPU cores per job (SLURM `--cpus-per-task`). | `[]` | `[]` = cluster default (often 1). The k-Wave CPU builds (`cpp_cpu`, `matlab_cpu`) use this many threads. Set by the presets with `hpc.name: 'snellius'`. |
+| `cores` | CPU cores per job (SLURM `--cpus-per-task`). | `[]` | `[]` = cluster default (often 1). The k-Wave CPU builds (`cpp_cpu`, `matlab_cpu`) use this many threads; they run about 6 times faster on 16 cores than on 1, and gain little beyond. The run-time prediction assumes 1 core for `[]`. Set by the presets with `hpc.name: 'snellius'`. |
 | `wait_for_job` | Block MATLAB until the submitted HPC job completes? | `false` | |
 | `timelimit` | Job time limit. | `'04:00:00'` | |
 | `memorylimit` | Memory limit [GB]. | `20` | |
