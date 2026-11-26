@@ -22,9 +22,11 @@ function out = run_stats(action, varargin)
 % Output:
 %   out - the record struct ('get', 'write'); empty otherwise
 %
-% Record fields: timestamp, platform, hpc_name, hpc_partition, host,
+% Record fields: timestamp, prestus_ver, prestus_hash, prestus_commit_date
+% (the code that ran; prestus_ver and prestus_hash as in telemetry), platform, hpc_name, hpc_partition, host,
 % n_cpu, gpu_model, gpu_mem_gb, code_type, precision, acoustic_backend, medium,
-% resolution_mm, acoustic_voxels, acoustic_dims, acoustic_pml, axisymmetric,
+% resolution_mm, acoustic_voxels, acoustic_dims, acoustic_pml (largest),
+% acoustic_pml_axes (per axis), axisymmetric,
 % acoustic_nt, acoustic_s, thermal_voxels, thermal_steps, thermal_s, total_s,
 % peak_ram_gb, and stage_<label>_s per timed stage (LOG_TIMER labels, e.g.
 % stage_preproc_s, stage_freefield_baseline_s; summed over repeats), and the
@@ -85,6 +87,15 @@ end
 function rec = build_record(S, parameters, total_s)
 rec = struct();
 rec.timestamp        = char(datetime('now', 'TimeZone', 'UTC', 'Format', 'yyyy-MM-dd''T''HH:mm:ss''Z'''));
+% The code version: rates change between versions, so refits can select runs
+% by it (workload fit --version / --since). PATH_LOG_SETUP stores it.
+info = get_nonempty_field(parameters, {'io', 'prestus_version'}, struct());
+if ~isstruct(info) || ~isfield(info, 'version')
+    [~, ~, info] = prestus_version();
+end
+rec.prestus_ver         = char(get_nonempty_field(info, {'version'}, 'unknown'));
+rec.prestus_hash        = char(get_nonempty_field(info, {'commit'}, 'unknown'));
+rec.prestus_commit_date = char(get_nonempty_field(info, {'commit_date'}, ''));
 rec.platform         = char(get_nonempty_field(parameters, {'platform'}, 'matlab'));
 rec.hpc_name         = char(get_nonempty_field(parameters, {'hpc', 'name'}, ''));
 rec.hpc_partition    = char(get_nonempty_field(parameters, {'hpc', 'partition'}, ''));

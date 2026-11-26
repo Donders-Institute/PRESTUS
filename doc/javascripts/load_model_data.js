@@ -10,31 +10,31 @@ window.PRESTUS_LOAD_MODEL = {
    "measured": true,
    "rates": {
     "cpp_gpu|double": {
-     "basis": "NVIDIA A100 80GB PCIe (n=11); x1.7 for double precision",
-     "hi": 1.1813,
-     "lo": 1.0562,
-     "ns": 1.1289,
+     "basis": "NVIDIA A100 80GB PCIe (n=15); x2.2 for double precision",
+     "hi": 1.7816,
+     "lo": 1.3497,
+     "ns": 1.4865,
      "t0": 4.5
     },
     "cpp_gpu|single": {
-     "basis": "NVIDIA A100 80GB PCIe (n=11)",
-     "hi": 0.699,
-     "lo": 0.625,
-     "ns": 0.668,
+     "basis": "NVIDIA A100 80GB PCIe (n=15)",
+     "hi": 0.821,
+     "lo": 0.622,
+     "ns": 0.685,
      "t0": 4.5
     },
     "matlab_gpu|double": {
-     "basis": "NVIDIA A100 80GB PCIe (n=11); x3.5 for matlab_gpu, x1.7 for double precision",
-     "hi": 4.1582,
-     "lo": 3.718,
-     "ns": 3.9738,
+     "basis": "NVIDIA A100 80GB PCIe (n=15); x2.8 for matlab_gpu, x2.2 for double precision",
+     "hi": 4.9528,
+     "lo": 3.7523,
+     "ns": 4.1323,
      "t0": 4.5
     },
     "matlab_gpu|single": {
-     "basis": "NVIDIA A100 80GB PCIe (n=11); x3.5 for matlab_gpu",
-     "hi": 2.4605,
-     "lo": 2.2,
-     "ns": 2.3514,
+     "basis": "NVIDIA A100 80GB PCIe (n=15); x2.8 for matlab_gpu",
+     "hi": 2.2824,
+     "lo": 1.7292,
+     "ns": 1.9043,
      "t0": 4.5
     }
    },
@@ -53,31 +53,31 @@ window.PRESTUS_LOAD_MODEL = {
    "measured": true,
    "rates": {
     "cpp_gpu|double": {
-     "basis": "NVIDIA A100 80GB PCIe MIG 3g.40gb (n=164); x1.7 for double precision",
-     "hi": 2.0872,
-     "lo": 1.2202,
-     "ns": 1.5464,
-     "t0": 5.5
+     "basis": "NVIDIA A100 80GB PCIe MIG 3g.40gb (n=280); x2.2 for double precision",
+     "hi": 2.9186,
+     "lo": 2.272,
+     "ns": 2.5476,
+     "t0": 4.6
     },
     "cpp_gpu|single": {
-     "basis": "NVIDIA A100 80GB PCIe MIG 3g.40gb (n=164)",
-     "hi": 1.235,
-     "lo": 0.722,
-     "ns": 0.915,
-     "t0": 5.5
+     "basis": "NVIDIA A100 80GB PCIe MIG 3g.40gb (n=280)",
+     "hi": 1.345,
+     "lo": 1.047,
+     "ns": 1.174,
+     "t0": 4.6
     },
     "matlab_gpu|double": {
-     "basis": "NVIDIA A100 80GB PCIe MIG 3g.40gb (n=164); x3.5 for matlab_gpu, x1.7 for double precision",
-     "hi": 7.3468,
-     "lo": 4.295,
-     "ns": 5.4432,
-     "t0": 5.5
+     "basis": "NVIDIA A100 80GB PCIe MIG 3g.40gb (n=280); x2.8 for matlab_gpu, x2.2 for double precision",
+     "hi": 8.1138,
+     "lo": 6.3161,
+     "ns": 7.0823,
+     "t0": 4.6
     },
     "matlab_gpu|single": {
-     "basis": "NVIDIA A100 80GB PCIe MIG 3g.40gb (n=2)",
-     "hi": 3.019,
-     "lo": 2.936,
-     "ns": 2.977,
+     "basis": "NVIDIA A100 80GB PCIe MIG 3g.40gb (n=15)",
+     "hi": 5.092,
+     "lo": 3.056,
+     "ns": 3.567,
      "t0": 5.0
     }
    },
@@ -96,32 +96,32 @@ window.PRESTUS_LOAD_MODEL = {
    "measured": true,
    "rates": {
     "cpp_gpu|double": {
-     "basis": "NVIDIA A100-PCIE-40GB (n=33); x1.7 for double precision",
-     "hi": 1.2641,
-     "lo": 0.747,
-     "ns": 0.9126,
-     "t0": 4.5
+     "basis": "NVIDIA A100-PCIE-40GB (n=235); x2.2 for double precision",
+     "hi": 1.6731,
+     "lo": 1.3693,
+     "ns": 1.4539,
+     "t0": 5.3
     },
     "cpp_gpu|single": {
-     "basis": "NVIDIA A100-PCIE-40GB (n=33)",
-     "hi": 0.748,
-     "lo": 0.442,
-     "ns": 0.54,
-     "t0": 4.5
+     "basis": "NVIDIA A100-PCIE-40GB (n=235)",
+     "hi": 0.771,
+     "lo": 0.631,
+     "ns": 0.67,
+     "t0": 5.3
     },
     "matlab_gpu|double": {
-     "basis": "NVIDIA A100-PCIE-40GB (n=1)",
-     "hi": 3.476,
-     "lo": 3.476,
-     "ns": 3.476,
+     "basis": "NVIDIA A100-PCIE-40GB (n=3)",
+     "hi": 4.786,
+     "lo": 3.482,
+     "ns": 4.631,
      "t0": 5.0
     },
     "matlab_gpu|single": {
-     "basis": "NVIDIA A100-PCIE-40GB (n=4)",
-     "hi": 2.194,
-     "lo": 1.717,
-     "ns": 2.052,
-     "t0": 5.0
+     "basis": "NVIDIA A100-PCIE-40GB (n=15)",
+     "hi": 2.683,
+     "lo": 1.82,
+     "ns": 2.137,
+     "t0": 24.7
     }
    },
    "thermal": {
@@ -139,32 +139,32 @@ window.PRESTUS_LOAD_MODEL = {
    "measured": true,
    "rates": {
     "cpp_gpu|double": {
-     "basis": "NVIDIA A100-SXM4-40GB (n=157); x1.7 for double precision",
-     "hi": 1.1644,
-     "lo": 0.7639,
-     "ns": 0.9227,
-     "t0": 4.6
+     "basis": "NVIDIA A100-SXM4-40GB (n=208); x2.2 for double precision",
+     "hi": 1.7946,
+     "lo": 1.2998,
+     "ns": 1.443,
+     "t0": 5.0
     },
     "cpp_gpu|single": {
-     "basis": "NVIDIA A100-SXM4-40GB (n=157)",
-     "hi": 0.689,
-     "lo": 0.452,
-     "ns": 0.546,
-     "t0": 4.6
+     "basis": "NVIDIA A100-SXM4-40GB (n=208)",
+     "hi": 0.827,
+     "lo": 0.599,
+     "ns": 0.665,
+     "t0": 5.0
     },
     "matlab_gpu|double": {
-     "basis": "NVIDIA A100-SXM4-40GB (n=157); x3.5 for matlab_gpu, x1.7 for double precision",
-     "hi": 4.0987,
-     "lo": 2.6889,
-     "ns": 3.248,
-     "t0": 4.6
+     "basis": "NVIDIA A100-SXM4-40GB (n=208); x2.8 for matlab_gpu, x2.2 for double precision",
+     "hi": 4.989,
+     "lo": 3.6135,
+     "ns": 4.0117,
+     "t0": 5.0
     },
     "matlab_gpu|single": {
-     "basis": "NVIDIA A100-SXM4-40GB (n=2)",
-     "hi": 2.272,
-     "lo": 1.847,
-     "ns": 2.061,
-     "t0": 5.0
+     "basis": "NVIDIA A100-SXM4-40GB (n=17)",
+     "hi": 4.701,
+     "lo": 1.623,
+     "ns": 2.362,
+     "t0": 28.1
     }
    },
    "thermal": {
@@ -182,31 +182,31 @@ window.PRESTUS_LOAD_MODEL = {
    "measured": true,
    "rates": {
     "cpp_gpu|double": {
-     "basis": "NVIDIA L40S (n=31); x1.7 for double precision",
-     "hi": 1.9807,
-     "lo": 0.7419,
-     "ns": 1.2388,
-     "t0": 0.9
+     "basis": "NVIDIA L40S (n=64); x2.2 for double precision",
+     "hi": 2.5888,
+     "lo": 1.328,
+     "ns": 2.3761,
+     "t0": 5.0
     },
     "cpp_gpu|single": {
-     "basis": "NVIDIA L40S (n=31)",
-     "hi": 1.172,
-     "lo": 0.439,
-     "ns": 0.733,
-     "t0": 0.9
+     "basis": "NVIDIA L40S (n=64)",
+     "hi": 1.193,
+     "lo": 0.612,
+     "ns": 1.095,
+     "t0": 5.0
     },
     "matlab_gpu|double": {
-     "basis": "NVIDIA L40S (n=31); x3.5 for matlab_gpu, x1.7 for double precision",
-     "hi": 6.972,
-     "lo": 2.6115,
-     "ns": 4.3605,
-     "t0": 0.9
+     "basis": "NVIDIA L40S (n=64); x2.8 for matlab_gpu, x2.2 for double precision",
+     "hi": 7.1969,
+     "lo": 3.692,
+     "ns": 6.6057,
+     "t0": 5.0
     },
     "matlab_gpu|single": {
-     "basis": "NVIDIA L40S (n=2)",
-     "hi": 3.16,
-     "lo": 2.861,
-     "ns": 3.01,
+     "basis": "NVIDIA L40S (n=9)",
+     "hi": 3.85,
+     "lo": 2.402,
+     "ns": 3.41,
      "t0": 5.0
     }
    },
@@ -225,31 +225,31 @@ window.PRESTUS_LOAD_MODEL = {
    "measured": true,
    "rates": {
     "cpp_gpu|double": {
-     "basis": "Tesla P100-PCIE-16GB (n=12); x1.7 for double precision",
-     "hi": 4.0661,
-     "lo": 3.5659,
-     "ns": 3.7771,
-     "t0": 4.3
+     "basis": "Tesla P100-PCIE-16GB (n=21); x2.2 for double precision",
+     "hi": 5.1038,
+     "lo": 4.4789,
+     "ns": 4.7631,
+     "t0": 4.8
     },
     "cpp_gpu|single": {
-     "basis": "Tesla P100-PCIE-16GB (n=12)",
-     "hi": 2.406,
-     "lo": 2.11,
-     "ns": 2.235,
-     "t0": 4.3
+     "basis": "Tesla P100-PCIE-16GB (n=21)",
+     "hi": 2.352,
+     "lo": 2.064,
+     "ns": 2.195,
+     "t0": 4.8
     },
     "matlab_gpu|double": {
-     "basis": "Tesla P100-PCIE-16GB (n=12); x3.5 for matlab_gpu, x1.7 for double precision",
-     "hi": 14.3128,
-     "lo": 12.552,
-     "ns": 13.2956,
-     "t0": 4.3
+     "basis": "Tesla P100-PCIE-16GB (n=21); x2.8 for matlab_gpu, x2.2 for double precision",
+     "hi": 14.1887,
+     "lo": 12.4513,
+     "ns": 13.2416,
+     "t0": 4.8
     },
     "matlab_gpu|single": {
-     "basis": "Tesla P100-PCIE-16GB (n=3)",
-     "hi": 5.218,
-     "lo": 4.865,
-     "ns": 4.983,
+     "basis": "Tesla P100-PCIE-16GB (n=7)",
+     "hi": 6.042,
+     "lo": 5.126,
+     "ns": 5.551,
      "t0": 5.0
     }
    },
@@ -261,6 +261,44 @@ window.PRESTUS_LOAD_MODEL = {
    }
   },
   {
+   "hint": "rtx-a6000",
+   "id": "NVIDIA RTX A6000",
+   "kind": "gpu",
+   "label": "RTX A6000",
+   "measured": true,
+   "rates": {
+    "cpp_gpu|double": {
+     "basis": "NVIDIA RTX A6000 (n=3); x2.2 for double precision",
+     "hi": 2.5129,
+     "lo": 2.3262,
+     "ns": 2.502,
+     "t0": 5.0
+    },
+    "cpp_gpu|single": {
+     "basis": "NVIDIA RTX A6000 (n=3)",
+     "hi": 1.158,
+     "lo": 1.072,
+     "ns": 1.153,
+     "t0": 5.0
+    },
+    "matlab_gpu|double": {
+     "basis": "NVIDIA RTX A6000 (n=3); x2.8 for matlab_gpu, x2.2 for double precision",
+     "hi": 6.9858,
+     "lo": 6.4669,
+     "ns": 6.9556,
+     "t0": 5.0
+    },
+    "matlab_gpu|single": {
+     "basis": "NVIDIA RTX A6000 (n=3); x2.8 for matlab_gpu",
+     "hi": 3.2192,
+     "lo": 2.9802,
+     "ns": 3.2053,
+     "t0": 5.0
+    }
+   },
+   "thermal": null
+  },
+  {
    "hint": "a100-sxm4-80gb",
    "id": "A100 SXM4 80GB",
    "kind": "gpu",
@@ -268,32 +306,32 @@ window.PRESTUS_LOAD_MODEL = {
    "measured": false,
    "rates": {
     "cpp_gpu|double": {
-     "basis": "A100 SXM4 80GB: scaled by memory bandwidth from NVIDIA A100 80GB PCIe MIG 3g.40gb, NVIDIA A100 80GB PCIe, NVIDIA A100-PCIE-40GB, NVIDIA A100-SXM4-40GB; x1.7 for double precision",
-     "hi": 1.3392,
-     "lo": 0.5568,
-     "ns": 0.7189,
-     "t0": 4.55
+     "basis": "A100 SXM4 80GB: scaled by memory bandwidth from NVIDIA A100 80GB PCIe MIG 3g.40gb, NVIDIA A100 80GB PCIe, NVIDIA A100-PCIE-40GB, NVIDIA A100-SXM4-40GB, NVIDIA RTX A6000; x2.2 for double precision",
+     "hi": 1.7633,
+     "lo": 0.7539,
+     "ns": 1.1088,
+     "t0": 5.0
     },
     "cpp_gpu|single": {
-     "basis": "A100 SXM4 80GB: scaled by memory bandwidth from NVIDIA A100 80GB PCIe MIG 3g.40gb, NVIDIA A100 80GB PCIe, NVIDIA A100-PCIE-40GB, NVIDIA A100-SXM4-40GB",
-     "hi": 0.7924,
-     "lo": 0.3295,
-     "ns": 0.4254,
-     "t0": 4.55
+     "basis": "A100 SXM4 80GB: scaled by memory bandwidth from NVIDIA A100 80GB PCIe MIG 3g.40gb, NVIDIA A100 80GB PCIe, NVIDIA A100-PCIE-40GB, NVIDIA A100-SXM4-40GB, NVIDIA RTX A6000",
+     "hi": 0.8126,
+     "lo": 0.3474,
+     "ns": 0.511,
+     "t0": 5.0
     },
     "matlab_gpu|double": {
      "basis": "A100 SXM4 80GB: scaled by memory bandwidth from NVIDIA A100-PCIE-40GB",
-     "hi": 3.3136,
-     "lo": 2.1207,
-     "ns": 2.6509,
+     "hi": 4.4147,
+     "lo": 2.8254,
+     "ns": 3.5317,
      "t0": 5.0
     },
     "matlab_gpu|single": {
      "basis": "A100 SXM4 80GB: scaled by memory bandwidth from NVIDIA A100 80GB PCIe MIG 3g.40gb, NVIDIA A100-PCIE-40GB, NVIDIA A100-SXM4-40GB",
-     "hi": 1.9647,
-     "lo": 1.1306,
-     "ns": 1.5649,
-     "t0": 5.0
+     "hi": 2.2517,
+     "lo": 1.3038,
+     "ns": 1.6934,
+     "t0": 24.7
     }
    },
    "thermal": null
@@ -306,32 +344,32 @@ window.PRESTUS_LOAD_MODEL = {
    "measured": false,
    "rates": {
     "cpp_gpu|double": {
-     "basis": "A30: scaled by memory bandwidth from NVIDIA A100 80GB PCIe MIG 3g.40gb, NVIDIA A100 80GB PCIe, NVIDIA A100-PCIE-40GB, NVIDIA A100-SXM4-40GB; x1.7 for double precision",
-     "hi": 2.9267,
-     "lo": 1.2168,
-     "ns": 1.5711,
-     "t0": 4.55
+     "basis": "A30: scaled by memory bandwidth from NVIDIA A100 80GB PCIe MIG 3g.40gb, NVIDIA A100 80GB PCIe, NVIDIA A100-PCIE-40GB, NVIDIA A100-SXM4-40GB, NVIDIA RTX A6000; x2.2 for double precision",
+     "hi": 3.8535,
+     "lo": 1.6476,
+     "ns": 2.4232,
+     "t0": 5.0
     },
     "cpp_gpu|single": {
-     "basis": "A30: scaled by memory bandwidth from NVIDIA A100 80GB PCIe MIG 3g.40gb, NVIDIA A100 80GB PCIe, NVIDIA A100-PCIE-40GB, NVIDIA A100-SXM4-40GB",
-     "hi": 1.7318,
-     "lo": 0.72,
-     "ns": 0.9297,
-     "t0": 4.55
+     "basis": "A30: scaled by memory bandwidth from NVIDIA A100 80GB PCIe MIG 3g.40gb, NVIDIA A100 80GB PCIe, NVIDIA A100-PCIE-40GB, NVIDIA A100-SXM4-40GB, NVIDIA RTX A6000",
+     "hi": 1.7758,
+     "lo": 0.7593,
+     "ns": 1.1167,
+     "t0": 5.0
     },
     "matlab_gpu|double": {
      "basis": "A30: scaled by memory bandwidth from NVIDIA A100-PCIE-40GB",
-     "hi": 7.2417,
-     "lo": 4.6347,
-     "ns": 5.7933,
+     "hi": 9.6479,
+     "lo": 6.1747,
+     "ns": 7.7183,
      "t0": 5.0
     },
     "matlab_gpu|single": {
      "basis": "A30: scaled by memory bandwidth from NVIDIA A100 80GB PCIe MIG 3g.40gb, NVIDIA A100-PCIE-40GB, NVIDIA A100-SXM4-40GB",
-     "hi": 4.2938,
-     "lo": 2.4709,
-     "ns": 3.42,
-     "t0": 5.0
+     "hi": 4.9208,
+     "lo": 2.8493,
+     "ns": 3.7008,
+     "t0": 24.7
     }
    },
    "thermal": null
@@ -344,32 +382,32 @@ window.PRESTUS_LOAD_MODEL = {
    "measured": false,
    "rates": {
     "cpp_gpu|double": {
-     "basis": "A40: scaled by memory bandwidth from NVIDIA A100 80GB PCIe MIG 3g.40gb, NVIDIA A100 80GB PCIe, NVIDIA A100-PCIE-40GB, NVIDIA A100-SXM4-40GB; x1.7 for double precision",
-     "hi": 3.9232,
-     "lo": 1.6311,
-     "ns": 2.1061,
-     "t0": 4.55
+     "basis": "A40: scaled by memory bandwidth from NVIDIA A100 80GB PCIe MIG 3g.40gb, NVIDIA A100 80GB PCIe, NVIDIA A100-PCIE-40GB, NVIDIA A100-SXM4-40GB, NVIDIA RTX A6000; x2.2 for double precision",
+     "hi": 5.1657,
+     "lo": 2.2087,
+     "ns": 3.2483,
+     "t0": 5.0
     },
     "cpp_gpu|single": {
-     "basis": "A40: scaled by memory bandwidth from NVIDIA A100 80GB PCIe MIG 3g.40gb, NVIDIA A100 80GB PCIe, NVIDIA A100-PCIE-40GB, NVIDIA A100-SXM4-40GB",
-     "hi": 2.3214,
-     "lo": 0.9652,
-     "ns": 1.2462,
-     "t0": 4.55
+     "basis": "A40: scaled by memory bandwidth from NVIDIA A100 80GB PCIe MIG 3g.40gb, NVIDIA A100 80GB PCIe, NVIDIA A100-PCIE-40GB, NVIDIA A100-SXM4-40GB, NVIDIA RTX A6000",
+     "hi": 2.3805,
+     "lo": 1.0178,
+     "ns": 1.4969,
+     "t0": 5.0
     },
     "matlab_gpu|double": {
      "basis": "A40: scaled by memory bandwidth from NVIDIA A100-PCIE-40GB",
-     "hi": 9.7076,
-     "lo": 6.2129,
-     "ns": 7.7661,
+     "hi": 12.9332,
+     "lo": 8.2772,
+     "ns": 10.3466,
      "t0": 5.0
     },
     "matlab_gpu|single": {
      "basis": "A40: scaled by memory bandwidth from NVIDIA A100 80GB PCIe MIG 3g.40gb, NVIDIA A100-PCIE-40GB, NVIDIA A100-SXM4-40GB",
-     "hi": 5.7558,
-     "lo": 3.3123,
-     "ns": 4.5846,
-     "t0": 5.0
+     "hi": 6.5965,
+     "lo": 3.8196,
+     "ns": 4.961,
+     "t0": 24.7
     }
    },
    "thermal": null
@@ -382,32 +420,32 @@ window.PRESTUS_LOAD_MODEL = {
    "measured": false,
    "rates": {
     "cpp_gpu|double": {
-     "basis": "GeForce RTX 3090: scaled by memory bandwidth from NVIDIA A100 80GB PCIe MIG 3g.40gb, NVIDIA A100 80GB PCIe, NVIDIA A100-PCIE-40GB, NVIDIA A100-SXM4-40GB; x1.7 for double precision",
-     "hi": 2.9173,
-     "lo": 1.2129,
-     "ns": 1.5661,
-     "t0": 4.55
+     "basis": "GeForce RTX 3090: scaled by memory bandwidth from NVIDIA A100 80GB PCIe MIG 3g.40gb, NVIDIA A100 80GB PCIe, NVIDIA A100-PCIE-40GB, NVIDIA A100-SXM4-40GB, NVIDIA RTX A6000; x2.2 for double precision",
+     "hi": 3.8412,
+     "lo": 1.6423,
+     "ns": 2.4154,
+     "t0": 5.0
     },
     "cpp_gpu|single": {
-     "basis": "GeForce RTX 3090: scaled by memory bandwidth from NVIDIA A100 80GB PCIe MIG 3g.40gb, NVIDIA A100 80GB PCIe, NVIDIA A100-PCIE-40GB, NVIDIA A100-SXM4-40GB",
-     "hi": 1.7262,
-     "lo": 0.7177,
-     "ns": 0.9267,
-     "t0": 4.55
+     "basis": "GeForce RTX 3090: scaled by memory bandwidth from NVIDIA A100 80GB PCIe MIG 3g.40gb, NVIDIA A100 80GB PCIe, NVIDIA A100-PCIE-40GB, NVIDIA A100-SXM4-40GB, NVIDIA RTX A6000",
+     "hi": 1.7701,
+     "lo": 0.7568,
+     "ns": 1.1131,
+     "t0": 5.0
     },
     "matlab_gpu|double": {
      "basis": "GeForce RTX 3090: scaled by memory bandwidth from NVIDIA A100-PCIE-40GB",
-     "hi": 7.2185,
-     "lo": 4.6198,
-     "ns": 5.7748,
+     "hi": 9.617,
+     "lo": 6.1549,
+     "ns": 7.6936,
      "t0": 5.0
     },
     "matlab_gpu|single": {
      "basis": "GeForce RTX 3090: scaled by memory bandwidth from NVIDIA A100 80GB PCIe MIG 3g.40gb, NVIDIA A100-PCIE-40GB, NVIDIA A100-SXM4-40GB",
-     "hi": 4.28,
-     "lo": 2.463,
-     "ns": 3.409,
-     "t0": 5.0
+     "hi": 4.9051,
+     "lo": 2.8402,
+     "ns": 3.6889,
+     "t0": 24.7
     }
    },
    "thermal": null
@@ -420,31 +458,31 @@ window.PRESTUS_LOAD_MODEL = {
    "measured": false,
    "rates": {
     "cpp_gpu|double": {
-     "basis": "GeForce RTX 4090: scaled by memory bandwidth from NVIDIA L40S; x1.7 for double precision",
-     "hi": 1.3273,
-     "lo": 0.8494,
-     "ns": 1.0618,
-     "t0": 0.9
+     "basis": "GeForce RTX 4090: scaled by memory bandwidth from NVIDIA L40S; x2.2 for double precision",
+     "hi": 2.5459,
+     "lo": 1.6294,
+     "ns": 2.0367,
+     "t0": 5.0
     },
     "cpp_gpu|single": {
      "basis": "GeForce RTX 4090: scaled by memory bandwidth from NVIDIA L40S",
-     "hi": 0.7854,
-     "lo": 0.5026,
-     "ns": 0.6283,
-     "t0": 0.9
+     "hi": 1.1732,
+     "lo": 0.7509,
+     "ns": 0.9386,
+     "t0": 5.0
     },
     "matlab_gpu|double": {
-     "basis": "GeForce RTX 4090: scaled by memory bandwidth from NVIDIA L40S; x3.5 for matlab_gpu, x1.7 for double precision",
-     "hi": 4.6719,
-     "lo": 2.99,
-     "ns": 3.7375,
-     "t0": 0.9
+     "basis": "GeForce RTX 4090: scaled by memory bandwidth from NVIDIA L40S; x2.8 for matlab_gpu, x2.2 for double precision",
+     "hi": 7.0775,
+     "lo": 4.5296,
+     "ns": 5.662,
+     "t0": 5.0
     },
     "matlab_gpu|single": {
      "basis": "GeForce RTX 4090: scaled by memory bandwidth from NVIDIA L40S",
-     "hi": 3.225,
-     "lo": 2.064,
-     "ns": 2.58,
+     "hi": 3.6536,
+     "lo": 2.3383,
+     "ns": 2.9229,
      "t0": 5.0
     }
    },
@@ -458,31 +496,31 @@ window.PRESTUS_LOAD_MODEL = {
    "measured": false,
    "rates": {
     "cpp_gpu|double": {
-     "basis": "L4: scaled by memory bandwidth from NVIDIA L40S; x1.7 for double precision",
-     "hi": 4.4596,
-     "lo": 2.8541,
-     "ns": 3.5677,
-     "t0": 0.9
+     "basis": "L4: scaled by memory bandwidth from NVIDIA L40S; x2.2 for double precision",
+     "hi": 8.5541,
+     "lo": 5.4746,
+     "ns": 6.8433,
+     "t0": 5.0
     },
     "cpp_gpu|single": {
      "basis": "L4: scaled by memory bandwidth from NVIDIA L40S",
-     "hi": 2.6388,
-     "lo": 1.6888,
-     "ns": 2.111,
-     "t0": 0.9
+     "hi": 3.942,
+     "lo": 2.5229,
+     "ns": 3.1536,
+     "t0": 5.0
     },
     "matlab_gpu|double": {
-     "basis": "L4: scaled by memory bandwidth from NVIDIA L40S; x3.5 for matlab_gpu, x1.7 for double precision",
-     "hi": 15.6977,
-     "lo": 10.0465,
-     "ns": 12.5582,
-     "t0": 0.9
+     "basis": "L4: scaled by memory bandwidth from NVIDIA L40S; x2.8 for matlab_gpu, x2.2 for double precision",
+     "hi": 23.7805,
+     "lo": 15.2195,
+     "ns": 19.0244,
+     "t0": 5.0
     },
     "matlab_gpu|single": {
      "basis": "L4: scaled by memory bandwidth from NVIDIA L40S",
-     "hi": 10.836,
-     "lo": 6.935,
-     "ns": 8.6688,
+     "hi": 12.276,
+     "lo": 7.8566,
+     "ns": 9.8208,
      "t0": 5.0
     }
    },
@@ -496,69 +534,31 @@ window.PRESTUS_LOAD_MODEL = {
    "measured": false,
    "rates": {
     "cpp_gpu|double": {
-     "basis": "RTX 6000 Ada: scaled by memory bandwidth from NVIDIA L40S; x1.7 for double precision",
-     "hi": 1.3936,
-     "lo": 0.8919,
-     "ns": 1.1149,
-     "t0": 0.9
+     "basis": "RTX 6000 Ada: scaled by memory bandwidth from NVIDIA L40S; x2.2 for double precision",
+     "hi": 2.6732,
+     "lo": 1.7108,
+     "ns": 2.1385,
+     "t0": 5.0
     },
     "cpp_gpu|single": {
      "basis": "RTX 6000 Ada: scaled by memory bandwidth from NVIDIA L40S",
-     "hi": 0.8246,
-     "lo": 0.5278,
-     "ns": 0.6597,
-     "t0": 0.9
+     "hi": 1.2319,
+     "lo": 0.7884,
+     "ns": 0.9855,
+     "t0": 5.0
     },
     "matlab_gpu|double": {
-     "basis": "RTX 6000 Ada: scaled by memory bandwidth from NVIDIA L40S; x3.5 for matlab_gpu, x1.7 for double precision",
-     "hi": 4.9055,
-     "lo": 3.1395,
-     "ns": 3.9244,
-     "t0": 0.9
+     "basis": "RTX 6000 Ada: scaled by memory bandwidth from NVIDIA L40S; x2.8 for matlab_gpu, x2.2 for double precision",
+     "hi": 7.4314,
+     "lo": 4.7561,
+     "ns": 5.9451,
+     "t0": 5.0
     },
     "matlab_gpu|single": {
      "basis": "RTX 6000 Ada: scaled by memory bandwidth from NVIDIA L40S",
-     "hi": 3.3862,
-     "lo": 2.1672,
-     "ns": 2.709,
-     "t0": 5.0
-    }
-   },
-   "thermal": null
-  },
-  {
-   "hint": "rtx-a6000",
-   "id": "RTX A6000",
-   "kind": "gpu",
-   "label": "RTX A6000 (estimated from bandwidth)",
-   "measured": false,
-   "rates": {
-    "cpp_gpu|double": {
-     "basis": "RTX A6000: scaled by memory bandwidth from NVIDIA A100 80GB PCIe MIG 3g.40gb, NVIDIA A100 80GB PCIe, NVIDIA A100-PCIE-40GB, NVIDIA A100-SXM4-40GB; x1.7 for double precision",
-     "hi": 3.5554,
-     "lo": 1.4782,
-     "ns": 1.9087,
-     "t0": 4.55
-    },
-    "cpp_gpu|single": {
-     "basis": "RTX A6000: scaled by memory bandwidth from NVIDIA A100 80GB PCIe MIG 3g.40gb, NVIDIA A100 80GB PCIe, NVIDIA A100-PCIE-40GB, NVIDIA A100-SXM4-40GB",
-     "hi": 2.1038,
-     "lo": 0.8747,
-     "ns": 1.1294,
-     "t0": 4.55
-    },
-    "matlab_gpu|double": {
-     "basis": "RTX A6000: scaled by memory bandwidth from NVIDIA A100-PCIE-40GB",
-     "hi": 8.7975,
-     "lo": 5.6304,
-     "ns": 7.038,
-     "t0": 5.0
-    },
-    "matlab_gpu|single": {
-     "basis": "RTX A6000: scaled by memory bandwidth from NVIDIA A100 80GB PCIe MIG 3g.40gb, NVIDIA A100-PCIE-40GB, NVIDIA A100-SXM4-40GB",
-     "hi": 5.2162,
-     "lo": 3.0018,
-     "ns": 4.1548,
+     "hi": 3.8363,
+     "lo": 2.4552,
+     "ns": 3.069,
      "t0": 5.0
     }
    },
@@ -572,31 +572,55 @@ window.PRESTUS_LOAD_MODEL = {
    "measured": true,
    "rates": {
     "cpp_cpu|double": {
-     "basis": "cluster CPU runs (n=2; the core count is not modelled); x1.7 for double precision",
-     "hi": 154.2733,
-     "lo": 119.4509,
-     "ns": 136.8621,
+     "basis": "thread fit over 1-16 cores (n=7); x2.2 for double precision",
+     "hi": 443.6869,
+     "lo": 154.8425,
+     "ns": 212.7186,
+     "parallel": 201.7666,
+     "ratio": [
+      0.728,
+      2.086
+     ],
+     "serial": 10.952,
      "t0": 5.0
     },
     "cpp_cpu|single": {
-     "basis": "cluster CPU runs (n=2; the core count is not modelled)",
-     "hi": 91.286,
-     "lo": 70.681,
-     "ns": 80.9835,
+     "basis": "thread fit over 1-16 cores (n=7)",
+     "hi": 204.464,
+     "lo": 71.356,
+     "ns": 98.027,
+     "parallel": 92.98,
+     "ratio": [
+      0.728,
+      2.086
+     ],
+     "serial": 5.047,
      "t0": 5.0
     },
     "matlab_cpu|double": {
-     "basis": "cluster CPU runs (n=2; the core count is not modelled); x4.7 for matlab_cpu, x1.7 for double precision",
-     "hi": 726.6274,
-     "lo": 562.6137,
-     "ns": 644.6206,
+     "basis": "thread fit over 1-16 cores (n=7); x3.9 for matlab_cpu, x2.2 for double precision",
+     "hi": 1734.8157,
+     "lo": 605.4343,
+     "ns": 831.7297,
+     "parallel": 788.9074,
+     "ratio": [
+      0.728,
+      2.086
+     ],
+     "serial": 42.8223,
      "t0": 5.0
     },
     "matlab_cpu|single": {
-     "basis": "CPU (n=1)",
-     "hi": 333.122,
-     "lo": 333.122,
-     "ns": 333.122,
+     "basis": "thread fit over 1-32 cores (n=14)",
+     "hi": 450.56,
+     "lo": 334.101,
+     "ns": 382.95,
+     "parallel": 343.777,
+     "ratio": [
+      0.872,
+      1.177
+     ],
+     "serial": 39.173,
      "t0": 5.0
     }
    },

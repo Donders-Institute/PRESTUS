@@ -29,6 +29,7 @@ from __future__ import annotations
 import argparse
 import json
 import math
+import os
 import re
 import shutil
 import statistics
@@ -77,14 +78,43 @@ def optimal_pml(n: int, lo: int = 10, hi: int = 40) -> int:
     return min(range(lo, hi + 1), key=lambda p: (_max_prime(n + 2 * p), p))
 
 
+def fft_pml(n: int, lo: int = 10, hi: int = 40, max_prime: int = 7) -> int:
+    """fft_pml_size.m (fft_sizing 'joint'): the thinnest layer whose grid + 2 x PML has no
+    prime factor above max_prime, else the first with the smallest largest prime factor."""
+    cands = range(lo, hi + 1)
+    ok = [p for p in cands if _max_prime(n + 2 * p) <= max_prime]
+    return ok[0] if ok else min(cands, key=lambda p: (_max_prime(n + 2 * p), p))
+
+
 def pml_sizes(model: ConfigModel, dims: tuple[int, ...]) -> tuple[int, ...]:
+    """PML per axis as kwave_pml_settings.m sets it: a fixed grid.pml_size; for 'auto',
+    fft_pml_size (fft_sizing 'joint', the default) or getOptimalPMLSize ('separate', and
+    axisymmetric grids)."""
     v = model.get("grid.pml_size")
     fixed = _num(v)
     if fixed is not None:
         return tuple(int(fixed) for _ in dims)
     rng = model.get("grid.pml_size_range")
     lo, hi = (int(rng[0]), int(rng[1])) if isinstance(rng, list) and len(rng) == 2 else (10, 40)
+    joint = str(model.get("grid.fft_sizing") or "joint") == "joint"
+    if joint and not axisymmetric(model):
+        return tuple(fft_pml(n, lo, hi) for n in dims)
     return tuple(optimal_pml(n, lo, hi) for n in dims)
+
+
+def record_pml(dims: list, pml) -> tuple[int, ...]:
+    """PML per axis of a record: acoustic_pml_axes (records from 2026-11-26 on), or, for
+    acoustic_pml, the largest PML alone (earlier records; telemetry), the per-axis sizes of whichever 'auto'
+    rule ('joint', then 'separate') reproduces that largest value; else that value on
+    every axis (a fixed grid.pml_size)."""
+    if isinstance(pml, list):
+        return tuple(int(p) for p in pml)
+    top = int(pml)
+    for rule in (fft_pml, optimal_pml):
+        axes = tuple(rule(int(n)) for n in dims)
+        if max(axes) == top:
+            return axes
+    return tuple(top for _ in dims)
 
 
 # ── grids ────────────────────────────────────────────────────────────────
@@ -464,10 +494,36 @@ def _entry_fits(e: dict, want: dict) -> bool:
     return all(k not in e or e[k] == v for k, v in want.items())
 
 
-def _entry_rate(e: dict, factor: float = 1.0, note: str = "") -> Rate:
+def threads_ns(e: dict, cores: int) -> float:
+    """ns per point-step of a CPU thread entry on this many cores: serial + parallel / cores."""
+    return float(e["ns_serial"]) + float(e["ns_parallel"]) / max(int(cores), 1)
+
+
+def _entry_rate(e: dict, factor: float = 1.0, note: str = "", cores: tuple[int, str] | None = None) -> Rate:
+    """Rate of a table entry; a CPU thread entry (ns_serial, ns_parallel) at cores = (n, basis)."""
+    t0 = float(e.get("t0_s") or 0.0)
+    if _num(e.get("ns_parallel")) is not None and cores is not None:
+        ns = threads_ns(e, cores[0])
+        lo, hi = (e.get("ratio") or [1.0, 1.0])[:2]
+        span = e.get("cores") or ["?", "?"]
+        return Rate(ns * factor, ns * float(lo) * factor, ns * float(hi) * factor,
+                    f"CPU, {cores[0]} core{'s' if cores[0] != 1 else ''} ({cores[1]}; thread fit over "
+                    f"{span[0]}-{span[-1]} cores, n={e.get('n', '?')}){note}", t0)
     lo, hi = (e.get("range") or [e["ns"], e["ns"]])[:2]
     return Rate(float(e["ns"]) * factor, float(lo) * factor, float(hi) * factor,
-                f"{e['device']} (n={e.get('n', '?')}){note}", float(e.get("t0_s") or 0.0))
+                f"{e['device']} (n={e.get('n', '?')}){note}", t0)
+
+
+def model_cores(model: ConfigModel) -> tuple[int, str]:
+    """(cores, basis) of a CPU run: hpc.cores; else, on this computer (platform: matlab), its
+    logical cores; else 1, the SLURM default without --cpus-per-task (acoustic_simulation.m
+    gives k-Wave SLURM_CPUS_PER_TASK threads)."""
+    n = _num(model.get("hpc.cores"))
+    if n is not None and n >= 1:
+        return int(n), "hpc.cores"
+    if str(model.get("platform") or "") == "matlab":
+        return os.cpu_count() or 1, "this computer"
+    return 1, "hpc.cores empty: 1 on SLURM"
 
 
 def _fallbacks(pool: list[dict], want: dict, kind: str, factors: dict) -> list[tuple[list[dict], float, str]]:
@@ -552,14 +608,17 @@ def table_rate_for(entries: list, model: ConfigModel, table: dict | None, hint: 
     4. the span of all entries of the kind, this solver first."""
     table = table or {}
     kind = _device_kind(model)
+    cores = model_cores(model) if kind == "cpu" else None
     pool = [e for e in entries or [] if isinstance(e, dict) and e.get("kind") == kind and _num(e.get("ns"))]
     options = _fallbacks(pool, _solver(model), kind, table.get("factors") or {})
     if not options:
         return None
+    if kind == "cpu":      # a thread entry, where one fits, over entries for fixed core counts
+        options = [([e for e in c if _num(e.get("ns_parallel")) is not None] or c, f, n) for c, f, n in options]
     for cands, factor, note in options:
         hit = _best_match(cands, hint)
         if hit is not None:
-            return _entry_rate(hit, factor, note)
+            return _entry_rate(hit, factor, note, cores)
     if kind == "gpu":
         for cands, factor, note in options:
             bw = _bandwidth_rate(cands, hint, table.get("bandwidth") or [])
@@ -567,8 +626,8 @@ def table_rate_for(entries: list, model: ConfigModel, table: dict | None, hint: 
                 return Rate(bw.ns * factor, bw.lo * factor, bw.hi * factor, bw.basis + note, bw.t0)
     cands, factor, note = options[0]
     if len(cands) == 1:
-        return _entry_rate(cands[0], factor, note)
-    ns = [float(e["ns"]) for e in cands]
+        return _entry_rate(cands[0], factor, note, cores)
+    ns = [_entry_rate(e, 1.0, "", cores).ns for e in cands]
     t0 = statistics.median(float(e.get("t0_s") or 0.0) for e in cands)
     return Rate(statistics.median(ns) * factor, min(ns) * factor, max(ns) * factor,
                 f"any {kind.upper()} ({', '.join(e['device'] for e in cands)}); set hpc.gpu to narrow" + note, t0)
@@ -623,6 +682,12 @@ def _device(r: dict) -> tuple[str, str]:
     return kind, f"CPU, {int(n)} cores" if n else "CPU"
 
 
+def record_cores(r: dict) -> int | None:
+    """Cores (k-Wave CPU threads) of a record: n_cpu, else n_cpu_alloc."""
+    n = _num(r.get("n_cpu")) or _num(r.get("n_cpu_alloc"))
+    return int(n) if n else None
+
+
 def _record_solver(r: dict) -> dict:
     return {"code_type": str(r.get("code_type") or ""),
             "backend": str(r.get("acoustic_backend") or "kwave"),
@@ -632,14 +697,22 @@ def _record_solver(r: dict) -> dict:
 
 def acoustic_work(r: dict) -> tuple[float, bool] | None:
     """(grid points with PML x time steps, approximate) of a record's acoustic simulation.
-    Records from before 2026-11-16 hold no dims or PML: a cube of the recorded voxels with
-    k-Wave's optimal PML stands in (approximate). Nt 'auto' (axisymmetric runs then): None."""
+    The PML per axis comes from record_pml. Records from before 2026-11-16 hold no dims or
+    PML: a cube of the recorded voxels with k-Wave's optimal PML stands in (approximate).
+    Nt 'auto' (axisymmetric runs then): None."""
     nt = _num(r.get("acoustic_nt"))
     if not nt or not _num(r.get("acoustic_s")):
         return None
-    dims, pml = r.get("acoustic_dims"), _num(r.get("acoustic_pml"))
+    dims, pml = r.get("acoustic_dims"), r.get("acoustic_pml_axes")
+    if not isinstance(pml, list) or not pml or _num(pml[0]) is None:
+        pml = r.get("acoustic_pml")
+    if isinstance(pml, list):
+        if len(pml) != len(dims or []) or any(_num(p) is None for p in pml):
+            pml = None
+    else:
+        pml = _num(pml)
     if isinstance(dims, list) and dims and pml is not None:
-        return math.prod(int(d) + 2 * int(pml) for d in dims) * nt, False
+        return math.prod(int(d) + 2 * p for d, p in zip(dims, record_pml(dims, pml))) * nt, False
     vox = _num(r.get("acoustic_voxels"))
     if not vox or _num(r.get("axisymmetric")):
         return None
@@ -683,12 +756,16 @@ def _preproc_label(model: ConfigModel) -> str:
 
 
 def _record_rates(records: list[dict], model: ConfigModel, stage: str, t0: float = 0.0) -> list[float]:
-    """ns per point-step of this project's runs with the same solver (and partition when any)."""
+    """ns per point-step of this project's runs with the same solver (and partition when any);
+    on CPU, only runs on the same number of cores."""
     want = _solver(model)
     part = str(model.get("hpc.partition") or "")
+    cores = model_cores(model)[0] if _device_kind(model) == "cpu" else None
 
     def rate(r: dict) -> float | None:
         if r.get("code_type") != want["code_type"]:
+            return None
+        if cores is not None and record_cores(r) != cores:
             return None
         if stage == "acoustic":
             got = _record_solver(r)
@@ -894,6 +971,46 @@ def _fit_two_term(w: list[float], t: list[float], t0: float | None) -> tuple[flo
     return t0, statistics.median(max(y - t0, 0.1 * y) / x for x, y in zip(w, t))
 
 
+def fit_threads(rows: list[tuple[float, float, int, str]]) -> tuple[float, float, float] | None:
+    """(t0, serial, parallel) in s and s per point-step: seconds = t0 + work x (serial +
+    parallel / cores), least squares on relative error with the pooled t0 (k-Wave's start-up
+    and precomputation scale with the grid, so they sit in the rate). rows: (work, seconds,
+    cores, study). None when the time does not fall with the core count."""
+    t0 = DEFAULT_T0_S
+    rho = [max(s - t0, 0.1 * s) / w for w, s, _, _ in rows]
+    x = [1.0 / c for _, _, c, _ in rows]
+    u = [1.0 / v ** 2 for v in rho]
+    s0, s1, s2 = sum(u), sum(a * b for a, b in zip(u, x)), sum(a * b * b for a, b in zip(u, x))
+    y0, y1 = sum(a * b for a, b in zip(u, rho)), sum(a * b * c for a, b, c in zip(u, x, rho))
+    det = s0 * s2 - s1 ** 2
+    if det <= 0:
+        return None
+    par = (s0 * y1 - s1 * y0) / det
+    ser = (y0 - par * s1) / s0
+    if ser < 0:                                              # no serial part: parallel only
+        ser, par = 0.0, y1 / s2
+    return (t0, ser, par) if par > 0 else None
+
+
+def select(records: list[dict], version: str | None = None, since: str | None = None) -> list[dict]:
+    """Records of the code a refit should describe. version: a prefix of prestus_ver
+    (e.g. 'v0.7'); since: the earliest prestus_commit_date (YYYY-MM-DD; run_stats.jsonl
+    records only, as telemetry events carry no commit date). A record without the field
+    is left out when its filter is set."""
+    out = []
+    for r in records:
+        f = flatten(r)
+        if f is None:
+            continue
+        if version and not str(f.get("prestus_ver") or "").startswith(version):
+            continue
+        date = str(f.get("prestus_commit_date") or "")
+        if since and (not date or date < since):
+            continue
+        out.append(r)
+    return out
+
+
 def fit(records: list[dict]) -> dict:
     """throughput.yaml sections from run records (run_stats.jsonl lines or telemetry run_end
     events): acoustic t0 + ns per point-step by device and solver, thermal ns per point-step,
@@ -901,6 +1018,33 @@ def fit(records: list[dict]) -> dict:
     Records with a 'study' key also yield the number of studies per entry."""
     recs = [f for r in records if (f := flatten(r)) is not None]
     out: dict[str, list | dict] = {"acoustic": [], "thermal": [], "stages": [], "factors": {}}
+
+    # acoustic, CPU: one entry per solver whose runs span enough core counts, with
+    # ns(cores) = serial + parallel / cores (fit_threads); its runs leave the per-device groups
+    tgroups_cpu: dict[tuple, list[tuple[float, float, int, str]]] = {}
+    for r in recs:
+        work = acoustic_work(r)
+        if work is None or _device(r)[0] != "cpu" or (c := record_cores(r)) is None:
+            continue
+        sv = _record_solver(r)
+        key = ("cpu", "CPU", sv["code_type"], sv["backend"], sv["axisymmetric"], sv["precision"])
+        tgroups_cpu.setdefault(key, []).append((work[0], _num(r["acoustic_s"]), c, str(r.get("study") or "")))
+    threaded: dict[tuple, tuple[float, float, float, list]] = {}
+    for key, rows in tgroups_cpu.items():
+        cs = [c for _, _, c, _ in rows]
+        if len(rows) < 3 or max(cs) < 4 * min(cs):
+            continue
+        for _ in range(2):                                   # once more without outliers
+            got = fit_threads(rows)
+            if got is None:
+                break
+            t0, a, b = got
+            keep = [x for x in rows if 0.4 <= x[1] / (t0 + (a + b / x[2]) * x[0]) <= 2.5]
+            if len(keep) == len(rows) or len(keep) < 3:
+                break
+            rows = keep
+        if got is not None:
+            threaded[key] = (*got, rows)
 
     # acoustic: per device and solver; free t0 where the work varies enough, else pooled
     groups: dict[tuple, list[tuple[float, float, str]]] = {}
@@ -910,6 +1054,9 @@ def fit(records: list[dict]) -> dict:
             continue
         kind, dev = _device(r)
         sv = _record_solver(r)
+        if ("cpu", "CPU", sv["code_type"], sv["backend"], sv["axisymmetric"], sv["precision"]) in threaded \
+                and kind == "cpu":
+            continue
         key = (kind, dev, sv["code_type"], sv["backend"], sv["axisymmetric"], sv["precision"])
         groups.setdefault(key, []).append((work[0], _num(r["acoustic_s"]), str(r.get("study") or "")))
     fits: dict[tuple, tuple[float, float, list]] = {}
@@ -934,6 +1081,21 @@ def fit(records: list[dict]) -> dict:
         if studies:
             e["studies"] = len(studies)
         out["acoustic"].append(e)
+    for key, (t0, a, b, rows) in sorted(threaded.items(), key=lambda kv: str(kv[0])):
+        kind, dev, code, backend, axi, prec = key
+        ratios = [s / (t0 + (a + b / c) * w) for w, s, c, _ in rows]
+        lo, hi = _quantiles(ratios)
+        one = (a + b) * 1e9                                  # 1 core: the SLURM default
+        e = {"device": dev, "kind": kind, "match": [], "code_type": code, "backend": backend,
+             "axisymmetric": axi, "precision": prec, "ns": round(one, 3), "t0_s": round(t0, 1),
+             "ns_serial": round(a * 1e9, 3), "ns_parallel": round(b * 1e9, 3),
+             "cores": sorted({c for _, _, c, _ in rows}), "ratio": [round(lo, 3), round(hi, 3)],
+             "range": [round(one * lo, 3), round(one * hi, 3)], "n": len(rows)}
+        studies = {st for *_, st in rows if st}
+        if studies:
+            e["studies"] = len(studies)
+        out["acoustic"].append(e)
+        fits[key] = (t0, a + b, rows)                        # factors compare solvers at 1 core
 
     # factors: same device, backend and geometry; code type vs the reference solver, precision vs single
     def ratio_pairs(vary: str, ref_of) -> dict:
@@ -1002,7 +1164,8 @@ _ENTRY_KEYS = {"acoustic": ("device", "kind", "code_type", "backend", "axisymmet
 
 def merge(old: dict, new: dict) -> dict:
     """The refitted table: a fitted entry replaces the old entry with the same key (device
-    and solver; stage and medium), other old entries stay; fitted factors replace the old
+    and solver; stage and medium), and a CPU thread entry every CPU entry of its solver;
+    other old entries stay; fitted factors replace the old
     ones by name; the hand-entered bandwidth table is kept."""
     out = dict(old or {})
     for sec, keys in _ENTRY_KEYS.items():
@@ -1010,7 +1173,11 @@ def merge(old: dict, new: dict) -> dict:
         if not fresh:
             continue
         ids = {tuple(e.get(k) for k in keys) for e in fresh}
-        kept = [e for e in out.get(sec) or [] if isinstance(e, dict) and tuple(e.get(k) for k in keys) not in ids]
+        # a CPU thread entry replaces the entries of its solver for fixed core counts
+        threads = {tuple(e.get(k) for k in keys[2:]) for e in fresh
+                   if e.get("kind") == "cpu" and _num(e.get("ns_parallel")) is not None}
+        kept = [e for e in out.get(sec) or [] if isinstance(e, dict) and tuple(e.get(k) for k in keys) not in ids
+                and not (sec == "acoustic" and e.get("kind") == "cpu" and tuple(e.get(k) for k in keys[2:]) in threads)]
         out[sec] = kept + fresh
     for kind, vals in (new.get("factors") or {}).items():
         if vals:
@@ -1033,8 +1200,14 @@ def validate(records: list[dict], by: str = "study") -> dict:
                 continue
             kind, dev = _device(r)
             sv = _record_solver(r)
+            c = record_cores(r)
             for e in table["acoustic"]:
-                if e["device"] == dev and e["kind"] == kind and all(e[k] == sv[k] for k in sv):
+                if e["kind"] != kind or not all(e[k] == sv[k] for k in sv):
+                    continue
+                if _num(e.get("ns_parallel")) is not None and c:
+                    ratios.append(_num(r["acoustic_s"]) / (e["t0_s"] + threads_ns(e, c) * 1e-9 * work[0]))
+                    break
+                if e["device"] == dev:
                     ratios.append(_num(r["acoustic_s"]) / (e["t0_s"] + e["ns"] * 1e-9 * work[0]))
                     break
     if not ratios:
@@ -1065,7 +1238,9 @@ THROUGHPUT_HEADER = """Simulation and stage times for the Nexus load prediction 
 
 acoustic: seconds = t0_s + ns x 1e-9 x grid points (PML included) x time steps, per device
   and solver (code_type, backend, axisymmetric, precision). range: ns at the p10/p90 of
-  observed/predicted (min/max when n < 10).
+  observed/predicted (min/max when n < 10). CPU entries with ns_serial and ns_parallel model
+  the core count (hpc.cores; 1 when empty): ns = ns_serial + ns_parallel / cores, ratio:
+  p10/p90 of observed/predicted, cores: the core counts fitted; ns is the 1-core value.
 thermal: ns per thermal grid point per step.
 stages: stages that do not simulate (CPU work, outputs; the same on any GPU), by medium
   (head, water, phantom): seconds = s_1mm x (1 mm / resolution)^(3 x exponent); ratio: p10/p90.
@@ -1075,7 +1250,7 @@ bandwidth: GPU name, memory bandwidth [GB/s, NVIDIA spec], and generation, to sc
 match: lower-case substrings of hpc.gpu / hpc.partition; the longest match wins.
 
 Refit (records: run_stats.jsonl lines or telemetry run_end events, JSONL or JSON):
-  python -m prestus_nexus.workload fit [--update] <records> [...]"""
+  python -m prestus_nexus.workload fit [--update] [--version v0.7] [--since YYYY-MM-DD] <records> [...]"""
 
 
 # ── headless ─────────────────────────────────────────────────────────────
@@ -1086,8 +1261,14 @@ def main(argv: list[str] | None = None) -> int:
                                      description="Refit throughput.yaml from run records.")
         fp.add_argument("records", nargs="+", help="run_stats.jsonl files or telemetry exports (JSONL or JSON)")
         fp.add_argument("--update", action="store_true", help=f"write {THROUGHPUT_FILE.name} (else print)")
+        fp.add_argument("--version", help="only runs whose PRESTUS version starts with this (e.g. v0.7)")
+        fp.add_argument("--since", help="only runs of code committed on or after this date (YYYY-MM-DD)")
         args = fp.parse_args(argv[1:])
         recs = [r for p in args.records for r in read_records(p)]
+        if args.version or args.since:
+            n = len(recs)
+            recs = select(recs, args.version, args.since)
+            print(f"{len(recs)} of {n} records match the version filter", file=sys.stderr)
         table = merge(load_throughput(), fit(recs))
         if args.update:
             yamlio.dump_file(THROUGHPUT_FILE, table, THROUGHPUT_HEADER)

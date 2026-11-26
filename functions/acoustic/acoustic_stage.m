@@ -278,12 +278,14 @@ if ~parameters.state.acoustic_dry_run
         dims = [kgrid_sim.Nx, kgrid_sim.Ny, kgrid_sim.Nz];
         nt = kgrid_sim.Nt;
         if ~isnumeric(nt), nt = NaN; end   % no time array (frequency-domain jwave)
-        pml = NaN;
+        pml = NaN; pml_axes = NaN;   % largest, and per axis as k-Wave adds it ('joint' sizing differs by axis)
         if isfield(parameters.grid, 'pml_size_effective')
-            pml = max(double(parameters.grid.pml_size_effective(:)));
+            pml_axes = double(parameters.grid.pml_size_effective(:))';
+            if isscalar(pml_axes), pml_axes = repmat(pml_axes, 1, kgrid_sim.dim); end
+            pml = max(pml_axes);
         end
         run_stats('set', 'acoustic_voxels', kgrid_sim.total_grid_points, 'acoustic_nt', nt, ...
-            'acoustic_dims', dims(1:kgrid_sim.dim), 'acoustic_pml', pml, ...
+            'acoustic_dims', dims(1:kgrid_sim.dim), 'acoustic_pml', pml, 'acoustic_pml_axes', pml_axes, ...
             'axisymmetric', double(axisym_sim));
     end
 end
