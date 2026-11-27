@@ -81,14 +81,15 @@ classdef (SharedTestFixtures = {prestus_paths}, TestTags = {'unit'}) test_stage_
         end
 
         function test_pct_legacy_sidecar(tc)
-            % pseudoCT.json with only SkullMapping (no signature)
+            % pseudoCT.json with only SkullMapping (no signature): an earlier
+            % pseudo-CT, made with the pre-v0.7 skull definition, matches no setting
             p = params(tc.TmpDir);
             p.pct = struct('skull_mapping', 'carpino');
             fid = fopen(fullfile(tc.TmpDir, 'pseudoCT.json'), 'w');
             fprintf(fid, '{"SkullMapping": "carpino", "SubjectID": 1}');
             fclose(fid);
-            tc.verifyTrue(check_pct_sidecar(tc.TmpDir, p));
-            p.pct.skull_mapping = 'kosciessa';
+            tc.verifyError(@() check_pct_sidecar(tc.TmpDir, p), 'prestus:cache:signatureMismatch');
+            p.pct = struct('skull_mapping', 'carpino', 'air_touching_bone', 'bone', 'bone_floor', 0);
             tc.verifyError(@() check_pct_sidecar(tc.TmpDir, p), 'prestus:cache:signatureMismatch');
         end
 

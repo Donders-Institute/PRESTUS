@@ -1,4 +1,4 @@
-function [sig, skull_mapping, ute] = pct_signature(parameters)
+function [sig, skull_mapping, ute, skull] = pct_signature(parameters)
 % PCT_SIGNATURE  Settings a pseudo-CT depends on, and the resolved skull mapping
 %
 % Recorded in the pseudo-CT's sidecar (pseudoCT.json) when it is generated and
@@ -8,7 +8,7 @@ function [sig, skull_mapping, ute] = pct_signature(parameters)
 % stage, and pct.debug only keeps intermediate files.
 %
 % Use as:
-%   [sig, skull_mapping, ute] = pct_signature(parameters)
+%   [sig, skull_mapping, ute, skull] = pct_signature(parameters)
 %
 % Input:
 %   parameters - PRESTUS parameter struct (pct.skull_mapping, pct.custom_*,
@@ -23,6 +23,8 @@ function [sig, skull_mapping, ute] = pct_signature(parameters)
 %                   or 'custom:<slope>:<intercept>')
 %   ute           - struct: invert (0|1), normalisation, percentile, peak_distance
 %                   (resolved, passed to pct_create_pseudoCT.sh)
+%   skull         - struct: air_touching_bone, bone_floor, smoothing_sigma_mm
+%                   (resolved, passed to pct_create_pseudoCT.sh; always recorded in sig)
 %
 % See also: PCT_CREATE_PCT_RUN, CHECK_SIDECAR_SIGNATURE
 
@@ -79,6 +81,24 @@ end
     elseif strcmp(ute.normalisation, 'image_histogram_peaks')
         sig.ute_peak_distance = ute.peak_distance;
     end
+    % Skull definition (pct_create_pseudoCT.sh STEP 4), always recorded: pseudo-CTs
+    % made before v0.7 (no such fields) match no setting and are regenerated
+    skull = struct('air_touching_bone', 'air', 'bone_floor', 1, 'smoothing_sigma_mm', 0.5);
+    for f = fieldnames(skull)'
+        if isfield(parameters, 'pct') && isfield(parameters.pct, f{1})
+            skull.(f{1}) = parameters.pct.(f{1});
+        end
+    end
+    skull.air_touching_bone = char(skull.air_touching_bone);
+    assert(any(strcmp(skull.air_touching_bone, {'air', 'bone'})), 'prestus:pct:badAirTouchingBone', ...
+        'pct.air_touching_bone ''%s'' is not one of: air, bone', skull.air_touching_bone);
+    assert(isscalar(skull.bone_floor), 'prestus:pct:badBoneFloor', 'pct.bone_floor must be 0 or 1');
+    skull.bone_floor = double(logical(skull.bone_floor));
+    assert(isscalar(skull.smoothing_sigma_mm) && isnumeric(skull.smoothing_sigma_mm) && skull.smoothing_sigma_mm >= 0, ...
+        'prestus:pct:badSmoothingSigma', 'pct.smoothing_sigma_mm must be a non-negative scalar [mm]');
+    sig.air_touching_bone  = skull.air_touching_bone;
+    sig.bone_floor         = skull.bone_floor;
+    sig.smoothing_sigma_mm = skull.smoothing_sigma_mm;
     % The pseudo-CT uses the SimNIBS segmentation's tissue masks: a re-run of
     % charm changes it (field only when there is a segmentation)
     fp = segmentation_fingerprint(parameters);

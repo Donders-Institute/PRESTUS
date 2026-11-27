@@ -3,8 +3,8 @@ classdef (SharedTestFixtures = {prestus_paths}, TestTags = {'unit'}) test_pct_ut
 %
 % Synthetic UTE and tissue labels with a known reference intensity for each
 % pct.ute_normalisation rule, including the voxels each rule must ignore;
-% pct_ute_invert on a scaled NIfTI; and pct_signature, which must stay
-% unchanged at the defaults so earlier pseudo-CT sidecars keep matching.
+% pct_ute_invert on a scaled NIfTI; and pct_signature, which records no
+% UTE fields at the UTE defaults.
 % Pure logic.
 %
 %   results = runtests('tests/test_pct_ute_normalisation.m');
@@ -110,14 +110,16 @@ classdef (SharedTestFixtures = {prestus_paths}, TestTags = {'unit'}) test_pct_ut
         end
 
         function test_signature_unchanged_at_defaults(tc)
-            % Explicit defaults and absent keys give the signature of earlier pseudo-CTs
+            % Explicit UTE defaults and absent keys record no UTE fields
+            % (the always-recorded skull keys: test_pct_skull_definition)
             p = struct('pct', struct('skull_mapping', 'kosciessa'));
             [sig0, ~, ute] = pct_signature(p);
             p.pct.ute_invert = 0; p.pct.ute_normalisation = 'soft_tissue_peak';
             p.pct.ute_normalisation_percentile = 95; p.pct.ute_peak_distance = 50;
             sig1 = pct_signature(p);
             tc.verifyEqual(sig1, sig0);
-            tc.verifyEqual(sort(fieldnames(rmfield_if(sig0, 'segmentation')))', {'signature_version', 'skull_mapping'});
+            skull_keys = {'air_touching_bone', 'bone_floor', 'smoothing_sigma_mm'};
+            tc.verifyEqual(sort(setdiff(fieldnames(rmfield_if(sig0, 'segmentation')), skull_keys))', {'signature_version', 'skull_mapping'});
             tc.verifyEqual(ute, struct('invert', 0, 'normalisation', 'soft_tissue_peak', 'percentile', 95, 'peak_distance', 50));
         end
 

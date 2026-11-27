@@ -624,6 +624,10 @@ pct:
                                 #   brain_percentile (Miscouridou, BabelBrain ZTE)
   ute_normalisation_percentile: 95 # ute_normalisation 'brain_percentile': percentile of brain and CSF intensities
   ute_peak_distance: 50         # ute_normalisation 'image_histogram_peaks': minimum spacing of the two peaks [UTE intensity units]
+  air_touching_bone: 'air'      # Pseudo-CT only: air voxels touching charm bone (sinus and mastoid air cells): 'air' (-1000 HU; skull = charm bone
+                                #   dilated once) / 'bone' (raw UTE→HU line values, about 1800 HU; skull = bone and that air dilated once)
+  bone_floor: 1                 # Pseudo-CT only: clamp UTE→HU line values in charm bone at the soft-tissue value (42 HU)
+  smoothing_sigma_mm: 0.5       # Pseudo-CT only: Gaussian sigma of the boundary smoothing [mm]; values in charm bone stay unsmoothed; 0 = none
   debug: 1                      # Keep intermediate images in the debug_pct/ subfolder of the pseudo-CT folder (0 to delete)
   mapping_density: 'k-plan'     # pCT mapping algorithm for density: k-plan/k-wave/marsac/marsac-babelbrain/aubry/air-tissue/none
   density_calibration: ''       # HU->density table for mapping_density 'k-plan'. HU depend on scanner, kVp and kernel, so use the

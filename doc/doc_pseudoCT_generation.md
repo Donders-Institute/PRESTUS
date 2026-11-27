@@ -8,6 +8,7 @@ On this page:
 
 - [Choosing the UTE-to-HU Mapping](#choosing-the-ute-to-hu-mapping): the `pct.skull_mapping` options and the generation steps.
 - [Normalising the UTE](#normalising-the-ute): `pct.ute_normalisation` and `pct.ute_invert`, with settings for PETRA and ZTE images.
+- [Defining the Skull](#defining-the-skull): air cells next to bone, the floor in bone, and the boundary smoothing.
 - [Matching the CT Calibration](#matching-the-ct-calibration): pairing `pct.skull_mapping` with `pct.density_calibration`.
 
 !!! note "At a glance"
@@ -34,7 +35,8 @@ On this page:
     - pHU air: -1000 HU (Wiesinger et al., 2018; [Miscouridou et al., 2022](https://doi.org/10.1109/TUFFC.2022.3198522)).
     - pHU skull: the linear mapping set by `pct.skull_mapping` (table above).
     - `kosciessa` (`pct_skullmapping_fit`) fits a least-squares line through three points from the UTE histograms of charm cortical and trabecular bone: the lower quarter-max crossing of the cortical histogram → 1900 HU, the crossover of the two histograms → 700 HU, and the upper quarter-max crossing of the trabecular histogram around its x-weighted peak → 300 HU. Bins 0.9–1.1 are replaced by a spline against soft-tissue partial volume. The anchors, width level, and interpolation window are options of `pct_skullmapping_fit`.
-    - 3D Gaussian smoothing (σ=0.8 voxels via ANTs' SmoothImage) prevents abrupt tissue transitions in the simulation grid. Within an eroded skull mask, unsmoothed values are kept to limit partial volume effects.
+    - Skull: charm bone (labels 7 and 8) dilated once with a 3×3×3 box; this is bone (label 4) in the pseudo-CT's tissue mask. See [Defining the Skull](#defining-the-skull).
+    - 3D Gaussian smoothing (`pct.smoothing_sigma_mm`, 0.5 mm, ANTs SmoothImage) of the composite gives graded values in the one-voxel rim around charm bone and at the scalp. Values in charm bone stay unsmoothed.
 
 ## Normalising the UTE
 
@@ -65,6 +67,18 @@ pct:                                   # ZTE
   ute_normalisation: 'brain_percentile'
   ute_invert: 1                        # check that bone is bright in your ZTE before inverting
 ```
+
+## Defining the Skull
+
+The skull of the pseudo-CT is charm bone plus a one-voxel rim around it. The line sets the HU in charm bone; the rim gets graded values between bone and the neighbouring soft tissue or air.
+
+| Key | Default | Effect |
+|---|---|---|
+| `pct.air_touching_bone` | `'air'` | Air voxels touching charm bone (sinus and mastoid air cells) are air (-1000 HU) and enter the smoothing as air. `'bone'` gives them the line's value (about 1800 HU, since air has almost no UTE signal) and adds one more voxel of skull beyond them |
+| `pct.bone_floor` | `1` | Line values in charm bone below the soft-tissue value (42 HU) are raised to it |
+| `pct.smoothing_sigma_mm` | `0.5` | Width (sigma) of the boundary smoothing [mm], the same at every grid resolution; `0` leaves the boundaries as steps. On measured CTs at 1 mm, smoothing wider than about 0.5 mm overestimates the HU next to bone |
+
+Pseudo-CTs made before v0.7 used another skull definition: a run that finds one stops with a signature mismatch, so regenerate it.
 
 ## Matching the CT Calibration
 
