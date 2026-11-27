@@ -27,7 +27,7 @@ PRESTUS keeps two kinds of intermediate results apart:
     | Stage output | Sidecar | Picked up by | Compared settings |
     |---|---|---|---|
     | SimNIBS segmentation, `path.seg/m2m_sub-XXX/` | none (standard SimNIBS output) | every layered run, when `final_tissues.nii.gz` exists (`io.overwrite_simnibs`) | SimNIBS version (`charm_log.html`) and charm settings (`settings.ini`): a warning, see [Segmentation](doc_segmentation.md#simnibs-version-and-charm-settings) |
-    | Pseudo-CT, `<pct folder>/pseudoCT.nii.gz` | `pseudoCT.json` | every run with `pct.enabled: 1`, when it exists | `pct.skull_mapping` (with `custom_slope` / `custom_intercept`) and the segmentation (checksum of `final_tissues.nii.gz`) |
+    | Pseudo-CT, `<pct folder>/pseudoCT.nii.gz` | `pseudoCT.json` | every run with `pct.enabled: 1`, when it exists | `pct.skull_mapping` (with `custom_slope` / `custom_intercept`), `pct.ute_invert` and `pct.ute_normalisation` when not at their defaults, and the segmentation (checksum of `final_tissues.nii.gz`) |
     | Placement run, `<path.placement>/sub-XXX/<mode>/<target_name>/` | `placement_run.json` | heuristic, PlanTUS, and TUS_entry placement, per `placement.reuse` | `placement.<mode>` (without tool install paths), the transducer without its positions, and the segmentation (checksum of `final_tissues.nii.gz`) |
     | Pressure map, `nii/sub-XXX_<medium>_T1w<affix>_pressure.nii.gz` | `…_pressure.json` | a run with `path.acoustic_input` set to the NIfTI | `simulation.medium`, `grid` (without `thermal_*`), `layers`, `headmodel`, `pct`, `medium_properties`, the transducer (geometry and grid positions), the subject, and, for `layered`, the segmentation |
 

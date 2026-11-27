@@ -44,7 +44,7 @@ show_fit = debug_on(parameters, 'medium', 'figures');
 
 % A UTE->HU line returns HU on the scale of the CT it was fitted to; density needs
 % that CT's calibration (doc: Pairing a UTE->HU mapping with its CT calibration)
-coupled = struct('treeby', 'ucl_lowdose_80kvp');       % skull_mapping -> its density_calibration
+coupled = struct('treeby', 'ucl_lowdose_80kvp', 'cph2025', 'cph2025');  % skull_mapping -> its density_calibration
 if isfield(parameters, 'pct') && isfield(parameters.pct, 'skull_mapping') && isfield(coupled, char(parameters.pct.skull_mapping))
     need = coupled.(char(parameters.pct.skull_mapping));
     have = '';

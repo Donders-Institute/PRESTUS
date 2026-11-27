@@ -98,9 +98,13 @@ See [CT-Based Skull Mapping](doc_pseudoCT.md).
 | **Parameter** | **Description** | **Default** | **Comments** |
 |---|---|---|---|
 | `enabled` | Map skull properties from a CT? | `0` | `1 = yes`, `0 = no`. Reads the measured CT in `path.ct_pattern`; when that is empty, a pseudo-CT is generated from the UTE image (`path.t2_pattern`) if not already present in the pseudo-CT folder. |
-| `skull_mapping` | UTE→HU linear mapping algorithm used during pseudo-CT generation (not with a measured CT). | `'kosciessa'` | `kosciessa` / `miscouridou` / `wiesinger` / `treeby` / `custom`; `carpino` is deprecated. See [Choosing the UTE-to-HU Mapping](doc_pseudoCT_generation.md#choosing-the-ute-to-hu-mapping). |
+| `skull_mapping` | UTE→HU linear mapping algorithm used during pseudo-CT generation (not with a measured CT). | `'kosciessa'` | `kosciessa` / `miscouridou` / `cph2025` / `wiesinger` / `treeby` / `custom`; `carpino` is deprecated. See [Choosing the UTE-to-HU Mapping](doc_pseudoCT_generation.md#choosing-the-ute-to-hu-mapping). |
 | `custom_slope` | Slope of the `custom` UTE→HU map (HU per normalised UTE unit). | `[]` | Scalar; required when `skull_mapping` is `custom`. |
 | `custom_intercept` | Intercept of the `custom` UTE→HU map [HU]. | `[]` | Scalar; required when `skull_mapping` is `custom`. |
+| `ute_invert` | Invert the UTE (maximum − value) before bias correction. | `0` | `1` for images with bone brighter than soft tissue. See [Normalising the UTE](doc_pseudoCT_generation.md#normalising-the-ute). |
+| `ute_normalisation` | Divisor of the bias-corrected UTE before the UTE→HU line. | `'soft_tissue_peak'` | `soft_tissue_peak` / `head_histogram_peak` / `image_histogram_peaks` / `brain_percentile`. See [Normalising the UTE](doc_pseudoCT_generation.md#normalising-the-ute). |
+| `ute_normalisation_percentile` | Percentile of brain and CSF intensities used by `brain_percentile`. | `95` | 0–100. |
+| `ute_peak_distance` | Minimum spacing of the two histogram peaks used by `image_histogram_peaks` [UTE intensity units]. | `50` | Positive. |
 | `debug` | Keep intermediate NIfTI files in the `debug_pct/` subfolder of the pseudo-CT folder. | `1` | `1 = keep`, `0 = delete after generation`. |
 | `mapping_density` | HU-to-density mapping algorithm. | `'k-plan'` | `k-plan` / `k-wave` / `marsac` / `marsac-babelbrain` / `aubry` / `air-tissue` / `none`. See [Mapping Skull Density](doc_pseudoCT_property-mappings.md#mapping-skull-density). |
 | `density_calibration` | HU-to-density table for `mapping_density: k-plan`; use the table of the measured CT, or of the CT the UTE→HU line was fitted to. | `''` | `''` ([k-Plan](https://k-plan.io/) default) / `ucl_lowdose_80kvp` (for `treeby`) / `cph2025` / path to a CSV (HU, density [kg/m³]). See [Mapping Skull Density](doc_pseudoCT_property-mappings.md#mapping-skull-density). |

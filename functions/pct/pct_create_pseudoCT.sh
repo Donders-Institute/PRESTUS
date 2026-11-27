@@ -1,6 +1,6 @@
 #!/bin/bash
 
-# Create a pseudoCT from a PETRA UTE image and a SimNIBS 4 segmentation
+# Create a pseudoCT from a UTE image (PETRA or ZTE) and a SimNIBS 4 segmentation
 
 # Example usage:
 # pct_create_pseudoCT "001" "${rootpath}/data/simnibs" "/opt/matlab/R2023b/bin/matlab" "kosciessa" "1"
@@ -13,10 +13,14 @@ function pct_create_pseudoCT()
     local sub_id="$1"        # Subject ID (without 'sub-')
     local path_simnibs="$2"  # Path to SimNIBS folder
     local path_matlab="$3"   # Path to MATLAB executable (e.g., "/opt/matlab/R2023b/bin/matlab")
-    local skullmapping=${4:-"kosciessa"}  # Algorithm for linear skull mapping ["miscouridou"; "carpino" (deprecated); "wiesinger"; "treeby"; "kosciessa" (default); "custom:<slope>:<intercept>"]
+    local skullmapping=${4:-"kosciessa"}  # Algorithm for linear skull mapping ["miscouridou"; "cph2025"; "carpino" (deprecated); "wiesinger"; "treeby"; "kosciessa" (default); "custom:<slope>:<intercept>"]
     local debug=${5:-"1"}    # Save intermediate images [yes: "1" (default); no: "0"]
     local path_fun="${6:-$(dirname "$(realpath "$0")")}" # Path to PRESTUS/functions; specify when used in HPC job [default: Use path to this function]
     local path_pct_out="${7:-}"  # pCT output directory; empty = <parent of path_simnibs>/pct/sub-<id> (as get_pct_dir.m)
+    local ute_invert="${8:-0}"   # Invert the UTE (maximum - value) before bias correction ["0" (default); "1"]
+    local ute_normalisation="${9:-soft_tissue_peak}"  # UTE divisor (pct_ute_normalisation.m) ["soft_tissue_peak" (default); "head_histogram_peak"; "image_histogram_peaks"; "brain_percentile"]
+    local ute_norm_percentile="${10:-95}"  # Percentile for brain_percentile
+    local ute_peak_distance="${11:-50}"    # Minimum peak spacing for image_histogram_peaks [intensity units]
     local path_fun_pct="${path_fun}/pct"
     local path_fun_head="${path_fun}/head"
 
@@ -50,6 +54,7 @@ function pct_create_pseudoCT()
     echo "Function path: $path_fun"
     echo "Function PCT path: $path_fun_pct"
     echo "Function Head path: $path_fun_head"
+    echo "UTE inversion: $ute_invert; normalisation: $ute_normalisation (percentile $ute_norm_percentile, peak distance $ute_peak_distance)"
 
     # Key file names — final outputs land in path_pct_root, intermediates in path_pct (debug_pct/)
     segmentation="${path_simnibs}/final_tissues.nii.gz"
@@ -68,8 +73,16 @@ function pct_create_pseudoCT()
 
     # Temporary file names
     ute_reg_thr0="${path_pct}/UTE_reg_thr0.nii.gz"
-    ute_reg_thr0_corr="${path_pct}/UTE_reg_thr0_corr.nii.gz"
-    ute_reg_bias="${path_pct}/UTE_thr0_BiasField.nii.gz"
+    # An inverted UTE gets its own bias-correction files, so a debug folder
+    # reused with the other setting never picks up the wrong N4 output
+    if [ "$ute_invert" = "1" ]; then
+        ute_tag="_inv"
+    else
+        ute_tag=""
+    fi
+    ute_reg_thr0_inv="${path_pct}/UTE_reg_thr0_inv.nii.gz"
+    ute_reg_thr0_corr="${path_pct}/UTE_reg_thr0${ute_tag}_corr.nii.gz"
+    ute_reg_bias="${path_pct}/UTE_thr0${ute_tag}_BiasField.nii.gz"
     ute_norm="${path_pct}/UTE_STnorm.nii.gz"
 
     # echo "========================================================================="
@@ -118,6 +131,19 @@ function pct_create_pseudoCT()
     # Apply a threshold to the UTE image at 0, eliminating negative values
     fslmaths $ute_reg -thr 0 $ute_reg_thr0
 
+    # Images with bone brighter than soft tissue (pct.ute_invert) are inverted:
+    # the UTE→HU lines expect bone darker than soft tissue
+    if [ "$ute_invert" = "1" ]; then
+        echo "Inverting the UTE (maximum - value)..."
+        cd "${path_fun_pct}" || { echo "Directory not found: $path_fun_pct"; exit 1; }
+        matlab_command="addpath(genpath('${path_fun}')); pct_ute_invert('${ute_reg_thr0}','${ute_reg_thr0_inv}'); exit"
+        "$path_matlab" -nodisplay -nosplash -batch "$matlab_command" || { echo "MATLAB pct_ute_invert failed"; exit 1; }
+        cd "${path_pct}" || { echo "Directory not found"; exit 1; }
+        n4_input="$ute_reg_thr0_inv"
+    else
+        n4_input="$ute_reg_thr0"
+    fi
+
     ################################################################################
     ##### STEP 2: UTE BIAS FIELD CORRECTION #####
     ################################################################################
@@ -140,37 +166,34 @@ function pct_create_pseudoCT()
         echo "Running N4BiasFieldCorrection."
         ${ants_exec} N4BiasFieldCorrection \
         --image-dimensionality 3 \
-        --input-image $ute_reg_thr0 \
+        --input-image $n4_input \
         --convergence [50x50x50x50,0.0000001] \
         --bspline-fitting [180] \
         --output [$ute_reg_thr0_corr, $ute_reg_bias]
     fi
 
     ################################################################################
-    ##### STEP 3: UTE SOFT TISSUE NORMALISATION #####
+    ##### STEP 3: UTE NORMALISATION #####
     ################################################################################
 
     echo "========================================================================="
-    echo "STEP 3: UTE SOFT TISSUE NORMALISATION"
+    echo "STEP 3: UTE NORMALISATION ($ute_normalisation)"
     echo "========================================================================="
 
-    # Create a file to store the soft tissue peak intensity value (for later normalization)
-    touch ${path_pct}/pCT_soft_tissue_value.txt
-
-    # Call MATLAB to run the soft_tissue_peak.m script to find the peak intensity of soft tissue
-    echo "Running MATLAB script pct_soft_tissue_peak.m..."
+    # pct_ute_normalisation.m finds the divisor (default: the soft tissue peak,
+    # pct_soft_tissue_peak.m) and writes it to pCT_ute_norm_value.txt
+    echo "Running MATLAB script pct_ute_normalisation.m..."
     cd "${path_fun_pct}" || { echo "Directory not found"; exit 1; }
-    matlab_command="addpath(genpath('${path_fun}')); pct_soft_tissue_peak(\"$path_simnibs\",\"$path_pct\"); exit"
-    "$path_matlab" -nodisplay -nosplash -batch "$matlab_command" || { echo "MATLAB pct_soft_tissue_peak failed"; exit 1; }
+    matlab_command="addpath(genpath('${path_fun}')); pct_ute_normalisation('${path_simnibs}','${path_pct}','${ute_normalisation}','$(basename "$ute_reg_thr0_corr")',${ute_norm_percentile},${ute_peak_distance}); exit"
+    "$path_matlab" -nodisplay -nosplash -batch "$matlab_command" || { echo "MATLAB pct_ute_normalisation failed"; exit 1; }
     # Move to pCT folder
     cd "${path_pct}" || { echo "Directory not found"; exit 1; }
 
-    # Read the soft tissue peak value from the file created by the MATLAB script
-    read peak_value < ${path_pct}/pCT_soft_tissue_value.txt
-    echo "The soft tissue peak value obtained from the Matlab code is: $peak_value"
+    read norm_value < ${path_pct}/pCT_ute_norm_value.txt
+    echo "UTE normalisation divisor: $norm_value"
 
-    # Normalize UTE image using the soft tissue peak value -> soft tissue peak = 1 
-    fslmaths $ute_reg_thr0_corr -div "$peak_value" $ute_norm
+    # Normalised UTE: the reference intensity of the chosen rule = 1
+    fslmaths $ute_reg_thr0_corr -div "$norm_value" $ute_norm
 
     # The skull fraction should now be between the noise/air peak (around 0) and the soft tissue peak (1).
 
@@ -332,6 +355,9 @@ function pct_create_pseudoCT()
     case "$skullmapping" in
     miscouridou)
         fslmaths "$ute_norm" -mul -2085 -add 2329 -mul "$skull_mask_PVC_dil" "$pCT_skull" ;;
+    # cph2025: petra2density's line (its default parameters), as BabelBrain's PETRA path
+    cph2025)
+        fslmaths "$ute_norm" -mul -2080.02235771 -add 2133.22867303 -mul "$skull_mask_PVC_dil" "$pCT_skull" ;;
     carpino)
         fslmaths "$ute_norm" -mul -2194 -add 2236 -mul "$skull_mask_PVC_dil" "$pCT_skull" ;;
     wiesinger)
@@ -348,7 +374,7 @@ function pct_create_pseudoCT()
         [[ "$m1" =~ ^-?[0-9]+(\.[0-9]+)?$ && "$m2" =~ ^-?[0-9]+(\.[0-9]+)?$ ]] || { echo "ERROR: custom mapping needs numeric slope and intercept: '$skullmapping'"; exit 1; }
         fslmaths "$ute_norm" -mul "$m1" -add "$m2" -mul "$skull_mask_PVC_dil" "$pCT_skull" ;;
     *)
-        echo "ERROR: Unknown skullmapping value '$skullmapping'. Valid options: miscouridou, carpino, wiesinger, treeby, kosciessa, custom:<slope>:<intercept>"
+        echo "ERROR: Unknown skullmapping value '$skullmapping'. Valid options: miscouridou, cph2025, carpino, wiesinger, treeby, kosciessa, custom:<slope>:<intercept>"
         exit 1 ;;
     esac
 

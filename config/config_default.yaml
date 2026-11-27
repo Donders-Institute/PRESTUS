@@ -615,9 +615,15 @@ headmodel:
 
 pct:
   enabled: 0                    # Map skull properties from a CT: the measured CT in path.ct_pattern, else a pseudo-CT generated from the UTE image
-  skull_mapping: 'kosciessa'    # Pseudo-CT only: UTE→HU linear mapping algorithm: miscouridou/wiesinger/treeby/kosciessa/custom (carpino: deprecated)
+  skull_mapping: 'kosciessa'    # Pseudo-CT only: UTE→HU linear mapping algorithm: miscouridou/cph2025/wiesinger/treeby/kosciessa/custom (carpino: deprecated)
   custom_slope: []              # skull_mapping 'custom': HU = custom_slope * normalised UTE + custom_intercept
   custom_intercept: []          # (skull voxels; soft tissue 42 HU, air -1000 HU as for the other mappings)
+  ute_invert: 0                 # Pseudo-CT only: invert the UTE (maximum - value) before bias correction; 1 for images with bone brighter than soft tissue
+  ute_normalisation: 'soft_tissue_peak' # Pseudo-CT only: divisor of the UTE before the UTE→HU line: soft_tissue_peak (grey/white matter peak) /
+                                #   head_histogram_peak (petra2density) / image_histogram_peaks (petra-to-ct, BabelBrain PETRA) /
+                                #   brain_percentile (Miscouridou, BabelBrain ZTE)
+  ute_normalisation_percentile: 95 # ute_normalisation 'brain_percentile': percentile of brain and CSF intensities
+  ute_peak_distance: 50         # ute_normalisation 'image_histogram_peaks': minimum spacing of the two peaks [UTE intensity units]
   debug: 1                      # Keep intermediate images in the debug_pct/ subfolder of the pseudo-CT folder (0 to delete)
   mapping_density: 'k-plan'     # pCT mapping algorithm for density: k-plan/k-wave/marsac/marsac-babelbrain/aubry/air-tissue/none
   density_calibration: ''       # HU->density table for mapping_density 'k-plan'. HU depend on scanner, kVp and kernel, so use the

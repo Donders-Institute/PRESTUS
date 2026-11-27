@@ -2,11 +2,12 @@
 
 ![Pipeline steps; this page belongs to 4 Grid & medium](assets/figures/fig_stage-strip-medium_diagram.svg){ .stage-strip }
 
-The pseudo-CT is only as good as the line that turns UTE intensity into pseudo-Hounsfield units (pHU), and that line returns HU on the scale of the CT it was fitted to. This page describes the available UTE-to-HU mappings, how PRESTUS generates the pseudo-CT, and how to pair each mapping with the HU-to-density calibration of the same CT.
+The pseudo-CT is only as good as the line that turns UTE intensity into pseudo-Hounsfield units (pHU), and that line returns HU on the scale of the CT it was fitted to. This page describes the available UTE-to-HU mappings, how the UTE is normalised before the mapping, how PRESTUS generates the pseudo-CT, and how to pair each mapping with the HU-to-density calibration of the same CT.
 
 On this page:
 
 - [Choosing the UTE-to-HU Mapping](#choosing-the-ute-to-hu-mapping): the `pct.skull_mapping` options and the generation steps.
+- [Normalising the UTE](#normalising-the-ute): `pct.ute_normalisation` and `pct.ute_invert`, with settings for PETRA and ZTE images.
 - [Matching the CT Calibration](#matching-the-ct-calibration): pairing `pct.skull_mapping` with `pct.density_calibration`.
 
 !!! note "At a glance"
@@ -20,19 +21,50 @@ On this page:
 | `skull_mapping` | pHU |
 |---|---|
 | `kosciessa` (**default**) | individualised: a line fitted per subject through three UTE histogram points set to 1900, 700, and 300 HU (see below) |
-| `miscouridou` | pHU = −2085 UTE + 2329 |
+| `miscouridou` | pHU = −2085 UTE + 2329 ([Miscouridou et al., 2022](https://doi.org/10.1109/TUFFC.2022.3198522); fitted on GE ZTE) |
+| `cph2025` | pHU = −2080.02 UTE + 2133.23 ([petra2density](https://github.com/simnibs/petra2density); fitted on Siemens PETRA: use with `density_calibration: cph2025`) |
 | `carpino` (deprecated) | pHU = -2194 UTE + 2236. Warns `prestus:pct:deprecatedSkullMapping`; the same line is `custom` with `custom_slope: -2194`, `custom_intercept: 2236` |
 | `wiesinger` | pHU = -2000 (UTE-1) + 42 |
 | `treeby` | pHU = -2929.6 UTE + 3274.9 ([ucl-bug/petra-to-ct](https://github.com/ucl-bug/petra-to-ct); fitted to 80 kVp CT: use with `density_calibration: ucl_lowdose_80kvp`, see [below](#matching-the-ct-calibration)) |
 | `custom` | pHU = `pct.custom_slope` UTE + `pct.custom_intercept` (any other linear map) |
 
 ??? note "The generation steps"
-    - UTE: threshold at 0, bias field correction, then normalisation by the soft tissue peak (normalised UTE intensity = 1). `pct_soft_tissue_peak` finds the peak.
+    - UTE: threshold at 0, optional inversion (`pct.ute_invert`), bias field correction, then division by the reference intensity of `pct.ute_normalisation` (normalised UTE intensity = 1; see [Normalising the UTE](#normalising-the-ute)). `pct_ute_normalisation` finds it.
     - pHU soft tissue (normalised UTE intensity = 1): 42 HU ([Wiesinger et al., 2018](https://doi.org/10.1002/mrm.27134)).
     - pHU air: -1000 HU (Wiesinger et al., 2018; [Miscouridou et al., 2022](https://doi.org/10.1109/TUFFC.2022.3198522)).
     - pHU skull: the linear mapping set by `pct.skull_mapping` (table above).
     - `kosciessa` (`pct_skullmapping_fit`) fits a least-squares line through three points from the UTE histograms of charm cortical and trabecular bone: the lower quarter-max crossing of the cortical histogram → 1900 HU, the crossover of the two histograms → 700 HU, and the upper quarter-max crossing of the trabecular histogram around its x-weighted peak → 300 HU. Bins 0.9–1.1 are replaced by a spline against soft-tissue partial volume. The anchors, width level, and interpolation window are options of `pct_skullmapping_fit`.
     - 3D Gaussian smoothing (σ=0.8 voxels via ANTs' SmoothImage) prevents abrupt tissue transitions in the simulation grid. Within an eroded skull mask, unsmoothed values are kept to limit partial volume effects.
+
+## Normalising the UTE
+
+A UTE→HU line holds on the UTE scale it was fitted on, so each line comes with a normalisation. `pct.ute_normalisation` divides the bias-corrected UTE by one of these reference intensities:
+
+| `ute_normalisation` | Reference intensity (= 1 after normalisation) | Used by |
+|---|---|---|
+| `soft_tissue_peak` (**default**) | peak of the log-intensity histogram of grey and white matter | `kosciessa`; Wiesinger et al. |
+| `head_histogram_peak` | fullest of 100 equal bins over the head voxels that are not bone | petra2density |
+| `image_histogram_peaks` | right-most of the two largest peaks of the whole-image histogram (unit-wide bins, at least `pct.ute_peak_distance` apart) | ucl-bug/petra-to-ct; BabelBrain for PETRA |
+| `brain_percentile` | `pct.ute_normalisation_percentile` (95) of brain and CSF intensities | Miscouridou et al.; BabelBrain for ZTE |
+
+`image_histogram_peaks` bins raw scanner intensities, so it needs an intensity range below 2^16 and a peak spacing on that scale.
+
+The lines expect bone darker than soft tissue. For an image delivered with bone brighter than soft tissue, set `pct.ute_invert: 1`: the UTE becomes its maximum minus its value before bias correction. BabelBrain inverts GE ZTE images this way.
+
+BabelBrain's pseudo-CT defaults:
+
+```yaml
+pct:                                   # PETRA
+  skull_mapping: 'cph2025'
+  ute_normalisation: 'image_histogram_peaks'
+```
+
+```yaml
+pct:                                   # ZTE
+  skull_mapping: 'miscouridou'
+  ute_normalisation: 'brain_percentile'
+  ute_invert: 1                        # check that bone is bright in your ZTE before inverting
+```
 
 ## Matching the CT Calibration
 
@@ -42,7 +74,7 @@ A UTE→HU line returns HU on the scale of the CT it was fitted to. That scale d
 |---|---|---|---|
 | `kosciessa`, `miscouridou`, `carpino` (deprecated), `wiesinger` | clinical CT, about 120 kVp (assumed; for `kosciessa` the anchors 1900/700/300 HU are assumed on this scale) | any | `''` ([k-Plan](https://k-plan.io/) default) |
 | `treeby` | low-dose CT, 80 kVp, BONEPLUS kernel (UCL) | `k-plan` | `ucl_lowdose_80kvp` |
-| `custom` with petra2density's line (−2080.02, 2133.23) | the cph2025 phantom calibration | `k-plan` | `cph2025` |
+| `cph2025` | the cph2025 phantom calibration | `k-plan` | `cph2025` |
 | `custom` with your own line | your CT (any scanner and kVp) | `k-plan` | path to that CT's phantom table |
 
 ```yaml
@@ -60,12 +92,12 @@ pct:
 |---|---|
 | `''` (default) | k-Plan default (`config/ct_calibration/kplan_default.csv`) |
 | `'ucl_lowdose_80kvp'` | UCL low-dose CT (GE Revolution, 80 kVp, BONEPLUS; CIRS 062M phantom): the CT behind `skull_mapping: treeby`. Bone has about 1.35× the default's HU for the same density |
-| `'cph2025'` | petra2density's phantom calibration, the CT behind its line −2080.02·UTE + 2133.23 (use `skull_mapping: custom`). Bone has about 0.85× the default's HU |
+| `'cph2025'` | petra2density's phantom calibration, the CT behind its line −2080.02·UTE + 2133.23 (`skull_mapping: cph2025`). Bone has about 0.85× the default's HU |
 | a path | any CSV with two columns, HU and density [kg/m³] (lines starting with `#` are comments), e.g. a phantom scan of your own scanner or a table that goes with a study-specific `custom` line |
 
 Tables are applied piecewise linearly and extrapolated linearly beyond their end points. For a line fitted at another kVp, scan a density phantom with the same protocol and pass its table; no HU conversion between kVp is needed. `medium_setup` prints the resolved table and records it in the medium statistics.
 
-Only `k-plan` reads the calibration; with another density mapping it is ignored, with a warning. The other mappings assume a fixed, clinical HU scale. Use them with lines on the clinical scale only; otherwise use `k-plan` with the matching calibration. PRESTUS warns when `skull_mapping: treeby` is used without `mapping_density: k-plan` and `density_calibration: ucl_lowdose_80kvp`.
+Only `k-plan` reads the calibration; with another density mapping it is ignored, with a warning. The other mappings assume a fixed, clinical HU scale. Use them with lines on the clinical scale only; otherwise use `k-plan` with the matching calibration. PRESTUS warns when `skull_mapping: treeby` or `cph2025` is used without `mapping_density: k-plan` and its own table (`ucl_lowdose_80kvp`, `cph2025`).
 
 ??? note "HU scale assumed by the other mappings"
     - `k-wave`: [Schneider et al.](https://doi.org/10.1088/0031-9155/41/1/009); `marsac`: 300–2000 HU; `air-tissue` (needed by `pichardo` and `mcdannold`): about −1000 to 1000 HU.

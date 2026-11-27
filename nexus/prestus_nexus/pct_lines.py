@@ -3,7 +3,7 @@
 
 - the linear map of each pct.skull_mapping, from the fslmaths chain of its 'case' branch
   (e.g. miscouridou: fslmaths "$ute_norm" -mul -2085 -add 2329 ...) as HU = slope * UTE + intercept
-  on the soft-tissue-normalised UTE;
+  on the normalised UTE (pct.ute_normalisation);
 - 'custom': pct.custom_slope / pct.custom_intercept;
 - 'kosciessa': fitted per subject; the fit is read from <pct folder>/debug_pct/pCT_skull_mapping.txt
   (slope on line 1, intercept on line 2) once a pseudo-CT has been generated;
@@ -48,7 +48,7 @@ def read_script(prestus_root: str | Path) -> dict:
     text = (Path(prestus_root) / SCRIPT).read_text(encoding="utf-8", errors="replace")
     lines: dict[str, tuple[float, float]] = {}
     # a branch:  name)\n  fslmaths "$ute_norm" -mul ... -mul "$skull_mask_PVC_dil" "$pCT_skull" ;;
-    for name, ops in re.findall(r'^\s*([a-z]+)\)\s*\n\s*fslmaths "\$ute_norm"((?:\s+-(?:mul|add|sub|div)\s+-?[0-9.]+)+)',
+    for name, ops in re.findall(r'^\s*([a-z][a-z0-9_]*)\)\s*\n\s*fslmaths "\$ute_norm"((?:\s+-(?:mul|add|sub|div)\s+-?[0-9.]+)+)',
                                 text, flags=re.M):
         lines[name] = _fslmaths_linear(ops)
     soft = re.search(r"pCT_soft_val=(-?[0-9.]+)", text)

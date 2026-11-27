@@ -518,6 +518,8 @@ On this page:
 | `pct_soft_tissue_peak`                  | Identify the soft tissue peak from a UTE image intensity distribution |
 | `pct_tissues_mask`                      | Tissue labels for a CT-mapped skull, from the SimNIBS segmentation |
 | `pct_uses_hu_reference`                 | Whether a pCT mapping of this run scales by the densest-bone HU |
+| `pct_ute_invert`                        | Invert UTE contrast: value -> image maximum - value |
+| `pct_ute_normalisation`                 | Divisor that normalises a bias-corrected UTE before the UTE→HU line |
 
 #### PLOT
 
