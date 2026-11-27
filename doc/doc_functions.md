@@ -313,6 +313,8 @@ On this page:
 | `get_slice_by_label`                    | Extract a 2D slice from a 3D volume along a named axis |
 | `get_xyz_mesh`                          | Generate an [Nx3] coordinate mesh for all voxels in a 3D image |
 | `getidx`                                | Return tissue label indices matching a name string from a layers struct |
+| `grid_cache_filename`                   | Grid cache file of a run (GRID_STAGE) |
+| `grid_cache_fingerprint`                | Content fingerprint of a grid cache (labels and pseudo-CT) |
 | `iff`                                   | Inline conditional: return a if cond is true, else b. |
 | `imfill_holes_3d`                       | Fill interior holes in a 3-D binary volume |
 | `kwave_version`                         | Print k-Wave toolbox version, git commit, and CUDA binary version |
@@ -610,6 +612,7 @@ On this page:
 | `thermal_plane_frames`                  | Timepoints whose focal-plane frames the thermal simulation keeps. |
 | `thermal_plot_protocol`                 | Plot the sonication protocol of a thermal simulation |
 | `thermal_plot_sim`                      | Visualise heating simulation results over time and save figures |
+| `thermal_probe_index`                   | Grid voxels whose temperature is recorded at every thermal step |
 | `thermal_ramp_factors`                  | Heat factor of a ramped pulse for each heat source |
 | `thermal_schedule`                      | Firing schedule of one or more heat sources as thermal time segments |
 | `thermal_simulation`                    | Simulate thermal effects of transcranial ultrasound using k-Wave |
