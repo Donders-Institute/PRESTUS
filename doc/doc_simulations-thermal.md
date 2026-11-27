@@ -144,7 +144,7 @@ cem43_iso(T >= 57 | T_max >= 57) = Inf;
 
 Both suffixes apply to NIfTI filenames (`sub-XXX_<medium>_T1w<affix>_CEM43_iso.nii.gz`, etc.) and to CSV columns (`CEM43_brain`, `CEM43iso_brain`, etc.).
 
-The maximum and end maps and the per-tissue time courses use every simulation step. The focal-plane time courses and the heating video (the plane through the transducer in 3D, the whole grid in 2D) keep every k-th step when all steps would exceed `thermal.max_focal_plane_gb` (default 2 GB; `0` keeps every step).
+The maximum and end maps and the per-tissue time courses use every simulation step. The temperature at each transducer's focus, and at any point in `thermal.record_pos` (T1 voxels), is also recorded at every step (`results_heating.timeseries.points`); the per-tissue time courses hold maxima, which can lie far from the target. The focal-plane time courses and the heating video (the plane through the transducer in 3D, the whole grid in 2D) keep every k-th step when all steps would exceed `thermal.max_focal_plane_gb` (default 2 GB; `0` keeps every step).
 
 ??? note "References"
     - Sapareto SA, Dewey WC (1984). Thermal dose determination in cancer therapy. *Int J Radiat Oncol Biol Phys* 10:787–800. https://doi.org/10.1016/0360-3016(84)90379-1

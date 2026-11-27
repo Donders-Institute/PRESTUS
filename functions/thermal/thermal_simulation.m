@@ -77,6 +77,8 @@ function [thermal_diff_obj, time_status_seq, results_heating] = thermal_simulati
 %     focal_planeCEM43     - CEM43 in focal plane [x, z, time] [min]
 %     CEM43_end            - CEM43 at the final recorded step [min]
 %     timeseries           - struct from THERMAL_UPDATE_TIMESERIES
+%                            (+ .points: T [steps+1 x points] at each transducer focus and
+%                            thermal.record_pos; .vox (grid), .names; THERMAL_PROBE_INDEX)
 %     CEM43_iso            - running max ISO CEM43 [min]
 %     focal_planeCEM43_iso - ISO CEM43 in focal plane [x, z, time] [min]
 %     CEM43_iso_end        - ISO CEM43 at the final recorded step [min]
@@ -560,6 +562,14 @@ for f = fieldnames(ts_masks)'
     end
 end
 timeseries = thermal_update_timeseries(parameters, ts_masks);
+% Temperature at each transducer's focus and at thermal.record_pos, every
+% step (the per-tissue series hold maxima, which can sit far from the targets)
+[probe_idx, probe_vox, probe_names] = thermal_probe_index(parameters, size(thermal_diff_obj.T), transf);
+if ~isempty(probe_idx)
+    timeseries.points.T     = reshape(gather(thermal_diff_obj.T(probe_idx)), 1, []);
+    timeseries.points.vox   = probe_vox;
+    timeseries.points.names = probe_names;
+end
 
 % Heat source for each set of source weights that is on together (computed once).
 % Weights are 1 for a source that is on; with thermal.pulse_model 'train_averaged'
@@ -687,6 +697,9 @@ for seg_i = 1:n_seg
     CEM43_max     = max(CEM43_max,     CEM43_cur);
     CEM43_iso_max = max(CEM43_iso_max, CEM43_iso_cur);
     timeseries = thermal_update_timeseries(parameters, ts_masks, timeseries, T_cur, CEM43_cur, CEM43_iso_cur);
+    if ~isempty(probe_idx)
+        timeseries.points.T(end+1, :) = reshape(gather(T_cur(probe_idx)), 1, []);
+    end
     % Simulated time and the peak temperature so far (computed only when the line is printed)
     prestus_progress('thermal', seg_i, n_seg, @() sprintf('t=%.2fs Tmax=%.2fC', ...
         sched.t0(seg_i) + sched.dur(seg_i), gather(max(T_max(:)))));

@@ -149,6 +149,7 @@ See [Thermal Simulations](doc_simulations-thermal.md).
 | `pulse_model` | How pulses enter the heating simulation. | `'train_averaged'` | `'train_averaged'`: each pulse train is one segment with the heat source weighted by PD/PRI, as k-Plan; `'pulse_resolved'`: every pulse and gap is a segment. Interleaved async schedules always resolve the pulses. See [Pulse Model](doc_simulations-thermal.md#pulse-model). |
 | `log_thermal_updates` | Show k-Wave's thermal output for every time step. | `0` | `0`: only the first step is shown in full. |
 | `max_focal_plane_gb` | Memory for the focal-plane time courses and the heating video [GB]. Above it, every k-th step is kept. | `2` | `0`: keep every step. The maximum and end maps and the per-tissue time courses always use every step. |
+| `record_pos` | Extra points whose temperature is recorded at every step, in T1 voxels like `transducer.focus_pos`, one `[x y z]` row per point. | `[]` | The temperature at each transducer's focus is always recorded (`results_heating.timeseries.points`). On phantom and water grids the points are grid voxels. Points outside the simulation grid are skipped with a warning. |
 
 ---
 ## Output Analysis (`analysis`)
