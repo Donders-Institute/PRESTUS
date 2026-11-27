@@ -445,13 +445,18 @@ switch platform
         end
 
         for ti = find(is_ac_rep)
-            if ac_share(ti) && ~ow.rerun_intermediates && field_complete(files_acoustic{ti}, ac_complex(ti))
+            % Stage 0 has run: the grid is there to compare a kept field with
+            stale = ~ow.rerun_intermediates && ...
+                field_on_other_grid(files_acoustic{ti}, files_preproc{min(ti, numel(files_preproc))}, false);
+            if ac_share(ti) && ~ow.rerun_intermediates && ~stale && field_complete(files_acoustic{ti}, ac_complex(ti))
                 fprintf('[Stage %d] Acoustic — transducer %d/%d: kept field reused (%s)\n', ...
                         ti, ti, N, files_acoustic{ti});
                 continue
             end
+            pa = p_acoustic{ti};
+            if stale; pa.io.overwrite_files = 'always'; end
             run_stage(ti, sprintf('Acoustic — transducer %d/%d', ti, N), ...
-                      @() prestus_pipeline(p_acoustic{ti}));
+                      @() prestus_pipeline(pa));
         end
 
         for j = 1:n_points
@@ -536,12 +541,15 @@ switch platform
                 fprintf('             Same field as transducer %d — not simulated again.\n', ac_rep(ti));
                 continue
             end
-            if field_complete(files_acoustic{ti}, ac_complex(ti)) && ~ow.rerun_intermediates
+            % A field from an earlier run holds only on the grid it was simulated on
+            stale = ~ow.rerun_intermediates && field_on_other_grid(files_acoustic{ti}, ...
+                files_preproc{min(ti, numel(files_preproc))}, preproc_submitted(ti));
+            if field_complete(files_acoustic{ti}, ac_complex(ti)) && ~ow.rerun_intermediates && ~stale
                 fprintf('             Cache exists — skipping.\n');
                 continue
             end
             other = '';
-            if ac_share(ti) && ~ow.rerun_intermediates
+            if ac_share(ti) && ~ow.rerun_intermediates && ~stale
                 other = pending_job(files_acoustic{ti}, platform);
             end
             other_id = sscanf(other, '%d', 1);        % qsub: '123.server' -> 123
@@ -553,6 +561,7 @@ switch platform
                 continue
             end
             pa = p_acoustic{ti};
+            if stale; pa.io.overwrite_files = 'always'; end
             pa.hpc.timelimit = options.acoustic_timelimit;
             pa.hpc.job_name  = sprintf('PRESTUS-%sat%02d-ac_%s', options.job_name_prefix, ti, subj);
             pa = apply_memorylimit(pa, options.acoustic_memorylimit);
@@ -704,6 +713,38 @@ function prov = cached_provenance(file)
     s = load(file, 'acoustic_provenance');
     if isstruct(s.acoustic_provenance)
         prov = s.acoustic_provenance;
+    end
+end
+
+function stale = field_on_other_grid(results_file, grid_file, grid_pending)
+% An acoustic field on disk (kept under its key, or from an earlier run with
+% this affix) that may not belong to the grid this run uses: simulate it
+% again. The key and the affix name the settings, not the grid's content, so
+% a grid rebuilt by other code with the same settings would otherwise reuse a
+% field from the old grid. The field records its grid's content
+% (acoustic_provenance.grid_fingerprint, GRID_CACHE_FINGERPRINT); it is stale
+% when the grid is being built again (grid_pending: nothing to compare with
+% yet), when it records no fingerprint, or when the fingerprints differ. No
+% grid cache to compare with (phantom and water runs without a cached grid):
+% not stale.
+    stale = false;
+    if ~isfile(results_file)
+        return
+    end
+    if grid_pending
+        stale = true;
+        fprintf('             Field on disk predates the grid being built now — simulating it again.\n');
+        return
+    end
+    fp_grid = grid_cache_fingerprint(grid_file);
+    if isempty(fp_grid)
+        return
+    end
+    prov = cached_provenance(results_file);
+    if ~isfield(prov, 'grid_fingerprint') || ~strcmp(prov.grid_fingerprint, fp_grid)
+        stale = true;
+        fprintf('             Field on disk was simulated on another grid (%s) — simulating it again.\n', ...
+            results_file);
     end
 end
 

@@ -337,6 +337,13 @@ function [parameters] = prestus_pipeline(parameters, options, legacy_options)
     % ====================================================================
 
     acoustic_provenance = struct();
+    % The grid this field is simulated on, by content: a later run reuses a
+    % kept field only on a grid with the same fingerprint (async pipeline)
+    grid_fp = grid_cache_fingerprint(grid_cache_filename(parameters));
+    if ~isempty(grid_fp)
+        acoustic_provenance.grid_fingerprint = grid_fp;
+    end
+    clear grid_fp
     if fov_state.active
         acoustic_provenance.fov_offset_ac = fov_state.offset;
         acoustic_provenance.full_ac_dims  = fov_state.full_dims;

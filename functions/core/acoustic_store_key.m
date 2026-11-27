@@ -30,6 +30,12 @@ function [key, shareable] = acoustic_store_key(parameters, transducer_idx, p_aco
 % layered medium whose segmentation is not there yet (its content is part of
 % the key).
 %
+% The key names settings, not the grid's content: a grid rebuilt by other code
+% with the same settings gets the same key. The field therefore records its
+% grid's content (acoustic_provenance.grid_fingerprint, GRID_CACHE_FINGERPRINT),
+% and ASYNC_TRANSDUCER_PIPELINE simulates a kept field again on a grid with
+% another fingerprint.
+%
 % Use as:
 %   [key, shareable] = acoustic_store_key(parameters, transducer_idx, p_acoustic)
 %
