@@ -71,7 +71,7 @@ sections:
   segmentation:       {label: SimNIBS segmentation, icon: segmentation, sub: SimNIBS charm segmentation of the T1 (and T2 or UTE) into tissues., doc: doc_segmentation.md}
   headmodel:          {label: Segmentation refinement, icon: refine, sub: 'How the segmentation is cleaned up before simulation, e.g. how holes in the skull are filled.', doc: doc_head-model.md#from-segmentation-to-grid}
   head_smoothing:     {label: Smoothing, icon: smooth, sub: Smoothing of the tissue boundaries on the simulation grid., virtual: true, doc: doc_head-model.md#layer-mapping-and-smoothing}       # headmodel.smooth_* (group: head_smoothing)
-  grid_refinement:    {label: Head padding, icon: pad, sub: Margin around the head and CSF expansion before the grid is cropped., virtual: true, doc: doc_head-model.md#cropping}  # headmodel.csf_expansion, head_pad_mm
+  grid_refinement:    {label: Head crop, icon: pad, sub: Head region the grid is cropped to, and padding around it., virtual: true, doc: doc_head-model.md#cropping}  # headmodel.crop_region, skull_base_margin_mm, csf_expansion, head_pad_mm
   pct:                {label: CT-based skull mapping, icon: ct, sub: Subject-specific skull properties from a measured CT or a pseudo-CT made from a UTE image., doc: doc_pseudoCT.md}
   layers:             {label: Tissue layers, icon: layers, sub: Which SimNIBS labels make up each simulated tissue., advanced: true, locked: true, lock_note: 'These map the SimNIBS charm labels onto the simulated tissues (skin, skull, brain, …). The defaults match charm''s labels; change them only for a different segmentation or a phantom, and report the mapping you used.', doc: doc_head-model.md#layer-mapping-and-smoothing}   # the SimNIBS charm labels per tissue
   timing:             {label: Sonication protocol, icon: pulse, sub: 'Pulse duration, repetition, and the length of the sonication.', doc: doc_simulations-thermal.md#protocol-timing}
@@ -294,6 +294,7 @@ fields:
   grid.axisymmetric: {kind: flag}
   grid.axisymmetric_output: {choices: [auto, 2d, 3d], visible_if: {key: grid.axisymmetric, in: [1, true]}}
   grid.mode: {choices: [focal_axis, transducer_axis, ras_plus]}
+  grid.fft_sizing: {choices: [joint, separate]}
   grid.focal_axis_min_norm: {visible_if: [{key: __n_transducers, not_in: [0, 1, 2]}, {key: grid.mode, in: [focal_axis]}]}
 
   # Head-model sections apply only to media built from a segmentation
@@ -307,7 +308,10 @@ fields:
   segmentation.settings_file: {kind: file}
   segmentation.deface: {kind: flag}
 
-  headmodel.csf_expansion: {unit: mm, group: grid_refinement, group_first: true}
+  headmodel.crop_region: {choices: [skin, csf_expansion], group: grid_refinement, group_first: true}
+  headmodel.brain_margin_mm: {unit: mm, group: grid_refinement, visible_if: {key: headmodel.crop_region, in: [skin]}}
+  headmodel.skull_base_margin_mm: {kind: number, unit: mm, group: grid_refinement, visible_if: {key: headmodel.crop_region, in: [skin]}}
+  headmodel.csf_expansion: {unit: mm, group: grid_refinement, visible_if: {key: headmodel.crop_region, in: [csf_expansion]}}
   headmodel.head_pad_mm: {unit: mm, group: grid_refinement}
   headmodel.smooth_method: {choices: [gaussian, box, 'off'], group: head_smoothing, group_first: true}
   headmodel.smooth_threshold_*: {visible_if: {key: headmodel.smooth_method, not_in: ['off']}, group: head_smoothing}
@@ -1220,6 +1224,7 @@ display:
   grid.source_cfl: {label: CFL number}
   grid.source_limit_fraction: {label: Time-step stability fraction}
   grid.max_expand: {label: Max. grid expansion (FFT speed)}
+  grid.fft_sizing: {label: FFT grid sizing, advanced: true}
   grid.use_kWaveArray: {label: Use kWaveArray source}
   grid.axisymmetric: {label: Axisymmetric (2-D) simulation}
   grid.axisymmetric_output: {label: Axisymmetric output form}
@@ -1320,6 +1325,9 @@ display:
   transducer.matrix.matrix_shape.extract_from_file.ROC_projection: {label: "Projection"}
   transducer.matrix.matrix_shape.extract_from_file.ROC_projection.new_ROC_mm: {label: "New radius of curvature"}
   headmodel.csf_expansion: {label: "CSF mask expansion"}
+  headmodel.crop_region: {label: "Crop to"}
+  headmodel.brain_margin_mm: {label: "Margin beyond grey matter"}
+  headmodel.skull_base_margin_mm: {label: "Cut below skull base"}
   headmodel.smooth_method: {label: "Smoothing filter"}
   headmodel.smooth_threshold_skull: {label: "Skull mask threshold"}
   headmodel.smooth_threshold_other: {label: "Other tissue mask threshold"}
@@ -1451,6 +1459,8 @@ choice_labels:
   placement.manual.coordinate_space: {voxel: Voxel indices, ras: Subject RAS (mm), mni: MNI (mm)}
   placement.plantus.interactive: {0: Take the optimum, 1: Choose in Workbench}
   grid.mode: {focal_axis: Focal axis, transducer_axis: Transducer axis, ras_plus: RAS+ (no rotation)}
+  grid.fft_sizing: {joint: Grid and PML together, separate: 'Grid, then PML (earlier)'}
+  headmodel.crop_region: {skin: Outer skin, csf_expansion: CSF expansion (earlier)}
   grid.axisymmetric_output: {auto: Auto, '2d': 2D plane, '3d': 3D volume}
   grid.water_baseline_grid: {beam: Beam box, full: Full grid}
   headmodel.smooth_method: {gaussian: Gaussian, box: Box, 'off': 'Off'}
@@ -1533,6 +1543,10 @@ tuning:
   grid.resolution_mm: [speed, accuracy, memory]
   grid.pml_size: [speed]
   grid.max_expand: [speed]
+  grid.fft_sizing: [speed, memory]
+  headmodel.crop_region: [speed, memory]
+  headmodel.brain_margin_mm: [speed, memory]
+  headmodel.skull_base_margin_mm: [speed, memory]
   grid.source_ppw: [speed, accuracy]
   grid.source_cfl: [speed, accuracy]
   grid.source_limit_fraction: [speed, accuracy]

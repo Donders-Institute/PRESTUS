@@ -1,16 +1,29 @@
 function [medium_masks, segmentation_crop, bone_mask_crop, pseudoCT_crop, parameters, trans_pos_final, ...
          focus_pos_final, translation_matrix] = preproc_crop_grid( ...
-         parameters, medium_masks, segmentation, bone_mask_img, trans_pos_grid, focus_pos_grid, pseudoCT_img, all_trans_pos_grid, all_focus_pos_grid)
+         parameters, medium_masks, segmentation, bone_mask_img, trans_pos_grid, focus_pos_grid, pseudoCT_img, all_trans_pos_grid, all_focus_pos_grid, head_axes_grid)
 % PREPROC_CROP_GRID  Crop 3-D head model to the simulation-relevant region
 %
-% Crops the full-head model to a CSF-guided, transducer-inclusive bounding
-% box, adds symmetric user padding, optimises dimensions for FFT, and
-% applies conditional pre/post padding to prevent out-of-bounds access.
+% Crops the full-head model to the box around the head (to the outer skin,
+% headmodel.crop_region 'skin') and every transducer bowl (with kWaveArray
+% sources, 4 voxels beyond the bowl and 8 behind its apex, where the source is
+% spread), adds symmetric
+% user padding, sizes the grid for fast FFTs, and applies conditional
+% pre/post padding to prevent out-of-bounds access. Along the head's own
+% axes (left-right, posterior-anterior, inferior-superior of the planning
+% image), each face of the head region ends headmodel.brain_margin_mm beyond
+% the grey matter and every focus, which leaves out the nose and front of the
+% face; when headmodel.skull_base_margin_mm is set (default empty: no cut), the
+% inferior face ends that far below the lowest grey matter (about the foramen
+% magnum), which leaves out the neck. Bowls are
+% always included and the anatomy inside the box is kept. With crop_region
+% 'csf_expansion', tissue farther than headmodel.csf_expansion from CSF is set
+% to water first (PREPROC_CROP_ECSF) and there are no plane cuts.
 % The PML is always applied outside the returned grid (PMLInside=false).
 % Symmetric padding (parameters.headmodel.head_pad_mm) is applied BEFORE
 % transducer_setup to prevent out-of-bounds access. Grid dimensions are
-% then adjusted to be FFT-efficient. Skull edges are computed to derive
-% the crop bounding box.
+% then adjusted to be FFT-efficient: with grid.fft_sizing 'joint' (default)
+% grid and PML are sized together (FFT_GRID_SIZE), with 'separate' the grid by
+% FIND_MIN_FACTOR and the PML later by k-Wave's getOptimalPMLSize.
 %
 % Use as:
 %   [medium_masks, segmentation_crop, bone_mask_crop, pseudoCT_crop, parameters, trans_pos_final, ...
@@ -20,6 +33,7 @@ function [medium_masks, segmentation_crop, bone_mask_crop, pseudoCT_crop, parame
 %    focus_pos_final, translation_matrix] = preproc_crop_grid( ...
 %       parameters, medium_masks, segmentation, bone_mask_img, trans_pos_grid, focus_pos_grid, pseudoCT_img)
 %   [...] = preproc_crop_grid(..., pseudoCT_img, all_trans_pos_grid, all_focus_pos_grid)
+%   [...] = preproc_crop_grid(..., all_focus_pos_grid, head_axes_grid)
 %
 % Input:
 %   parameters     - (1,1) simulation configuration struct
@@ -32,6 +46,9 @@ function [medium_masks, segmentation_crop, bone_mask_crop, pseudoCT_crop, parame
 %   all_trans_pos_grid - [N x 3] positions of all transducers, kept inside the
 %                        crop (optional, default: zeros(0,3))
 %   all_focus_pos_grid - [N x 3] focus positions of all transducers (optional)
+%   head_axes_grid - [3x3] rows: the planning image's R, A and S axes in grid
+%                    voxels (rows 1-3 of the RAS+ T1 voxel -> grid affine;
+%                    optional, [] = no plane cuts)
 %
 % Output:
 %   medium_masks       - cropped medium label array
@@ -43,11 +60,13 @@ function [medium_masks, segmentation_crop, bone_mask_crop, pseudoCT_crop, parame
 %   focus_pos_final    - [1x3] focus position in cropped grid
 %   translation_matrix - [4x4] homogeneous translation matrix
 %
-% See also: PREPROC_CROP_ECSF, HEAD_SMOOTH_AND_CROP
+% See also: PREPROC_CROP_ECSF, HEAD_SMOOTH_AND_CROP, FFT_GRID_SIZE
 
 if nargin < 7; pseudoCT_img = []; end
 if nargin < 8; all_trans_pos_grid = zeros(0,3); end
 if nargin < 9; all_focus_pos_grid = zeros(0,3); end
+if nargin < 10; head_axes_grid = []; end
+crop_region = char(get_field(parameters, {'headmodel', 'crop_region'}, 'skin'));
 
 % === USER SYMMETRIC PADDING (BOTH SIDES) ===
 if ~isfield(parameters.headmodel, 'head_pad_mm') || isempty(parameters.headmodel.head_pad_mm)
@@ -77,8 +96,10 @@ if any(pad_pre_post > 0)
     end
 end
 
-% Expand CSF mask to crop the layered medium
-[medium_masks] = preproc_crop_eCSF(parameters, medium_masks, segmentation, trans_pos_grid, focus_pos_grid);
+% Legacy crop region: tissue far from CSF becomes water
+if strcmp(crop_region, 'csf_expansion')
+    [medium_masks] = preproc_crop_eCSF(parameters, medium_masks, segmentation, trans_pos_grid, focus_pos_grid);
+end
 
 % Unlabelled voxels (padding, resampling fill) are water, as in MEDIUM_SETUP,
 % so they do not widen the crop
@@ -87,6 +108,14 @@ medium_masks(medium_masks == 0) = i_water;
 
 % Minimal fixed crop margin — PML is added outside the grid by k-Wave (PMLInside=false)
 crop_margin = 1;
+% Source spread of kWaveArray sources around each bowl (as ACOUSTIC_GRID_FOV,
+% RESOLVE_ACOUSTIC_FOV_PARAMS): voxels beyond the bowl and behind its apex
+SOURCE_RIM_VOX  = 4;
+SOURCE_BACK_VOX = 8;
+use_array = get_field(parameters, {'grid', 'use_kWaveArray'}, 1);
+use_array = ~isempty(use_array) && logical(use_array(1));
+src_lo = Inf(1, 3);
+src_hi = -Inf(1, 3);
 
 % Include transducer bowl geometry for all transducers (safe with padding).
 % For multi-transducer setups, using only transducer(1) leaves the contralateral
@@ -155,6 +184,29 @@ end
 % === END AUTO-PAD ===
 
 combinedmask = (medium_masks ~= i_water);
+% Plane cuts along the head axes: the face and the neck are left out
+cut_note = '';
+brain_mm = get_field(parameters, {'headmodel', 'brain_margin_mm'}, 25);
+base_mm  = get_field(parameters, {'headmodel', 'skull_base_margin_mm'}, []);
+if isempty(brain_mm); brain_mm = NaN; end
+if isempty(base_mm);  base_mm  = NaN; end
+if strcmp(crop_region, 'skin') && ~isempty(head_axes_grid) && ~(isnan(brain_mm) && isnan(base_mm))
+    if ~isempty(all_focus_pos_grid); foci = all_focus_pos_grid; else; foci = focus_pos_grid; end
+    margins_mm = [brain_mm brain_mm base_mm; brain_mm brain_mm brain_mm];   % [low faces L P I; high faces R A S]
+    [combinedmask, n_cut] = head_within_brain_margins(combinedmask, segmentation, head_axes_grid, foci, ...
+        margins_mm / parameters.grid.resolution_mm);
+    if n_cut > 0 && ~isnan(brain_mm) && ~isnan(base_mm)
+        cut_note = sprintf([' Along the head axes the box ends %g mm beyond the grey matter and every focus, ' ...
+            'and %g mm below the lowest grey matter (about the skull base), which leaves out the face and the neck.'], ...
+            brain_mm, base_mm);
+    elseif n_cut > 0 && ~isnan(brain_mm)
+        cut_note = sprintf([' Along the head axes the box ends %g mm beyond the grey matter and every focus ' ...
+            '(below the head it reaches the image edge), which leaves out the front of the face.'], brain_mm);
+    elseif n_cut > 0
+        cut_note = sprintf(' The box ends %g mm below the lowest grey matter (about the skull base), which leaves out the neck.', ...
+            base_mm);
+    end
+end
 for i_t = 1:n_bowls
     if ~isempty(all_trans_pos_grid)
         tp_i = all_trans_pos_grid(i_t,:);
@@ -166,16 +218,31 @@ for i_t = 1:n_bowls
     bowl_i = transducer_setup(parameters.transducer(i_t), tp_i, fp_i, ...
         size(segmentation), parameters.grid.resolution_mm, parameters);
     combinedmask = combinedmask | bowl_i;
+    if use_array && any(bowl_i(:))
+        % kWaveArray spreads each source point over neighbouring voxels
+        % (band-limited interpolation): keep SOURCE_RIM_VOX beyond the bowl and
+        % SOURCE_BACK_VOX behind its apex (trans_pos), as the partial-FOV crop does
+        [bi, bj, bk] = ind2sub(size(bowl_i), find(bowl_i));
+        b_lo = [min(bi) min(bj) min(bk)] - SOURCE_RIM_VOX;
+        b_hi = [max(bi) max(bj) max(bk)] + SOURCE_RIM_VOX;
+        axis_u = (fp_i - tp_i) / max(norm(fp_i - tp_i), eps);
+        back = tp_i - SOURCE_BACK_VOX * axis_u;
+        src_lo = min([src_lo; b_lo; floor(back)], [], 1);
+        src_hi = max([src_hi; b_hi; ceil(back)], [], 1);
+    end
 end
 
-% Compute crop bounds
+% Compute crop bounds: head region and bowls (1-voxel margin), source spread
 orig_dims = size(medium_masks);
-[min_dims, max_dims, new_grid_dims] = get_crop_dims(double(combinedmask), crop_margin);
+[min_dims, max_dims] = get_crop_dims(double(combinedmask), crop_margin);
 clear combinedmask;
+min_dims = min(min_dims, src_lo);
+max_dims = max(max_dims, src_hi);
+new_grid_dims = max_dims - min_dims + 1;
 
 % === CONDITIONAL PRE-PADDING if min_dims < 1 ===
 if any(min_dims < 1)
-    pad_amount = abs(min(min_dims, [1 1 1]));
+    pad_amount = max(1 - min_dims, 0);   % index min_dims becomes 1
     segmentation  = pad3_pre(segmentation,  pad_amount, 0);
     medium_masks  = pad3_pre(medium_masks,  pad_amount, i_water);
     bone_mask_img = pad3_pre(bone_mask_img, pad_amount, 0);
@@ -183,7 +250,7 @@ if any(min_dims < 1)
         pseudoCT_img = pad3_pre(pseudoCT_img, pad_amount, NaN);
     end
     total_pre_offset = total_pre_offset + pad_amount;  % Add conditional padding
-    min_dims = max(min_dims, [1 1 1]);
+    min_dims = min_dims + pad_amount;
     max_dims = max_dims + pad_amount;
     new_grid_dims = max_dims - min_dims + 1;
     trans_pos_grid = trans_pos_grid + pad_amount;
@@ -191,9 +258,24 @@ if any(min_dims < 1)
 end
 
 % Optimize dimensions for FFT
-new_grid_dims(1) = find_min_factor(new_grid_dims(1), new_grid_dims(1) + parameters.grid.max_expand);
-new_grid_dims(2) = find_min_factor(new_grid_dims(2), new_grid_dims(2) + parameters.grid.max_expand);
-new_grid_dims(3) = find_min_factor(new_grid_dims(3), new_grid_dims(3) + parameters.grid.max_expand);
+if strcmp(char(get_field(parameters, {'grid', 'fft_sizing'}, 'joint')), 'joint')
+    % grid and grid + 2*PML both small-prime; the PML that KWAVE_PML_SETTINGS
+    % resolves for 'auto' is the one assumed here
+    pml_cfg   = get_field(parameters, {'grid', 'pml_size'}, 'auto');
+    pml_range = get_field(parameters, {'grid', 'pml_size_range'}, []);
+    for d = 1:3
+        if isnumeric(pml_cfg) && ~isempty(pml_cfg)
+            pr = double(pml_cfg(min(d, numel(pml_cfg)))) * [1 1];
+        else
+            pr = pml_range;
+        end
+        new_grid_dims(d) = fft_grid_size(new_grid_dims(d), parameters.grid.max_expand, pr);
+    end
+else
+    new_grid_dims(1) = find_min_factor(new_grid_dims(1), new_grid_dims(1) + parameters.grid.max_expand);
+    new_grid_dims(2) = find_min_factor(new_grid_dims(2), new_grid_dims(2) + parameters.grid.max_expand);
+    new_grid_dims(3) = find_min_factor(new_grid_dims(3), new_grid_dims(3) + parameters.grid.max_expand);
+end
 max_dims = min_dims + new_grid_dims - 1;
 
 % === CONDITIONAL POST-PADDING if FFT expansion exceeds padding ===
@@ -233,8 +315,8 @@ translation_matrix = makehgtform('translate', total_pre_offset + (1-min_dims));
 seg_qc('add', 'grid_crop', [], medium_masks, focus_pos_final, struct( ...
     'title', 'Grid crop', ...
     'description', sprintf(['Cropped from [%d %d %d] to [%d %d %d] voxels around the head and all ' ...
-    'transducers (padding %g mm, then enlarged to FFT-efficient sizes). This is the medium the ' ...
-    'simulation uses.'], orig_dims, parameters.grid.dims, parameters.headmodel.head_pad_mm), ...
+    'transducers (padding %g mm, then enlarged to FFT-efficient sizes).%s This is the medium the ' ...
+    'simulation uses.'], orig_dims, parameters.grid.dims, parameters.headmodel.head_pad_mm, cut_note), ...
     'grid', seg_qc('grid_note', parameters, 'cropped'), 'label_space', 'medium'));
 
 % Display summary
@@ -244,6 +326,59 @@ fprintf('  User padding: %.1fmm = [%d %d %d] voxels\n', ...
 fprintf('  Total pre-offset: [%d %d %d] voxels\n', total_pre_offset);
 fprintf('  Crop bounds: min=[%d %d %d], max=[%d %d %d]\n', min_dims, max_dims);
 
+end
+
+function [keep, n_cut] = head_within_brain_margins(tissue, segmentation, axes_grid, foci, margins_vox)
+% Tissue within planes along the head axes: per axis a (rows of axes_grid:
+% R, A, S in grid voxels), from the lowest grey matter or focus minus
+% margins_vox(1, a) to the highest plus margins_vox(2, a); NaN: no plane on
+% that face. The lowest grey matter along S (cerebellum) lies at about the
+% foramen magnum, so the inferior plane passes below the skull base. A
+% segmentation without grey matter (a label map other than charm's) is not
+% cut, with a warning. Computed slice by slice to keep memory at one slice.
+    keep = tissue;
+    n_cut = 0;
+    gm = segmentation == getidx(charm_seg_labels(), 'gm');
+    if ~any(gm(:))
+        warning('PRESTUS:crop:noGreyMatter', ['The segmentation has no grey-matter label (%d), so the ' ...
+            'grid is not cut at the face or below the skull base. Set headmodel.brain_margin_mm and ' ...
+            'headmodel.skull_base_margin_mm to [] to skip the cuts without this warning.'], ...
+            getidx(charm_seg_labels(), 'gm'));
+        return
+    end
+    sz = size(tissue);
+    [X, Y] = ndgrid(1:sz(1), 1:sz(2));
+    lo = -Inf(1, 3); hi = Inf(1, 3);
+    for a = 1:3
+        if all(isnan(margins_vox(:, a))) || norm(axes_grid(a, :)) == 0; continue; end
+        u = double(axes_grid(a, :)) / norm(axes_grid(a, :));
+        s_xy = X * u(1) + Y * u(2);
+        s_lo = Inf; s_hi = -Inf;
+        for k = 1:sz(3)
+            g = gm(:, :, k);
+            if any(g(:))
+                v = s_xy(g) + k * u(3);
+                s_lo = min(s_lo, min(v)); s_hi = max(s_hi, max(v));
+            end
+        end
+        if ~isempty(foci)
+            f = double(foci) * u';
+            s_lo = min([s_lo; f]); s_hi = max([s_hi; f]);
+        end
+        if ~isnan(margins_vox(1, a)); lo(a) = s_lo - margins_vox(1, a); end
+        if ~isnan(margins_vox(2, a)); hi(a) = s_hi + margins_vox(2, a); end
+    end
+    U = axes_grid ./ max(vecnorm(axes_grid, 2, 2), eps);
+    for k = 1:sz(3)
+        inside = true(sz(1), sz(2));
+        for a = 1:3
+            if isinf(lo(a)) && isinf(hi(a)); continue; end
+            v = X * U(a, 1) + Y * U(a, 2) + k * U(a, 3);
+            inside = inside & v >= lo(a) & v <= hi(a);
+        end
+        n_cut = n_cut + nnz(tissue(:, :, k) & ~inside);
+        keep(:, :, k) = tissue(:, :, k) & inside;
+    end
 end
 
 function B = pad3_both(A, p, val)

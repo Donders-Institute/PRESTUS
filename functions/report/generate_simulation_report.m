@@ -2083,9 +2083,10 @@ function html = build_acoustic_section(csv_table, parameters, subject_id, medium
         isfield(parameters.grid, 'acoustic_fov_length_mm') && ...
         ~isempty(parameters.grid.acoustic_fov_length_mm);
     if has_acoustic_fov
-        t1w_caption = 'Whole-brain intensity overlay with FOV';
+        t1w_caption = ['Whole-head intensity overlay; dotted white: simulation grid, ' ...
+            'dashed red: acoustic FOV'];
     else
-        t1w_caption = 'Whole-brain intensity overlay';
+        t1w_caption = 'Whole-head intensity overlay; dotted white: simulation grid';
     end
 
     html = [html '<div class="image-grid">'];
@@ -2101,7 +2102,7 @@ function html = build_acoustic_section(csv_table, parameters, subject_id, medium
             sprintf('Intensity on segmentation%s', t_suffix), ...
             sprintf('Intensity overlay (segmentation)%s', t_suffix))];
 
-        % Intensity on T1w (partial-FOV runs draw the FOV box as a dashed outline)
+        % Intensity on T1w (grid box dotted; partial-FOV runs draw the FOV box dashed)
         img_path = fullfile(parameters.io.dir_img, ...
             sprintf('sub-%03d_%s_intensity_t1w%s%s.png', subject_id, medium, t_suffix, affix));
         img_html = html_utils.embed_image(img_path, sprintf('Intensity on T1w%s', t_suffix), ...

@@ -3,7 +3,10 @@ function plot_intensity_t1_overlay(intensity_t1, planimg, parameters, results_ac
 %
 % Plots the intensity map (already in T1 space) over the T1 anatomical image
 % at the coronal slice through the focus, with correct orientation. Saves one
-% PNG per transducer into parameters.io.dir_img.
+% PNG per transducer into parameters.io.dir_img. The simulation grid is
+% outlined (white, dotted) where it does not cover the slice, so the head
+% outside it reads as not simulated; a partial acoustic FOV is outlined in red
+% (dashed).
 %
 % Use as:
 %   plot_intensity_t1_overlay(intensity_t1, planimg, parameters, results_acoustic, highlighted_pos)
@@ -95,6 +98,7 @@ if sync_mode
             'overlay_threshold_high', max_val, ...
             'rotation', 0, ...
             'do_transpose', do_t, 'flip_rows', flip_r, 'flip_cols', flip_c);
+        draw_grid_outline(ax_ov, parameters, planimg, ref_btc(2,2), do_t, flip_r, flip_c);
         draw_fov_outline(ax_ov, parameters, planimg, ref_btc(2,2), do_t, flip_r, flip_c);
         draw_air_outline(ax_ov, options.AirCavities, ref_btc(2,2), do_t, flip_r, flip_c);
 
@@ -146,6 +150,7 @@ else
                 'overlay_threshold_high', max_val, ...
                 'rotation', 0, ...
                 'do_transpose', do_t, 'flip_rows', flip_r, 'flip_cols', flip_c);
+            draw_grid_outline(ax_ov, parameters, planimg, backtransf_coordinates(2,2), do_t, flip_r, flip_c);
             draw_fov_outline(ax_ov, parameters, planimg, backtransf_coordinates(2,2), do_t, flip_r, flip_c);
             draw_air_outline(ax_ov, options.AirCavities, backtransf_coordinates(2,2), do_t, flip_r, flip_c);
 
@@ -163,6 +168,18 @@ else
 end
 end
 
+function draw_grid_outline(ax, parameters, planimg, y_slice, do_t, flip_r, flip_c)
+% The simulation grid (full grid, [1, dims]) on the displayed coronal slice;
+% nothing when the grid covers the whole slice.
+if ~isfield(parameters.grid, 'dims') || numel(parameters.grid.dims) ~= 3
+    return
+end
+grid_mask = fov_box_slice([1 1 1], double(parameters.grid.dims), planimg.inv_transf, ...
+    size(planimg.t1_image_orig), y_slice);
+if all(grid_mask(:)) || ~any(grid_mask(:)); return; end
+draw_box_contour(ax, grid_mask, do_t, flip_r, flip_c, [1 1 1], ':');
+end
+
 function draw_fov_outline(ax, parameters, planimg, y_slice, do_t, flip_r, flip_c)
 % Limited-FOV mode: outline the acoustic FOV box on the displayed coronal slice.
 if ~isfield(parameters.grid, 'acoustic_fov_offset_vox') || ...
@@ -172,18 +189,23 @@ end
 fov_mask = fov_box_slice(parameters.grid.acoustic_fov_offset_vox, ...
     parameters.grid.acoustic_fov_dims_vox, planimg.inv_transf, ...
     size(planimg.t1_image_orig), y_slice);
-if do_t;   fov_mask = fov_mask';        end
-if flip_r; fov_mask = flipud(fov_mask); end
-if flip_c; fov_mask = fliplr(fov_mask); end
-if ~any(fov_mask(:)); return; end
+draw_box_contour(ax, fov_mask, do_t, flip_r, flip_c, [1 0.3 0.3], '--');
+end
+
+function draw_box_contour(ax, mask, do_t, flip_r, flip_c, colour, style)
+% Outline of a box slice (T1 slice orientation applied here)
+if do_t;   mask = mask';        end
+if flip_r; mask = flipud(mask); end
+if flip_c; mask = fliplr(mask); end
+if ~any(mask(:)); return; end
 % draw on the top (intensity) layer so the outline stays visible;
 % zero-pad so the outline also closes along the image border
-[nr, nc] = size(fov_mask);
+[nr, nc] = size(mask);
 padded = zeros(nr + 2, nc + 2);
-padded(2:end-1, 2:end-1) = fov_mask;
+padded(2:end-1, 2:end-1) = mask;
 hold(ax, 'on');
 contour(ax, 0:nc+1, 0:nr+1, padded, [0.5 0.5], ...
-    'LineColor', [1 0.3 0.3], 'LineStyle', '--', 'LineWidth', 1.2);
+    'LineColor', colour, 'LineStyle', style, 'LineWidth', 1.2);
 hold(ax, 'off');
 end
 

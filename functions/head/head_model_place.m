@@ -73,6 +73,6 @@ end
 
     [medium_masks, segmentation_crop, bone_mask_crop, pseudoCT_crop, ~, trans_pos_final, focus_pos_final, ...
         crop_translation_matrix] = preproc_crop_grid(parameters, medium_masks, segmentation, bone_mask, ...
-        trans_pos, focus_pos, pseudoCT, all_trans, all_focus);
+        trans_pos, focus_pos, pseudoCT, all_trans, all_focus, scale_rotate_recenter_matrix(1:3, 1:3));   % rows: RAS+ T1 axes in grid voxels
     final_transformation_matrix = scale_rotate_recenter_matrix * crop_translation_matrix';
 end

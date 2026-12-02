@@ -236,7 +236,8 @@ def test_medium_cards_regrouped(window):
     rows = lambda sec: [r.node.path for r in window.pages[sec].rows]
     assert rows("head_smoothing")[0] == "headmodel.smooth_method"
     assert "headmodel.smooth_properties" in rows("head_smoothing")
-    assert rows("grid_refinement")[0] == "headmodel.csf_expansion"
+    assert rows("grid_refinement")[0] == "headmodel.crop_region"   # head-crop card leads with the region
+    assert "headmodel.csf_expansion" in rows("grid_refinement")
     assert not any(p.startswith("headmodel.smooth") or p == "headmodel.csf_expansion" for p in rows("headmodel"))
     layers = window.pages["layers"]
     assert layers.lockable and layers.locked

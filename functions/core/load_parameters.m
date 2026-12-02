@@ -403,6 +403,23 @@ function parameters = load_parameters(varargin)
         end
     end
 
+    %% Head crop and FFT sizing (PREPROC_CROP_GRID): fail at config load
+    cr = char(get_field(parameters, {'headmodel', 'crop_region'}, 'skin'));
+    if ~ismember(cr, {'skin', 'csf_expansion'})
+        error('prestus:cropRegion', ...
+            'headmodel.crop_region must be ''skin'' or ''csf_expansion''; got ''%s''.', cr);
+    end
+    for mk = {'skull_base_margin_mm', 'brain_margin_mm'}
+        mv = get_field(parameters, {'headmodel', mk{1}}, 0);
+        if ~isempty(mv) && ~(isnumeric(mv) && isscalar(mv) && mv >= 0)
+            error('prestus:cropMargin', 'headmodel.%s must be a non-negative number [mm] or empty (no cut).', mk{1});
+        end
+    end
+    fs = char(get_field(parameters, {'grid', 'fft_sizing'}, 'joint'));
+    if ~ismember(fs, {'joint', 'separate'})
+        error('prestus:fftSizing', 'grid.fft_sizing must be ''joint'' or ''separate''; got ''%s''.', fs);
+    end
+
     %% Air-cavity beam-path check (headmodel.air_cavities): fail at config load
     ac = get_field(parameters, {'headmodel', 'air_cavities'}, struct());
     if isstruct(ac) && isfield(ac, 'source')

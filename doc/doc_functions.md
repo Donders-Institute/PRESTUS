@@ -299,6 +299,8 @@ On this page:
 | `default_log_file`                      | Timestamped pipeline log (diary) path for a run |
 | `distribution_stats`                    | Summary statistics and histogram of a numeric vector |
 | `ensure_hdf5_plugin_path`               | Set HDF5_PLUGIN_PATH so MATLAB's h5read/h5write don't fail |
+| `fft_grid_size`                         | Grid size and PML thickness chosen together for fast FFTs |
+| `fft_pml_size`                          | Thinnest PML that keeps grid + PML FFT-friendly, per dimension |
 | `find_min_factor`                       | Find the integer in a range whose largest prime factor is smallest |
 | `find_nexus_python`                     | A Python that can start the PRESTUS Nexus |
 | `find_pseudoct_dir`                     | Folder holding this subject's existing pseudoCT.nii.gz |

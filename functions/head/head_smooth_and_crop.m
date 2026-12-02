@@ -1,6 +1,6 @@
 function [medium_masks, segmentation_crop, bone_mask_crop, pseudoCT_crop, trans_pos_final, ...
     focus_pos_final, translation_matrix] = head_smooth_and_crop(parameters, segmentation, ...
-    bone_mask_img, trans_pos_grid, focus_pos_grid, pseudoCT_img, all_trans_pos_grid, all_focus_pos_grid)
+    bone_mask_img, trans_pos_grid, focus_pos_grid, pseudoCT_img, all_trans_pos_grid, all_focus_pos_grid, head_axes_grid)
 % HEAD_SMOOTH_AND_CROP  Convert segmentation to medium masks and crop to simulation grid
 %
 % Converts layered tissue segmentations into medium masks indexed by
@@ -15,6 +15,7 @@ function [medium_masks, segmentation_crop, bone_mask_crop, pseudoCT_crop, trans_
 %    focus_pos_final, translation_matrix] = head_smooth_and_crop( ...
 %       parameters, segmentation, bone_mask_img, trans_pos_grid, focus_pos_grid, pseudoCT_img)
 %   [...] = head_smooth_and_crop(..., pseudoCT_img, all_trans_pos_grid, all_focus_pos_grid)
+%   [...] = head_smooth_and_crop(..., all_focus_pos_grid, head_axes_grid)
 %
 % Input:
 %   parameters     - (1,1) simulation configuration struct
@@ -26,6 +27,8 @@ function [medium_masks, segmentation_crop, bone_mask_crop, pseudoCT_crop, trans_
 %   all_trans_pos_grid - [N x 3] positions of all transducers, kept inside the
 %                        crop (optional, default: zeros(0,3))
 %   all_focus_pos_grid - [N x 3] focus positions of all transducers (optional)
+%   head_axes_grid - [3x3] the planning image's R, A and S axes in grid voxels (rows),
+%                    for the plane cuts of PREPROC_CROP_GRID (optional, [] = no cuts)
 %
 % Output:
 %   medium_masks      - [Nx x Ny x Nz] medium label array (cropped)
@@ -47,6 +50,7 @@ function [medium_masks, segmentation_crop, bone_mask_crop, pseudoCT_crop, trans_
         pseudoCT_img                {mustBeNumericOrLogical} = []
         all_trans_pos_grid  (:,3)   double = zeros(0,3)
         all_focus_pos_grid  (:,3)   double = zeros(0,3)
+        head_axes_grid              double = []
     end
 
     % This function turns the original `layered` segmentations into medium masks such
@@ -101,7 +105,7 @@ function [medium_masks, segmentation_crop, bone_mask_crop, pseudoCT_crop, trans_
 
     % Crop the simulation grid outside layered medium + transducer + PML for efficiency
     [medium_masks, segmentation_crop, bone_mask_crop, pseudoCT_crop, parameters, trans_pos_final, focus_pos_final, translation_matrix] = ...
-         preproc_crop_grid(parameters, medium_masks, segmentation, bone_mask_img, trans_pos_grid, focus_pos_grid, pseudoCT_img, all_trans_pos_grid, all_focus_pos_grid);
+         preproc_crop_grid(parameters, medium_masks, segmentation, bone_mask_img, trans_pos_grid, focus_pos_grid, pseudoCT_img, all_trans_pos_grid, all_focus_pos_grid, head_axes_grid);
 
     % [DEBUG] plot the smoothed and unsmoothed skull segmentation with transducer and focus locations
     if debug_on(parameters, 'preproc', 'figures')
