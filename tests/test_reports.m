@@ -178,6 +178,45 @@ classdef (SharedTestFixtures = {prestus_paths}, TestTags = {'unit'}) test_report
             tc.verifyTrue(contains(txt, 'NSR limit: 4 '), 'TIC tile should show its limit');
         end
 
+        function test_freefield_rows_without_library_calibration(tc)
+            % The fixture transducer has no tx_calibration (not from the
+            % library); the free-water rows must still show, with their source,
+            % the drive level, and the prediction ratio.
+            p = local_make_subject_params(tc.tmp);
+            T = readtable(p.io.filename_table, 'VariableNamingRule', 'preserve');
+            T.freefield_isppa_wcm2 = 29.94; T.freefield_isppa_drive_wcm2 = 47.56;
+            T.freefield_source = {'kwave_simulation'}; T.freefield_isppa_predicted_wcm2 = 50.06;
+            writetable(T, p.io.filename_table);
+            txt = fileread(generate_simulation_report(p));
+            tc.verifyTrue(contains(txt, 'Free-water I<sub>sppa</sub> of the results</th><td>29.94'));
+            tc.verifyTrue(contains(txt, 'Simulated (k-Wave)'));
+            tc.verifyTrue(contains(txt, '47.56 W/cm&sup2; (results rescaled to the target)'));
+            tc.verifyTrue(contains(txt, 'reference / predicted at the simulated drive = 0.95'));
+            tc.verifyFalse(contains(txt, 'Calibration library entry'));
+        end
+
+        function test_freefield_rows_prediction_and_none(tc)
+            p = local_make_subject_params(tc.tmp);
+            T0 = readtable(p.io.filename_table, 'VariableNamingRule', 'preserve');
+            % prediction standing in: labelled, and no separate prediction row
+            T = T0; T.freefield_isppa_wcm2 = 41.5; T.freefield_isppa_drive_wcm2 = 41.5;
+            T.freefield_source = {'rayleigh_annular'}; T.freefield_isppa_predicted_wcm2 = 41.5;
+            writetable(T, p.io.filename_table);
+            txt = fileread(generate_simulation_report(p));
+            tc.verifyTrue(contains(txt, 'Predicted (Rayleigh), not simulated'));
+            tc.verifyFalse(contains(txt, 'Predicted free-water I<sub>sppa</sub> (Rayleigh)'));
+            % nothing available: stated, not silently missing
+            T = T0; T.freefield_isppa_wcm2 = NaN; T.freefield_isppa_drive_wcm2 = NaN;
+            T.freefield_source = {'none'}; T.freefield_isppa_predicted_wcm2 = NaN;
+            writetable(T, p.io.filename_table);
+            txt = fileread(generate_simulation_report(p));
+            tc.verifyTrue(contains(txt, '<span class="badge badge-gray">Not available</span>'));
+            % negative control: an older CSV without the columns shows no row
+            writetable(T0, p.io.filename_table);
+            txt = fileread(generate_simulation_report(p));
+            tc.verifyFalse(contains(txt, 'Free-water I<sub>sppa</sub> of the results'));
+        end
+
         function test_methods_text_is_manuscript_ready(tc)
             p = local_make_subject_params(tc.tmp);
             txt = fileread(generate_simulation_report(p));

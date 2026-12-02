@@ -1937,12 +1937,19 @@ function html = build_calibration_provenance_rows(td, csv_table)
 % Rows documenting where the driven phases/amplitude came from, and whether
 % the amplitude was ever calibrated to a free-water k-Wave simulation
 % (KWAVE_CALIBRATE_DRIVE) rather than being purely analytical
-% (LOAD_TRANSDUCER_FROM_LIBRARY / load_transducer_from_library:uncalibratedAmplitude).
+% (LOAD_TRANSDUCER_FROM_LIBRARY / load_transducer_from_library:uncalibratedAmplitude),
+% then the free-water ISPPA of the run with its source (FREEFIELD_LEVELS), for
+% every transducer, library-based or not.
     html = '';
-    if ~isfield(td, 'tx_calibration') || ~isstruct(td.tx_calibration)
-        return
+    if isfield(td, 'tx_calibration') && isstruct(td.tx_calibration)
+        html = library_calibration_rows(td.tx_calibration);
     end
-    cal = tx_calibration_fields(td.tx_calibration);
+    html = [html freefield_rows(csv_table)];
+end
+
+function html = library_calibration_rows(tx_calibration)
+    html = '';
+    cal = tx_calibration_fields(tx_calibration);
 
     if isfield(cal, 'library_key') && ~isempty(cal.library_key)
         html = config_row(html, 'Calibration library entry', char(cal.library_key));
@@ -1968,11 +1975,69 @@ function html = build_calibration_provenance_rows(td, csv_table)
         end
         html = [html sprintf('<tr><th>Amplitude calibration</th><td>%s</td></tr>', badge)]; %#ok<AGROW>
     end
+end
 
+function html = freefield_rows(csv_table)
+% Free-water ISPPA of the results, its source, the level at the simulated
+% drive when results were rescaled, and the analytical prediction with the
+% ratio of the reference to it (a check of the source model).
+    html = '';
     isppa_wcm2 = csv_value(csv_table, 'freefield_isppa_wcm2');
+    drive_wcm2 = csv_value(csv_table, 'freefield_isppa_drive_wcm2');
+    pred_wcm2  = csv_value(csv_table, 'freefield_isppa_predicted_wcm2');
+    source     = csv_text(csv_table, 'freefield_source');
+    predicted_only = startsWith(source, 'rayleigh');
     if isfinite(isppa_wcm2)
-        html = [html sprintf('<tr><th>Free-water I<sub>sppa</sub> (measured)</th><td>%.2f W/cm&sup2;</td></tr>', ...
-            isppa_wcm2)]; %#ok<AGROW>
+        html = [html sprintf('<tr><th>Free-water I<sub>sppa</sub> of the results</th><td>%.2f W/cm&sup2; %s</td></tr>', ...
+            isppa_wcm2, freefield_source_badge(source))];
+        if isfinite(drive_wcm2) && abs(drive_wcm2 - isppa_wcm2) > 0.01 * isppa_wcm2
+            html = [html sprintf(['<tr><th>Free-water I<sub>sppa</sub> at the simulated drive</th>' ...
+                '<td>%.2f W/cm&sup2; (results rescaled to the target)</td></tr>'], drive_wcm2)];
+        end
+    elseif strcmp(source, 'none')   % recorded as unavailable (older CSVs have no source column)
+        html = [html ['<tr><th>Free-water I<sub>sppa</sub> of the results</th><td>' ...
+            '<span class="badge badge-gray">Not available</span> no free-water simulation, ' ...
+            'library value, or analytical prediction for this transducer</td></tr>']];
+    end
+    if isfinite(pred_wcm2) && ~predicted_only
+        detail = '';
+        if isfinite(drive_wcm2) && pred_wcm2 > 0
+            detail = sprintf(' (reference / predicted at the simulated drive = %.2f)', drive_wcm2 / pred_wcm2);
+        end
+        html = [html sprintf(['<tr><th>Predicted free-water I<sub>sppa</sub> (Rayleigh)</th>' ...
+            '<td>%.2f W/cm&sup2;%s</td></tr>'], pred_wcm2, detail)];
+    end
+end
+
+function badge = freefield_source_badge(source)
+% Badge naming where the free-water ISPPA comes from (FREEFIELD_LEVELS)
+    switch source
+        case 'kwave_simulation';     badge = '<span class="badge badge-green">Simulated (k-Wave)</span>';
+        case 'jwave_water_sim';      badge = '<span class="badge badge-green">Simulated (jwave)</span>';
+        case 'babelbrain_water_sim'; badge = '<span class="badge badge-green">Simulated (BabelBrain)</span>';
+        case 'library_kwave';        badge = '<span class="badge badge-green">Library, k-Wave-calibrated</span>';
+        case 'library_analytical';   badge = '<span class="badge badge-amber">Library, analytical only</span>';
+        case 'library';              badge = '<span class="badge badge-amber">Library</span>';
+        case 'acoustic_input';       badge = '<span class="badge badge-blue">From the reused pressure map</span>';
+        case {'rayleigh_annular', 'rayleigh_matrix'}
+            badge = '<span class="badge badge-amber">Predicted (Rayleigh), not simulated</span>';
+        case ''
+            badge = '';
+        otherwise
+            badge = sprintf('<span class="badge badge-gray">%s</span>', html_utils.escape(source));
+    end
+end
+
+function txt = csv_text(csv_table, col_name)
+% Last-row text value from the CSV table, or '' if missing.
+    txt = '';
+    if ~isempty(csv_table) && ismember(col_name, csv_table.Properties.VariableNames)
+        v = csv_table.(col_name);
+        if iscell(v) && ~isempty(v) && (ischar(v{end}) || isstring(v{end}))
+            txt = char(v{end});
+        elseif isstring(v) && ~isempty(v) && ~ismissing(v(end))
+            txt = char(v(end));
+        end
     end
 end
 

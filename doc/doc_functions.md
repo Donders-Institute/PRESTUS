@@ -30,6 +30,8 @@ On this page:
 | `fov_backproject_volume`                | Zero-pad a FOV sub-grid volume back to the full acoustic grid. |
 | `fov_restore_transducers`               | Put every transducer back at its full-grid position after an FOV crop. |
 | `fov_to_grid_pos`                       | Convert FOV-grid voxel indices to full sim-grid indices. |
+| `freefield_levels`                      | Free-water ISPPA of the reported field and at the simulated drive |
+| `freefield_prediction`                  | Analytical free-water ISPPA at the configured drive |
 | `is_acoustic_dry_run`                   | True when the configured acoustic backend only writes inputs |
 | `kwave_pml_settings`                    | PML size and absorption for a k-Wave run (PML outside the grid) |
 | `load_acoustic_input`                   | Start a run from a prior pressure map instead of simulating |

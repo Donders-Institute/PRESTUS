@@ -27,6 +27,7 @@ PRESTUS v0.7 adds the PRESTUS Nexus as the interface to configure, check, and ru
 
 **Changed behaviour**
 
+- Results CSV: `freefield_isppa_wcm2` is the free-water ISPPA of the reported (scaled) results for every backend; the value at the simulated drive is in the new `freefield_isppa_drive_wcm2`, its origin in `freefield_source`, and the analytical Rayleigh prediction in `freefield_isppa_predicted_wcm2`, which also stands in when a run has no free-water reference
 - Coherent multi-transducer runs scale each transducer to its own `transducer(k).target_isppa_wcm2`; ISPPA sweeps with coherent runs stop with an error
 - `io.overwrite_files: always` re-runs the output stages of chained pipelines (async, multi-ISPPA, uncertainty); new `force` also re-runs their intermediate stages
 - `placement.reuse: auto` reuses a recorded heuristic, PlanTUS, or TUS_entry placement with matching settings, also under `io.overwrite_files: always`
