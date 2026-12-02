@@ -395,7 +395,13 @@ prestus_progress('thermal', 0, 1, 'solver kWaveDiffusion');
 
 % initialize field temperature
 if strcmp(parameters.simulation.code_type, 'matlab_gpu') || strcmp(parameters.simulation.code_type, 'cpp_gpu')
-    thermal_diff_obj.T = gpuArray(thermal_diff_obj.T);
+    try   % first GPU allocation: a MATLAB GPU failure gets advice on another backend
+        thermal_diff_obj.T = gpuArray(thermal_diff_obj.T);
+    catch err
+        advice = matlab_gpu_advice(err.message);
+        if isempty(advice); rethrow(err); end
+        error('prestus:matlabGpu', '%s', advice);
+    end
 end
 T_max = thermal_diff_obj.T;
 

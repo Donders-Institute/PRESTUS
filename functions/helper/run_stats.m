@@ -153,10 +153,14 @@ end
 function [name, mem_gb] = gpu_name()
 name = '';
 mem_gb = NaN;
-if canUseGPU()   % false without a GPU or the Parallel Computing Toolbox
-    g = gpuDevice();
-    name = g.Name;
-    mem_gb = double(g.TotalMemory) / 1e9;   % a MIG slice reports its own memory
+try   % both calls error for R2024a/b on MIG GPUs; the record then has no GPU entry
+    if canUseGPU()   % false without a GPU or the Parallel Computing Toolbox
+        g = gpuDevice();
+        name = g.Name;
+        mem_gb = double(g.TotalMemory) / 1e9;   % a MIG slice reports its own memory
+    end
+catch
+    % GPU name/memory are optional run-record fields; a failed query leaves them empty
 end
 end
 

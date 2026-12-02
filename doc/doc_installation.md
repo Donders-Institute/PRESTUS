@@ -45,7 +45,7 @@ That is enough for a free-water simulation: continue with [First simulation](doc
 
 | Component | Needed for | Where it comes from |
 |---|---|---|
-| MATLAB R2023b | Everything | MathWorks. More recent versions can cause issues on HPCs with GPUs. |
+| MATLAB R2023b | Everything | MathWorks. On GPU clusters, R2024a and R2024b fail on partitioned GPUs and R2026b needs a recent Nvidia driver; see [Running on a cluster](doc_hpc.md). |
 | PRESTUS with its submodules (k-Wave 1.4.1, export_fig, FEX-minimize, xml2struct) | Everything | The recursive clone below |
 | SimNIBS 4 | Head simulations (segmentation with `charm`) | [Install SimNIBS](#install-simnibs) |
 | k-Wave C++ binaries | `cpp_cpu`, `cpp_gpu`, and `cpp_mlx` code types | [k-Wave C++ binaries](#k-wave-c-binaries) |

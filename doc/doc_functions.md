@@ -283,6 +283,7 @@ On this page:
 | `check_availability`                    | Verify that a list of files or glob patterns exist on disk |
 | `check_cache_signature`                 | Refuse to reuse a cache built from different settings |
 | `check_layers`                          | Validate requested medium layers against available segmentation values |
+| `check_matlab_gpu`                      | Check that MATLAB's GPU interface can open the GPU |
 | `check_run_settings`                    | Stop before any computation on settings that would fail a later stage |
 | `check_sidecar_signature`               | Compare a sidecar's recorded settings with the current run's |
 | `check_tool_availability`               | Check that the external tools the requested stages need exist |
@@ -327,6 +328,8 @@ On this page:
 | `manual_coordinate_space`               | Coordinate space of transducer.trans_pos / focus_pos |
 | `masked_max_3d`                         | Find the maximum value and its 3D subscript within a masked region |
 | `matlab_escape_quotes`                  | Escape text for a single-quoted MATLAB char literal |
+| `matlab_gpu_advice`                     | Suggest another backend when MATLAB's GPU interface fails |
+| `matlab_mig_bug_note`                   | Warning text for MATLAB releases that cannot open partitioned GPUs |
 | `mergestruct`                           | Recursively merge the fields of structure B into structure A |
 | `morph_close_sphere`                    | Morphological closing of a 3-D mask by a sphere of radius r |
 | `nearest_fill_nan`                      | Replace NaN voxels with the value of the nearest non-NaN voxel |

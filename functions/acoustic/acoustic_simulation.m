@@ -288,15 +288,22 @@ switch parameters.simulation.code_type
 
       input_args.DataCast = ['gpuArray-', char(parameters.simulation.precision)];
       input_args_cell = zip_fields(input_args);
-      
-      if numel(parameters.grid.dims) == 3
-         sensor_data = kspaceFirstOrder3D(kgrid, medium, source, sensor, input_args_cell{:});
-      elseif numel(parameters.grid.dims) == 2 && isfield(parameters.grid, 'axisymmetric') && parameters.grid.axisymmetric == 1
-         sensor_data = kspaceFirstOrderAS(kgrid, medium, source, sensor, input_args_cell{:}, 'RadialSymmetry', 'WSWA-FFT');
-      else % 2D simulation
-         sensor_data = kspaceFirstOrder2D(kgrid, medium, source, sensor, input_args_cell{:});
+
+      try
+         if numel(parameters.grid.dims) == 3
+            sensor_data = kspaceFirstOrder3D(kgrid, medium, source, sensor, input_args_cell{:});
+         elseif numel(parameters.grid.dims) == 2 && isfield(parameters.grid, 'axisymmetric') && parameters.grid.axisymmetric == 1
+            sensor_data = kspaceFirstOrderAS(kgrid, medium, source, sensor, input_args_cell{:}, 'RadialSymmetry', 'WSWA-FFT');
+         else % 2D simulation
+            sensor_data = kspaceFirstOrder2D(kgrid, medium, source, sensor, input_args_cell{:});
+         end
+      catch err
+         % A MATLAB GPU failure (e.g. R2024a/b on a MIG GPU) gets advice on another backend
+         advice = matlab_gpu_advice(err.message);
+         if isempty(advice); rethrow(err); end
+         error('prestus:matlabGpu', '%s', advice);
       end
-      
+
    case 'matlab_cpu'
 
       n_threads = cpu_thread_count();

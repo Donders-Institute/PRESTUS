@@ -19,6 +19,8 @@ classdef (SharedTestFixtures = {prestus_paths}, TestTags = {'water'}) test_integ
                                   datestr(now, 'yyyymmdd_HHMMSS')));
             mkdir(tc.SimPath);
             tc.Parameters = make_minimal_parameters(tc.SimPath);
+            % matlab_cpu by design (no binaries needed); its C++ advice is expected
+            tc.applyFixture(matlab.unittest.fixtures.SuppressedWarningsFixture('prestus:matlabSolver'));
         end
     end
 

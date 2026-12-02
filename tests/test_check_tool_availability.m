@@ -6,6 +6,8 @@ classdef (SharedTestFixtures = {prestus_paths}, TestTags = {'unit'}) test_check_
 % writes the warps), a re-run requested (io.overwrite_simnibs), complete, and an existing
 % segmentation without toMNI (the negative control, which must fail). A fake SimNIBS bin folder
 % holds the tools; the acoustic stages are off, so k-Wave and the GPU are not checked.
+% The C++ advice (prestus:matlabSolver) is checked over every code type, axisymmetric
+% or not, and acoustic backend.
 %
 % Run with:   results = runtests('tests/test_check_tool_availability.m');
 
@@ -55,6 +57,31 @@ classdef (SharedTestFixtures = {prestus_paths}, TestTags = {'unit'}) test_check_
             checks = run_quiet(p);
             tc.verifyFalse(any(strcmp({checks.name}, 'm2m toMNI')));
         end
+
+        function matlab_solver_warning_only_where_cpp_exists(tc)
+            % Every code type x axisymmetric or not x acoustic backend: the C++ advice
+            % appears for the MATLAB k-Wave solvers on non-axisymmetric grids only.
+            codes    = {'matlab_cpu', 'matlab_gpu', 'cpp_cpu', 'cpp_gpu', 'cpp_mlx'};
+            backends = {'kwave', 'kwave_elastic', 'babelbrain', 'jwave'};
+            for c = codes
+                for axisym = [0 1]
+                    for b = backends
+                        p = tc.params('', 'complete');
+                        p.modules.run_acoustic_sims = 1;
+                        p.simulation.code_type = c{1};
+                        p.grid.axisymmetric = axisym;
+                        p.acoustic_backend = b{1};
+                        what = sprintf('%s, axisymmetric %d, %s', c{1}, axisym, b{1});
+                        expect = startsWith(c{1}, 'matlab_') && ~axisym && strcmp(b{1}, 'kwave');
+                        if expect
+                            tc.verifyWarning(@() submit_check(p), 'prestus:matlabSolver', what);
+                        else
+                            tc.verifyWarningFree(@() submit_check(p), what);
+                        end
+                    end
+                end
+            end
+        end
     end
 
     methods
@@ -93,4 +120,14 @@ end
 
 function checks = run_quiet(p)
     [~, checks] = evalc('check_tool_availability(p)');
+end
+
+function submit_check(p)
+% Submit context (no GPU check). A missing k-Wave binary for the cpp_* code types
+% errors after the warnings are issued; only the warnings matter here.
+    try
+        check_tool_availability(p, Context="submit");
+    catch err
+        if ~strcmp(err.identifier, 'prestus:missingTools'); rethrow(err); end
+    end
 end

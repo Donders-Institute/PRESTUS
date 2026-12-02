@@ -77,7 +77,7 @@ A job requests a GPU when a solver it runs computes on one:
 
 `hpc.partition` and `hpc.gpu` override the partition and GPU type.
 
-PRESTUS is a MATLAB toolbox and only supports *Nvidia GPUs*. When Nvidia GPUs are digitally partitioned, MATLAB R2024+ can fail to identify the assigned GPU. Submitted SLURM jobs therefore load `matlab/R2023b`, whichever MATLAB version submits them (`MATLAB/2024b` with `hpc.name: 'snellius'`). PBS jobs load `matlab/R2022b`, because the PBS nodes support CUDA 11.2 only.
+PRESTUS is a MATLAB toolbox and only supports *Nvidia GPUs*. On the Donders cluster (Nvidia driver 580), MATLAB R2024a and R2024b cannot open partitioned (MIG) GPUs (`gpuDevice` fails with an NVML error; a MathWorks bug, fixed in R2025a), and R2026b cannot use any GPU because it needs a newer driver. R2021a to R2023b and R2025a to R2026a work on partitioned GPUs. Submitted SLURM jobs therefore load `matlab/R2023b`, whichever MATLAB version submits them (`MATLAB/2024b` with `hpc.name: 'snellius'`). PBS jobs load `matlab/R2022b`, because the PBS nodes support CUDA 11.2 only.
 
 `hpc.gpu` requests a specific GPU type and is usually not needed. On the Donders cluster, set `hpc.partition: 'gpu40g'` (GPUs with more than 40 GB vRAM) for most thermal simulations; `hpc.reservation` selects a reserved queue, if you have one. See [HPC parameters](doc_parameters_run.md#high-performance-computing-hpc).
 
