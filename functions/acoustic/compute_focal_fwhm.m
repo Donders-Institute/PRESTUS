@@ -1,4 +1,4 @@
-function fw = compute_focal_fwhm(intensity, peak_pos, beam_vec, res_mm)
+function fw = compute_focal_fwhm(intensity, peak_pos, beam_vec, res_mm, fraction)
 % COMPUTE_FOCAL_FWHM  Axial and lateral focal widths at half intensity (−3 dB)
 %
 % Measures the full width at half maximum of the focal intensity through the
@@ -8,10 +8,13 @@ function fw = compute_focal_fwhm(intensity, peak_pos, beam_vec, res_mm)
 % placed by linear interpolation between the two samples that bracket it, so
 % the widths resolve below the grid spacing. The lateral width is measured
 % every 5° around the axis; the narrowest and widest are returned, which
-% coincide for a round focus.
+% coincide for a round focus. With FRACTION the crossings are taken at
+% I = FRACTION · I_peak instead; 0.25 gives the −6 dB widths (P = P_peak/2).
+% ITRUSST asks for both the −3 dB and −6 dB axial lengths and lateral widths.
 %
 % Use as:
 %   fw = compute_focal_fwhm(intensity, peak_pos, beam_vec, res_mm)
+%   fw = compute_focal_fwhm(intensity, peak_pos, beam_vec, res_mm, fraction)
 %
 % Input:
 %   intensity - (:,:) or (:,:,:) intensity map [W/cm²] (any map proportional
@@ -20,13 +23,15 @@ function fw = compute_focal_fwhm(intensity, peak_pos, beam_vec, res_mm)
 %               brain-masked peak of a layered run)
 %   beam_vec  - [1×nd] transducer axis in voxels (focus_pos - trans_pos)
 %   res_mm    - scalar grid resolution [mm/voxel] (isotropic)
+%   fraction  - (optional) intensity threshold as a fraction of the peak;
+%               default 0.5 (−3 dB), 0.25 for −6 dB
 %
 % Output:
 %   fw  struct with fields [mm]:
-%     axial_mm        FWHM along the transducer axis
-%     lateral_min_mm  narrowest FWHM perpendicular to the axis
-%     lateral_max_mm  widest FWHM perpendicular to the axis
-%   A width is NaN when the profile does not fall below half the peak on
+%     axial_mm        width along the transducer axis
+%     lateral_min_mm  narrowest width perpendicular to the axis
+%     lateral_max_mm  widest width perpendicular to the axis
+%   A width is NaN when the profile does not fall below the threshold on
 %   both sides inside the grid (focal lobe truncated; enlarge the FOV).
 %   On a 2D grid the single in-plane perpendicular gives both lateral fields.
 %
@@ -37,6 +42,7 @@ arguments
     peak_pos   (1,:) double
     beam_vec   (1,:) double
     res_mm     (1,1) double {mustBePositive}
+    fraction   (1,1) double {mustBeInRange(fraction, 0, 1, 'exclusive')} = 0.5
 end
 
     fw = struct('axial_mm', NaN, 'lateral_min_mm', NaN, 'lateral_max_mm', NaN);
@@ -48,7 +54,7 @@ end
     end
     u = beam_vec(:)' / norm(beam_vec);
     intensity = double(intensity);
-    thr = interp_at(intensity, peak_pos) / 2;
+    thr = interp_at(intensity, peak_pos) * fraction;
     if ~(thr > 0)
         return
     end

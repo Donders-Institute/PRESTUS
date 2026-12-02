@@ -122,7 +122,7 @@ class OverviewPanel(QWidget):
     """The run's parameters as ITRUSST asks TUS studies to report them, with the
     non-significant-risk check; each row names its source (itrusst_report.py).
 
-    Focal widths of runs whose CSV has no focal_fwhm_* columns are measured on their T1w
+    Focal widths of runs whose CSV lacks the focal_fwhm_* or focal_6dB_* columns are measured on their T1w
     intensity map (focal_widths.py) on a worker thread; the rows read 'measuring…' until
     the result arrives, and the overview is then rebuilt."""
 

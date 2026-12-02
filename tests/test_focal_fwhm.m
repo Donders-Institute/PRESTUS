@@ -17,6 +17,22 @@ classdef (SharedTestFixtures = {prestus_paths}, TestTags = {'unit'}) test_focal_
             tc.verifyEqual(fw.lateral_max_mm, sig(1) * k, 'RelTol', 0.02);
         end
 
+        function test_minus6dB_fraction(tc)
+            % Width at I = I_peak/4 (−6 dB) of a Gaussian is 2σ·sqrt(2 ln 4);
+            % the default equals fraction 0.5
+            sig = [2, 4, 8];
+            I = gaussian3([61 61 101], [31 31 51], sig, eye(3));
+            fw6 = compute_focal_fwhm(I, [31 31 51], [0 0 1], 1, 0.25);
+            k6 = 2 * sqrt(2 * log(4));
+            tc.verifyEqual(fw6.axial_mm, sig(3) * k6, 'RelTol', 0.02);
+            tc.verifyEqual(fw6.lateral_min_mm, sig(1) * k6, 'RelTol', 0.02);
+            tc.verifyEqual(fw6.lateral_max_mm, sig(2) * k6, 'RelTol', 0.02);
+            tc.verifyEqual(compute_focal_fwhm(I, [31 31 51], [0 0 1], 1, 0.5), ...
+                           compute_focal_fwhm(I, [31 31 51], [0 0 1], 1));
+            tc.verifyError(@() compute_focal_fwhm(I, [31 31 51], [0 0 1], 1, 1), ...
+                           'MATLAB:validators:mustBeInRange');
+        end
+
         function test_anisotropic_lateral(tc)
             sig = [2, 4, 8];
             I = gaussian3([41 41 81], [21 21 41], sig, eye(3));

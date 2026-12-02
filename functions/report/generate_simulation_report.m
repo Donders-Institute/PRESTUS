@@ -2169,6 +2169,9 @@ function html = build_focal_zone_table(csv_table)
         '−3 dB focal width, axial (FWHM)', 'focal_fwhm_axial_mm',          'mm';
         '−3 dB focal width, lateral, narrowest (FWHM)', 'focal_fwhm_lateral_min_mm', 'mm';
         '−3 dB focal width, lateral, widest (FWHM)',    'focal_fwhm_lateral_max_mm', 'mm';
+        '−6 dB focal width, axial',        'focal_6dB_axial_mm',           'mm';
+        '−6 dB focal width, lateral, narrowest', 'focal_6dB_lateral_min_mm', 'mm';
+        '−6 dB focal width, lateral, widest',    'focal_6dB_lateral_max_mm', 'mm';
     };
 
     avail = false(size(rows, 1), 1);

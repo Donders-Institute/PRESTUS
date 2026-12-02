@@ -449,7 +449,7 @@ Results from v0.6.x change if your runs used any of the following. Fixes to feat
 
     **Outputs & reporting**
 
-    - Metrics CSV and report: −3 dB focal widths through the focal peak, `focal_fwhm_axial_mm` along the transducer axis and `focal_fwhm_lateral_min_mm` / `focal_fwhm_lateral_max_mm` across it
+    - Metrics CSV and report: −3 dB and −6 dB focal widths through the focal peak, as ITRUSST asks, `focal_fwhm_axial_mm` / `focal_6dB_axial_mm` along the transducer axis and `focal_fwhm_lateral_min_mm` / `focal_fwhm_lateral_max_mm` / `focal_6dB_lateral_min_mm` / `focal_6dB_lateral_max_mm` across it
     - Reports redesigned (`report.style`: `instrument` default, `classic`, `compact`, `paper`); `preview_report_styles` re-renders an output folder in every skin
     - Manuscript-ready Methods section with copy buttons and stated tissue properties
     - Report shows the calibration provenance of the transducer (library entry, k-Wave-verified, or analytical only)
