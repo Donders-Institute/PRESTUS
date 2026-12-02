@@ -81,8 +81,11 @@ Segmentation and MNI conversion need `startup.simnibs_bin_path`. The other paths
 | `transducer_nii_back_mm` | Thickness added behind the emitting face in the transducer NIfTI [mm]. | `3` | Display only, value `0.5`: the emitting face (value `1`) stays where PRESTUS places it. `0` gives the face alone. |
 | `save_MNI` | Save NIfTI outputs in MNI space in addition to native T1w space (requires SimNIBS m2m folder)? | `1` | Not affected by `save_matrices`. |
 | `save_heatingvideo` | Save a video of incremental heating? | `0` | `1 = yes`, `0 = no` |
+| `save_Itp` | Save the temporal-peak intensity (Itp) NIfTI map? | `1` | Still written when there is no Ipa map, for the intensity overlay plot. |
 | `save_Ipa` | Save the pulse-average intensity (Ipa) NIfTI map? | `1` | Suppressed automatically when `timing.pd` is absent. |
 | `save_Ita` | Save the temporal-average intensity (Ita) NIfTI map? | `1` | Suppressed automatically when `timing.pd`/`timing.pri` are absent. |
+| `save_MI` | Save the mechanical index (MI) NIfTI map? | `1` | |
+| `save_pressure` | Save the peak pressure NIfTI map and its JSON sidecar? | `1` | A later run that starts from this one ([`path.acoustic_input`](doc_outputs_reuse.md#starting-from-earlier-stage-outputs)) needs it. |
 | `save_p_complex` | Save the complex pressure field (`p_complex`) in the acoustic cache? | `0` | *Experimental* for superposition. Every backend. k-Wave only: fitted over the last quarter period, and `p_max_all`/`p_min_all` become ± the fitted amplitude ([Complex Pressure Field](doc_multitransducer.md#complex-pressure-field)). |
 | `deface_plots` | Remove facial anatomy from all QC figures? | `1` | `1 = yes`, `0 = no`. Uses the SimNIBS eye label to anchor the cut plane ~30 mm posterior to the eye socket (ear-canal level). Requires the SimNIBS segmentation (`path.seg`). Has no effect on saved NIfTIs; see `segmentation.deface` for that. |
 | `adopted_heatmap` | Path to an existing **temperature** heatmap NIfTI (`heating_end.nii.gz`) to use as the thermal starting point for a follow-up simulation. Set automatically by the sequential dispatcher; can be overridden manually. | none | Optional. Used for sequential multi-target runs. |

@@ -488,6 +488,7 @@ On this page:
 
 | **Function Name**                       | **Description**                                                                                 |
 |-----------------------------------------|-------------------------------------------------------------------------------------------------|
+| `acoustic_nifti_types`                  | Continuous acoustic maps NIFTI_ACOUSTIC writes, from the io.save_* flags |
 | `get_t1_mni_file`                       | Path of a subject's T1-in-MNI image, outside the SimNIBS m2m folder |
 | `nifti_acoustic`                        | Export acoustic-stage data to NIfTI in T1 and MNI space |
 | `nifti_medium`                          | Export medium-stage data to NIfTI |

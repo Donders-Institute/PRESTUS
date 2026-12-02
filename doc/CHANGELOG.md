@@ -148,6 +148,7 @@ Results from v0.6.x change if your runs used any of the following. Fixes to feat
 - Reports: four styles (`report.style`), a Methods section with copy buttons, calibration provenance, and segmentation, debug, and placement reports. New metrics: −3 dB focal widths, `MI` (free water), `Psptp`, and `riseT37_*`
 - Cranial thermal index `TIC` with the ITRUSST inputs (D<sub>eq</sub> at the outer skull surface, power averaged over at most 30 s), checked against the ITRUSST exposure-time levels (`TIC_limit`, `TIC_max_exposure_s`)
 - Transducer model NIfTI in T1 space for placement checks, written after medium setup (`io.save_transducer_nii`, layered media, annular transducers)
+- Acoustic NIfTI maps can be left out one by one: `io.save_Itp`, `io.save_MI`, and `io.save_pressure` join `io.save_Ipa` and `io.save_Ita` (all default on)
 - Provenance: version, commit, and uncommitted-change state in parameters, logs, sidecars, and reports; JSON sidecars for stage outputs
 - HPC: resource report with a CO₂e estimate, `hpc.exclude`, node-local disk for the k-Wave files (`hpc.tmp_gb`, `hpc.scratch_dir`), GPU requests that follow the solvers, and run statistics that refine run-time predictions
 

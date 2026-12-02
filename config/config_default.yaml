@@ -114,8 +114,11 @@ io:
   transducer_nii_back_mm: 3 # Thickness added behind the emitting face in that NIfTI (value 0.5), for display [mm]; 0 = face only
   save_MNI: 1              # Save NIfTI outputs in MNI space in addition to native T1w space (requires SimNIBS m2m folder)
   deface_plots: 1          # Remove facial anatomy from QC figures (cut plane anchored at the SimNIBS eye label); saved NIfTIs are not changed (see segmentation.deface)
+  save_Itp: 1              # Save temporal-peak intensity (Itp) NIfTI map; still written when there is no Ipa map (overlay plot)
   save_Ipa: 1              # Save pulse-average intensity (Ipa) NIfTI map; suppressed automatically when timing.pd absent
   save_Ita: 1              # Save temporal-average intensity (Ita) NIfTI map; suppressed automatically when timing.pd/.pri absent
+  save_MI: 1               # Save mechanical index (MI) NIfTI map
+  save_pressure: 1         # Save peak pressure NIfTI map + JSON sidecar; a later run starting from this one (path.acoustic_input) needs it
   save_p_complex: 0         # EXPERIMENTAL for superposition, not validated. Save complex pressure field (p_complex) alongside p_max_all in the acoustic cache? (large)
 
 

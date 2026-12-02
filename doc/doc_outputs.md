@@ -111,11 +111,11 @@ PRESTUS exports 3D volumes (2D for axisymmetric simulations) in subject-native T
 ??? note "Acoustic maps (written after acoustic analysis)"
     | Type | Description |
     |---|---|
-    | `Itp` | Temporal-peak intensity [W/cm²] |
+    | `Itp` | Temporal-peak intensity [W/cm²]; with `io.save_Itp`, or when there is no `Ipa` map |
     | `Ipa` | Pulse-average intensity (IPA) [W/cm²]; with `io.save_Ipa` and `timing.pd` |
     | `Ita` | Temporal-average intensity [W/cm²]; with `io.save_Ita` |
-    | `MI` | Mechanical index |
-    | `pressure` | Peak pressure [Pa]; with a JSON sidecar so a later run can start from it ([Starting from earlier stage outputs](doc_outputs_reuse.md#starting-from-earlier-stage-outputs)) |
+    | `MI` | Mechanical index; with `io.save_MI` |
+    | `pressure` | Peak pressure [Pa]; with `io.save_pressure`, and a JSON sidecar so a later run can start from it ([Starting from earlier stage outputs](doc_outputs_reuse.md#starting-from-earlier-stage-outputs)) |
     | `focal_mask_3dB` | −3 dB focal zone binary mask (IPA ≥ 50 % of peak; restricted to brain for layered, to beyond-exit-plane for free-field) |
     | `focal_mask_6dB` | −6 dB focal zone binary mask (IPA ≥ 25 % of peak, equivalent to P ≥ Pmax/2; same region restriction) |
     | `aircav` | Internal air cavities on the simulation grid (sinuses, nasal cavity, mastoid air cells; binary), as the [air-cavity check](doc_head-model.md#air-cavity-check) used them. Layered medium with `headmodel.air_cavities` on. |

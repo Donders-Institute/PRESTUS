@@ -4,11 +4,13 @@ function nifti_acoustic(parameters, planimg, results_acoustic, acoustic_Itp, aco
 % Writes intensity maps, mechanical index, and pressure back-transformed to T1
 % space.  Three intensity quantities are supported:
 %
-%   _Itp  — intensity at temporal peak [W/cm²]  (always written)
-%   _Ipa  — intensity of pulse average [W/cm²]  (written when timing.pd present
-%            and io.save_Ipa is on; default on)
-%   _Ita  — intensity of temporal average [W/cm²] (written when acoustic_Ita is
-%            non-empty and io.save_Ita is on; default on)
+%   _Itp  — intensity at temporal peak [W/cm²]  (io.save_Itp; also written
+%            whenever Ipa is not, for the overlay plot)
+%   _Ipa  — intensity of pulse average [W/cm²]  (io.save_Ipa, and timing.pd)
+%   _Ita  — intensity of temporal average [W/cm²] (io.save_Ita, and an Ita volume)
+%   _MI and _pressure follow io.save_MI and io.save_pressure. Every flag
+%   defaults to on; see ACOUSTIC_NIFTI_TYPES. A later run that starts from
+%   this run (path.acoustic_input) needs the pressure map.
 %
 % For the Ipa map an overlay plot over the T1 image is generated.  All outputs
 % are optionally converted to MNI space.  The T1w back-transform
@@ -71,28 +73,15 @@ end
     has_aircav   = ~isempty(options.AirCavities) && any(options.AirCavities(:));
 
     % --- Build ordered list of continuous (non-binary) volumes to write ---
-    % Itp is always written.
-    % Ipa is written only when timing.pd is present (otherwise it equals Itp) AND
-    %   save_Ipa is on (default: on when flag absent).
-    % Ita is written only when acoustic_Ita is non-empty AND save_Ita is on.
+    % io.save_Itp / _Ipa / _Ita / _MI / _pressure (ACOUSTIC_NIFTI_TYPES)
     timing_has_pd = isfield(parameters, 'timing') && isfield(parameters.timing, 'pd');
-    save_Ipa = timing_has_pd && ...
-        (~isfield(parameters.io, 'save_Ipa') || logical(parameters.io.save_Ipa));
-    save_Ita = ~isempty(acoustic_Ita) && ...
-        (~isfield(parameters.io, 'save_Ita') || logical(parameters.io.save_Ita));
-
-    cont_types = "Itp";
-    cont_vols  = {single(acoustic_Itp)};
-    if save_Ipa
-        cont_types(end+1) = "Ipa";
-        cont_vols{end+1}  = single(acoustic_Ipa);
+    [cont_types, forced_itp] = acoustic_nifti_types(parameters.io, timing_has_pd, ~isempty(acoustic_Ita));
+    if forced_itp
+        disp('io.save_Itp is off, but there is no Ipa map: Itp is written for the intensity overlay plot.')
     end
-    if save_Ita
-        cont_types(end+1) = "Ita";
-        cont_vols{end+1}  = single(acoustic_Ita);
-    end
-    cont_types(end+1) = "MI";       cont_vols{end+1} = single(acoustic_MI);
-    cont_types(end+1) = "pressure"; cont_vols{end+1} = single(acoustic_pressure);
+    vols = struct('Itp', acoustic_Itp, 'Ipa', acoustic_Ipa, 'Ita', acoustic_Ita, ...
+        'MI', acoustic_MI, 'pressure', acoustic_pressure);
+    cont_vols = arrayfun(@(t) single(vols.(char(t))), cont_types, 'UniformOutput', false);
     n_cont = numel(cont_types);
 
     data_types = cont_types;
