@@ -101,6 +101,19 @@ if use_table
         error('write_babelbrain_input:tableWithCT', ...
             'medium_table carries the pseudo-CT properties itself; pass no pseudoCT with it.');
     end
+    % BabelBrain marks the focal voxel with material index 500, finds the target
+    % with np.where(MaterialMap == 500) and then resets every such voxel to the
+    % focal material (babel_integration_base.py). Class k becomes material index
+    % 4 + k, so class 496 would collide: the target is misplaced and those
+    % voxels change material. Keep index 500 for the marker by moving classes
+    % >= 496 up by one and leaving an unused water row at class 496.
+    SENTINEL_CLASS = 496;
+    if size(medium_table.table, 1) >= SENTINEL_CLASS
+        medium_table.table = [medium_table.table(1:SENTINEL_CLASS-1, :); medium_table.water; ...
+                              medium_table.table(SENTINEL_CLASS:end, :)];
+        shift = medium_table.cls >= SENTINEL_CLASS;
+        medium_table.cls(shift) = medium_table.cls(shift) + 1;
+    end
 end
 
 ct_out_path = '';

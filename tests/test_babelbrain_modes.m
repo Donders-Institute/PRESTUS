@@ -397,6 +397,42 @@ classdef (SharedTestFixtures = {prestus_paths}, TestTags = {'unit'}) test_babelb
             end
         end
 
+        function prestusMediumKeepsFocalSentinelFree(tc)
+            % BabelBrain marks the focal voxel with material index 500 and finds
+            % it with MaterialMap == 500, so no PRESTUS class may land on index
+            % 500 (label 501). A smoothed head medium has several hundred
+            % classes; with 520 here, classes >= 496 move up by one and index
+            % 500 is an unused water row. Negative control: 400 classes keep the
+            % plain numbering.
+            p = bb_parameters(tc.TmpDir, 'matlab');
+            [masks, fp, tp] = phantom_masks(p, {'skin', 'skull_cortical', 'brain'});
+            names = fieldnames(p.medium_properties);
+            tissue = masks ~= find(strcmp(names, 'water'));
+            planimg = struct('t1_header', [], 'transf', [], 'inv_transf', [], 'origin_ras_mm', [0 0 0]);
+            for K = [520 400]
+                mt.water = [1000 1500 0];
+                mt.table = [1000 + (1:K)', 1500 + (1:K)', 0.1 * (1:K)'];
+                mt.cls   = zeros(size(masks), 'uint16');
+                mt.cls(tissue) = uint16(mod(0:nnz(tissue)-1, K) + 1);   % every class present
+                [nii, ~, mpath] = write_babelbrain_input(masks, fp, p, planimg, fullfile(tc.TmpDir, 'sentinel'), ...
+                    sprintf('s%d', K), 0, [], tp, mt);
+                lab  = niftiread(nii);
+                mats = jsondecode(fileread(mpath)).materials;
+                tc.verifyEqual(nnz(lab == 5), 1, 'one focal voxel');
+                tc.verifyFalse(any(lab(:) == 501), sprintf('K = %d: no voxel at material index 500', K));
+                k = (1:K)';
+                row = 5 + k + (K >= 496) * (k >= 496);     % material row = label = class + 5 (+1 past the sentinel)
+                tc.verifyEqual(mats(row, [1 2 4]), mt.table, 'AbsTol', 1e-9, sprintf('K = %d: class properties', K));
+                if K >= 496
+                    tc.verifyEqual(mats(501, [1 2 4]), mt.water, 'AbsTol', 1e-9, 'index 500 is an unused water row');
+                    tc.verifyEqual(size(mats, 1), 5 + K + 1);
+                else
+                    tc.verifyEqual(size(mats, 1), 5 + K);
+                end
+                tc.verifyLessThanOrEqual(double(max(lab(:))), size(mats, 1), 'every label has a material');
+            end
+        end
+
         function prestusMediumRejectsLabelOptions(tc)
             % ct_mapping, elastic bone, q_correction and BabelBrain heating act
             % on BabelBrain's tissue labels, which the PRESTUS medium replaces.
