@@ -45,6 +45,7 @@ On this page:
 | `steady_state_complex_amplitude`        | Complex pressure amplitude at given frequencies from a recorded window |
 | `superpose_complex_fields`              | Coherent sum of complex pressure fields from separate runs. |
 | `targeting_analysis`                    | Targeting accuracy of one run from its focal-mask NIfTIs |
+| `tic_beam_diameter_mm`                  | Equivalent aperture D_eq of the TIC at the outer skull surface |
 | `time_reversal_pose_metrics`            | Target intensity and focus position of one pose-verification run |
 | `time_reversal_pose_parameters`         | Run parameters that place the transducer at a pose of a pose search |
 | `time_reversal_refocus`                 | Element transfers, refocusing phases and aberration metrics of one transducer |
@@ -542,7 +543,7 @@ On this page:
 | **Function Name**                       | **Description**                                                                                 |
 |-----------------------------------------|-------------------------------------------------------------------------------------------------|
 | `build_config_dump`                     | Searchable HTML block of the full parameters struct. |
-| `compute_tic`                           | Cranial Thermal Index (TIC) after IEC 62359 / AIUM-NEMA ODS. |
+| `compute_tic`                           | Cranial Thermal Index (TIC) after IEC 62359, as ITRUSST specifies it |
 | `css_styles_base`                       | Shared design system for all PRESTUS HTML reports. |
 | `generate_debug_report`                 | One HTML page indexing all debug outputs of a run |
 | `generate_group_report`                 | Generate a self-contained group-level HTML report |
@@ -562,6 +563,7 @@ On this page:
 | `report_styles`                         | Alternative visual skins for the PRESTUS HTML reports |
 | `risk_color`                            | Return a colour string based on a value relative to an ITRUSST risk limit |
 | `table2html`                            | Convert a MATLAB table to an HTML table element |
+| `tic_nsr_levels`                        | ITRUSST thermal-index levels and exposure times (Table 1) |
 
 #### SOURCE
 
