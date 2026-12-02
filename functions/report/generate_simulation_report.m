@@ -256,7 +256,7 @@ function html = build_safety_dashboard(csv_table, parameters, is_layered)
 % ITRUSST safety section: only metrics with a finite NSR limit, split into a
 % Mechanical (MI family) and a Thermal (temperature / dose) subgroup. The
 % informational metrics live in build_other_metrics.
-    limits = get_risk_limits(is_layered);
+    limits = get_risk_limits(is_layered, csv_table);
     metric_names = fieldnames(limits);
     [use_cem43_iso, cem43_iso_map] = local_cem43_iso(parameters);
 
@@ -298,7 +298,7 @@ end
 function html = build_other_metrics(csv_table, parameters, is_layered)
 % Informational exposure metrics (no ITRUSST NSR limit): TIC, ISPPA (global /
 % per tissue). Rendered as a flat grid in its own section.
-    limits = get_risk_limits(is_layered);
+    limits = get_risk_limits(is_layered, csv_table);
     metric_names = fieldnames(limits);
     [use_iso, iso_map] = local_cem43_iso(parameters);
     other_keys = {};
@@ -405,7 +405,9 @@ function s = metric_tooltip(name, info)
         case 'MI_brain', d = '<b>MI (brain)</b> &mdash; mechanical index within brain tissue.';
         case 'MI_skull', d = '<b>MI (skull)</b> &mdash; mechanical index within bone.';
         case 'MI_skin',  d = '<b>MI (skin)</b> &mdash; mechanical index within skin/scalp.';
-        case 'TIC',      d = '<b>TIC</b> &mdash; cranial Thermal Index, W<sub>0</sub>/(40&middot;D<sub>eq</sub>) per IEC&nbsp;62359. Emitted-power estimate; informational.';
+        case 'TIC',      d = ['<b>TIC</b> &mdash; cranial Thermal Index, W<sub>0</sub>/(40&middot;D<sub>eq</sub>) per IEC&nbsp;62359; ' ...
+                             'D<sub>eq</sub> = beam diameter at the outer skull surface (ITRUSST), W<sub>0</sub> modelled from the source ' ...
+                             '(not measured), averaged over at most 30&nbsp;s. Limit: highest TI within the ITRUSST exposure-time levels for this protocol.'];
         case 'Isppa',       d = '<b>I<sub>SPPA</sub></b> &mdash; spatial-peak pulse-average intensity (global).';
         case 'Isppa_brain', d = '<b>I<sub>SPPA</sub> (brain)</b> &mdash; spatial-peak pulse-average intensity in brain.';
         case 'Isppa_skull', d = '<b>I<sub>SPPA</sub> (skull)</b> &mdash; spatial-peak pulse-average intensity in bone.';
@@ -435,7 +437,7 @@ function html = build_safety_banner(csv_table, parameters, is_layered)
 % Overall verdict against the finite ITRUSST NSR reference levels, with tallies.
 % Metrics above a reference level trigger a 'review' state (inspect adherence to
 % the applicable NSR criteria), not a hard fail.
-    limits = get_risk_limits(is_layered);
+    limits = get_risk_limits(is_layered, csv_table);
     [use_iso, iso_map] = local_cem43_iso(parameters);
     names = fieldnames(limits);
     nGreen = 0; nAmber = 0; nRed = 0; over_labels = {};
@@ -2013,7 +2015,7 @@ function html = build_acoustic_section(csv_table, parameters, subject_id, medium
     % CSV table with color coding
     if ~isempty(csv_table)
         if is_layered
-            limits = get_risk_limits(is_layered);
+            limits = get_risk_limits(is_layered, csv_table);
             acoustic_cols = get_acoustic_columns();
             html = [html table2html(csv_table, limits, acoustic_cols)];
             html = [html build_aircav_box(csv_table)];
@@ -2201,7 +2203,7 @@ function html = build_thermal_section(csv_table, parameters, subject_id, medium,
     % CSV thermal columns with color coding
     if ~isempty(csv_table)
         if is_layered
-            limits = get_risk_limits(is_layered);
+            limits = get_risk_limits(is_layered, csv_table);
             thermal_cols = get_thermal_columns();
         else
             thermal_cols = get_thermal_columns_water();
@@ -2541,7 +2543,7 @@ function html = build_toc(parameters, is_layered, extra_html)
     try
         if isfield(parameters.io, 'filename_table') && isfile(parameters.io.filename_table)
             csv_table = read_metrics_table(parameters.io.filename_table);
-            limits = get_risk_limits(is_layered);   % global-only limits for water runs
+            limits = get_risk_limits(is_layered, csv_table);   % global-only limits for water runs
             worst = 'green';
             metric_names = fieldnames(limits);
             for i = 1:length(metric_names)

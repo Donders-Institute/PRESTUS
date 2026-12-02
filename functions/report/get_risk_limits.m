@@ -1,4 +1,4 @@
-function limits = get_risk_limits(is_layered)
+function limits = get_risk_limits(is_layered, metrics)
 % GET_RISK_LIMITS  Return ITRUSST consensus non-significant risk limits
 %
 % Returns a struct of acoustic and thermal safety limits based on the
@@ -8,9 +8,14 @@ function limits = get_risk_limits(is_layered)
 %
 % Use as:
 %   limits = get_risk_limits(is_layered)
+%   limits = get_risk_limits(is_layered, metrics)
 %
 % Input:
 %   is_layered - true for tissue-specific limits, false for global-only (default: true)
+%   metrics    - metrics table of the run (READ_METRICS_TABLE), optional. Its
+%                TIC_limit column (ACOUSTIC_ANALYSIS, TIC_NSR_LEVELS) sets the TIC
+%                limit: the highest TI within the ITRUSST exposure-time levels for
+%                the run's exposure. Without it the TIC limit is Inf (informational).
 %
 % Output:
 %   limits - struct with fields MI_tc, MI_brain, Isppa, Ispta, etc.
@@ -19,6 +24,15 @@ function limits = get_risk_limits(is_layered)
 
     arguments
         is_layered (1,1) logical = true
+        metrics = table()
+    end
+
+    tic_limit = Inf;
+    if istable(metrics) && ismember('TIC_limit', metrics.Properties.VariableNames)
+        v = metrics.TIC_limit;
+        if isnumeric(v) && ~isempty(v) && isfinite(v(end))
+            tic_limit = double(v(end));
+        end
     end
 
     if ~is_layered
@@ -29,7 +43,7 @@ function limits = get_risk_limits(is_layered)
         % Safety board can show both MI tiles side by side; with no MI_tc
         % column in a water-medium CSV it naturally renders as N/A (gray).
         limits.MI_tc = struct('label', 'MI (transcranial)', 'limit', 1.9, 'unit', '');
-        limits.TIC   = struct('label', 'Cranial TI (TIC)', 'limit', Inf, 'unit', '');
+        limits.TIC   = struct('label', 'Cranial TI (TIC)', 'limit', tic_limit, 'unit', '');
         return
     end
 
@@ -46,8 +60,9 @@ function limits = get_risk_limits(is_layered)
     % MI_skull / MI_skin are written to the CSV but not reported
     % (REPORT_HIDDEN_COLUMNS): the ITRUSST mechanical criterion is MI_tc.
 
-    % Cranial Thermal Index (IEC 62359) — informational, no hard ITRUSST limit
-    limits.TIC      = struct('label', 'Cranial TI (TIC)',  'limit', Inf, 'unit', '');
+    % Cranial Thermal Index (IEC 62359): ITRUSST TI level for the run's exposure
+    % (Table 1, one of four alternative thermal criteria); Inf when unknown
+    limits.TIC      = struct('label', 'Cranial TI (TIC)',  'limit', tic_limit, 'unit', '');
 
     % Temperature rise (ITRUSST: <= 2 °C)
     limits.riseT_brain = struct('label', 'Temp rise (brain)', 'limit', 2.0, 'unit', [char(176) 'C']);

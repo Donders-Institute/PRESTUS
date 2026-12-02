@@ -66,7 +66,10 @@ Focal distances come in two references: columns ending in `_ep_mm` count from th
     | `Ipa_target_radius` | W/cm² | Mean IPA within a sphere of radius `analysis.focus_area_radius` mm centred on the target |
     | `trans_pos_vox` | voxels | Transducer position in simulation grid coordinates |
     | `focus_pos_vox` | voxels | Target focus position in simulation grid coordinates |
-    | `TIC` | none | Cranial thermal index |
+    | `TIC` | none | Cranial thermal index, W<sub>0</sub>/(40 mW/cm · D<sub>eq</sub>) (IEC 62359, with the ITRUSST inputs). W<sub>0</sub> is modelled from the source pressure, not measured, and averaged over the exposure with a window of at most 30 s |
+    | `TIC_Deq_mm` | mm | D<sub>eq</sub> of the TIC: diameter of the cone from the aperture rim to the focus where the beam axis enters the skull; the aperture diameter when the axis meets no skull |
+    | `TIC_limit` | none | Highest TIC within the ITRUSST exposure-time levels for the protocol's exposure (`timing.ptrd`, else `timing.ptd` for a single train); Inf when the exposure is unknown |
+    | `TIC_max_exposure_s` | s | Longest exposure ITRUSST allows at this TIC; Inf up to TIC 1.5, 0 above 6 |
     | `freefield_isppa_wcm2` | W/cm² | Free-water I<sub>SPPA</sub> of the same drive (layered and phantom simulations) |
 
     Water/free-field simulations also include `Psptp` (spatial peak temporal peak pressure), `Ptp_target` (temporal peak pressure at the target) and `MI` (global mechanical index from peak rarefaction pressure, unitless; [ITRUSST](https://itrusst.org/) limit 1.9, labelled "MI (free water)" in the report). They also include the ITRUSST focal metrics (`focal_vol_3dB_mm3`, `focal_vol_6dB_mm3`, `focal_centroid_3dB_bowl_mm`, `focal_centroid_3dB_ep_mm`, `focal_flhm_center_bowl_mm`, `focal_flhm_center_ep_mm`, `focal_fwhm_axial_mm`, `focal_fwhm_lateral_min_mm`, `focal_fwhm_lateral_max_mm`), computed beyond the transducer exit plane.
@@ -153,5 +156,6 @@ The HTML report flags each metric against the ITRUSST consensus non-significant 
 | CEM43 (brain) (c) | 2 min |
 | CEM43 (skull) (c) | 16 min |
 | CEM43 (skin) (c) | 21 min |
+| Cranial thermal index (d) | exposure time per TIC level: 80 min (1.5–2.0], 40 min (2.0–2.5], 10 min (2.5–3.0], 160 s (3.0–4.0], 40 s (4.0–5.0], 10 s (5.0–6.0] |
 
-For thermal estimates, non-significant risk can be characterised by a, b, or c. These limits are for quick reference. Always check the original reference and possible consensus updates. PRESTUS does not make independent recommendations.
+For thermal estimates, non-significant risk can be characterised by a, b, c, or d. The report compares `TIC` with `TIC_limit`, the highest TIC whose exposure time covers the protocol. These limits are for quick reference. Always check the original reference and possible consensus updates. PRESTUS does not make independent recommendations.

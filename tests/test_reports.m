@@ -72,6 +72,8 @@ classdef (SharedTestFixtures = {prestus_paths}, TestTags = {'unit'}) test_report
             tc.verifySubstring(info.note, 'source intensity');
             [~, info2] = compute_tic(p, tr, 20, 2);
             tc.verifyEqual(info2.W0_mW, 4 * info.W0_mW, 'RelTol', 1e-12);
+            % repeating trains of unknown total duration: largest share of a 30 s window
+            % (ITRUSST), not the whole-period duty 0.2 * 20/40
             p.timing.ptd = 20; p.timing.ptri = 40;
             [~, info3] = compute_tic(p, tr, 20);
             tc.verifyEqual(info3.duty_cycle, 0.1, 'AbsTol', 1e-12);
@@ -158,6 +160,22 @@ classdef (SharedTestFixtures = {prestus_paths}, TestTags = {'unit'}) test_report
             iMI = strfind(txt, 'MI (transcranial)'); iTIC = strfind(txt, 'Cranial TI (TIC)');
             tc.verifyTrue(iMI(1) > iSafety(1) && iMI(1) < iOther(1), 'MI should be in the Safety section');
             tc.verifyTrue(iTIC(1) > iOther(1), 'TIC should be in the Other section');
+        end
+
+        function test_tic_limit_moves_tic_to_safety(tc)
+            % With the ITRUSST exposure level in the CSV (TIC_limit), TIC is a
+            % limited thermal metric: its tile moves from Other to Safety and
+            % shows the limit. Without the column it stays informational
+            % (test_subject_report_generates, the negative control).
+            p = local_make_subject_params(tc.tmp);
+            T = readtable(p.io.filename_table, 'VariableNamingRule', 'preserve');
+            T.TIC_limit = 4.0;
+            writetable(T, p.io.filename_table);
+            txt = fileread(generate_simulation_report(p));
+            iSafety = strfind(txt, 'id="safety"'); iOther = strfind(txt, 'id="other"');
+            iTIC = strfind(txt, 'Cranial TI (TIC)');
+            tc.verifyTrue(iTIC(1) > iSafety(1) && iTIC(1) < iOther(1), 'TIC should be in the Safety section');
+            tc.verifyTrue(contains(txt, 'NSR limit: 4 '), 'TIC tile should show its limit');
         end
 
         function test_methods_text_is_manuscript_ready(tc)

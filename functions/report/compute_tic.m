@@ -1,18 +1,23 @@
-function [tic_val, info] = compute_tic(parameters, transducer, Isppa_ref_Wcm2, scale_p)
-% COMPUTE_TIC  Cranial Thermal Index (TIC) after IEC 62359 / AIUM-NEMA ODS.
+function [tic_val, info] = compute_tic(parameters, transducer, Isppa_ref_Wcm2, scale_p, opts)
+% COMPUTE_TIC  Cranial Thermal Index (TIC) after IEC 62359, as ITRUSST specifies it
 %
 %   TIC = W0 / (C_TIC * D_eq)
 %       C_TIC = 40 mW/cm   (cranial-bone constant, IEC 62359)
 %       W0    = time-averaged emitted acoustic power [mW]
 %       D_eq  = equivalent aperture diameter [cm]
 %
-% TIC is reported as an INFORMATIONAL index: ITRUSST (Aubry et al., 2025)
-% bases non-significant-risk on temperature rise, absolute temperature and
-% CEM43 rather than the output-display thermal indices, so there is no hard
-% TIC limit. The value is provided for cross-referencing with device output.
+% ITRUSST (Aubry et al., 2025, section 2.2.2) adapts two inputs to TUS:
+%   D_eq  the beam diameter on the outer skull surface (Fig. 1), passed in
+%         as opts.Deq_mm (TIC_BEAM_DIAMETER_MM); without it, or when the beam
+%         meets no skull, the transducer aperture diameter is used.
+%   W0    averaged over the exposure, with an averaging window of at most
+%         30 s (see DUTY CYCLE below).
+% TI is one of four alternative ITRUSST thermal criteria: TIC_NSR_LEVELS
+% gives the exposure time allowed per TI level (Table 1).
 %
 % W0 MODEL (isolated in the local function estimate_W0_mW below):
-%   PRESTUS does not store emitted acoustic power, so W0 is estimated from
+%   ITRUSST asks for the measured output power (IEC 62359), normally from the
+%   manufacturer. PRESTUS has no measured power, so W0 is MODELLED from
 %   the source definition:
 %       W0 = sum_i (scale_p * elem_p_amp_i)^2 / (2 rho c) * A_i * ramp * duty_cycle
 %   i.e. the plane-wave source intensity of each element (water rho and c
@@ -29,12 +34,17 @@ function [tic_val, info] = compute_tic(parameters, transducer, Isppa_ref_Wcm2, s
 %   overestimates W0 by about the focusing gain and is only an upper bound.
 %   info.note records which model ran.
 %
-% DUTY CYCLE: pulse duty (timing.dc, or pd/pri) times pulse-train duty
-% (ptd/ptri) when both are defined; 1 (continuous) when nothing is defined.
+% DUTY CYCLE: pulse duty (timing.dc, or pd/pri) times the largest fraction
+% of an averaging window that pulse trains (ptd every ptri) fill. The window
+% is 30 s, or the exposure when that is shorter (ITRUSST: average over the
+% exposure, window at most 30 s). Exposure = timing.ptrd, else one train
+% (ptd) when trains do not repeat (no ptri > ptd); unknown otherwise, which
+% keeps the 30 s window. 1 (continuous) when nothing is defined.
 %
 % Use as:
 %   [tic_val, info] = compute_tic(parameters, parameters.transducer(1), results.Isppa)
 %   [tic_val, info] = compute_tic(parameters, parameters.transducer(1), results.Isppa, scale_p)
+%   [tic_val, info] = compute_tic(..., scale_p, 'Deq_mm', deq_mm)
 %
 % Input:
 %   parameters     - PRESTUS parameters (used for the duty cycle)
@@ -42,39 +52,52 @@ function [tic_val, info] = compute_tic(parameters, transducer, Isppa_ref_Wcm2, s
 %   Isppa_ref_Wcm2 - reference spatial-peak pulse-average intensity [W/cm^2]
 %   scale_p        - pressure factor of ISPPA targeting (sensor_data.isppa_scale_p);
 %                    default 1 (the field as simulated)
+%   'Deq_mm'       - beam diameter on the outer skull surface [mm]
+%                    (TIC_BEAM_DIAMETER_MM); NaN (default) = aperture diameter
 %
 % Output:
 %   tic_val - cranial thermal index [-], or NaN if inputs are unavailable
-%   info    - struct with fields W0_mW, Deq_cm, duty_cycle, note (provenance)
+%   info    - struct with fields W0_mW, Deq_cm, Deq_source, duty_cycle,
+%             window_s, exposure_s, note (provenance)
 %
-% See also: GENERATE_SIMULATION_REPORT, GET_RISK_LIMITS, ACOUSTIC_ANALYSIS
+% See also: TIC_BEAM_DIAMETER_MM, TIC_NSR_LEVELS, GET_RISK_LIMITS, ACOUSTIC_ANALYSIS
 
     arguments
         parameters       (1,1) struct
         transducer       (1,1) struct
         Isppa_ref_Wcm2   (1,1) double
         scale_p          (1,1) double = 1
+        opts.Deq_mm      (1,1) double = NaN
     end
 
     C_TIC   = 40;  % mW/cm  (IEC 62359 cranial constant)
     tic_val = NaN;
-    info    = struct('W0_mW', NaN, 'Deq_cm', NaN, 'duty_cycle', NaN, 'note', '');
+    info    = struct('W0_mW', NaN, 'Deq_cm', NaN, 'Deq_source', '', 'duty_cycle', NaN, ...
+                     'window_s', NaN, 'exposure_s', NaN, 'note', '');
 
-    % --- equivalent aperture diameter D_eq ---
-    Deq_mm = local_aperture_mm(transducer);
-    if isnan(Deq_mm) || Deq_mm <= 0
+    % --- equivalent aperture diameter D_eq (ITRUSST: beam at the outer skull surface) ---
+    aperture_mm = local_aperture_mm(transducer);
+    if isnan(aperture_mm) || aperture_mm <= 0
         info.note = 'TIC unavailable: transducer aperture diameter not found';
         return
+    end
+    if isfinite(opts.Deq_mm) && opts.Deq_mm > 0
+        Deq_mm = opts.Deq_mm;
+        info.Deq_source = 'beam at outer skull surface';
+    else
+        Deq_mm = aperture_mm;
+        info.Deq_source = 'transducer aperture';
     end
     Deq_cm = Deq_mm / 10;
     info.Deq_cm = Deq_cm;
 
-    % --- duty cycle (time-average factor) ---
-    dc = local_duty_cycle(parameters);
+    % --- duty cycle (time-average factor over a window of at most 30 s) ---
+    [dc, info.window_s, info.exposure_s] = local_duty_cycle(parameters);
     info.duty_cycle = dc;
 
     % --- emitted time-averaged acoustic power W0 (see W0 MODEL above) ---
-    [W0_mW, note] = estimate_W0_mW(parameters, transducer, Isppa_ref_Wcm2, Deq_cm, dc, scale_p);
+    % (emitting area from the transducer aperture, not from D_eq)
+    [W0_mW, note] = estimate_W0_mW(parameters, transducer, Isppa_ref_Wcm2, aperture_mm / 10, dc, scale_p);
     info.W0_mW = W0_mW;
     info.note  = note;
     if isnan(W0_mW)
@@ -126,11 +149,13 @@ function f = local_ramp_factor(p)
 end
 
 % ------------------------------------------------------------------------
-function dc = local_duty_cycle(p)
-% Time-average factor in [0,1]: pulse duty (dc, or pd/pri) times pulse-train
-% duty (ptd/ptri) from the same struct. Defaults to 1 (continuous) when no
-% pulsing is defined.
-    dc = 1;
+function [dc, window_s, exposure_s] = local_duty_cycle(p)
+% Time-average factor in [0,1] over the ITRUSST averaging window: pulse duty
+% (dc, or pd/pri) times the largest fraction of the window that pulse trains
+% (ptd every ptri) fill. Window = min(30 s, exposure). Defaults to 1
+% (continuous) when no pulsing is defined.
+    MAX_WINDOW_S = 30;   % ITRUSST: averaging window at most 30 s (skull diffusion time)
+    dc = 1; window_s = MAX_WINDOW_S; exposure_s = NaN;
     srcs = {};
     if isfield(p, 'timing')  && isstruct(p.timing),  srcs{end+1} = p.timing;  end
     if isfield(p, 'thermal') && isstruct(p.thermal), srcs{end+1} = p.thermal; end
@@ -141,11 +166,44 @@ function dc = local_duty_cycle(p)
             pulse = s.dc;
         end
         if isnan(pulse), continue; end
-        train = local_ratio(s, 'ptd', 'ptri');
-        if isnan(train), train = 1; end
-        dc = pulse * train;
+        exposure_s = local_exposure_s(s);   % NaN: window stays 30 s
+        if isfinite(exposure_s)
+            window_s = min(MAX_WINDOW_S, exposure_s);
+        end
+        dc = pulse * local_train_fraction(s, window_s);
         return
     end
+end
+
+% ------------------------------------------------------------------------
+function e = local_exposure_s(s)
+% Exposure duration [s]: ptrd (pulse trains repeated for ptrd); else one
+% train (ptd) when trains do not repeat (no ptri > ptd); NaN otherwise
+% (repeating trains of unknown total duration).
+    e = NaN;
+    if local_pos(s, 'ptrd')
+        e = double(s.ptrd);
+    elseif local_pos(s, 'ptd') && ~(local_pos(s, 'ptri') && s.ptri > s.ptd)
+        e = double(s.ptd);
+    end
+end
+
+function tf = local_pos(s, f)
+    tf = isfield(s, f) && isnumeric(s.(f)) && isscalar(s.(f)) && s.(f) > 0;
+end
+
+% ------------------------------------------------------------------------
+function f = local_train_fraction(s, window_s)
+% Largest fraction of a window_s window that trains of length ptd, repeated
+% every ptri, fill (the window starts at a train onset). 1 when trains are
+% undefined or fill their whole interval.
+    f = 1;
+    if ~(isfield(s, 'ptd') && isfield(s, 'ptri')), return; end
+    ptd = double(s.ptd); ptri = double(s.ptri);
+    if ~(isscalar(ptd) && isscalar(ptri) && ptd > 0 && ptri > ptd), return; end
+    n_full = floor(window_s / ptri);
+    on_s = n_full * ptd + min(ptd, window_s - n_full * ptri);
+    f = min(1, on_s / window_s);
 end
 
 % ------------------------------------------------------------------------
@@ -172,7 +230,7 @@ function [W0_mW, note] = estimate_W0_mW(parameters, tr, Isppa_Wcm2, Deq_cm, dc, 
     if ~isnan(P_pulse_W)
         % elem_p_amp is the peak amplitude: a ramp lowers the pulse-average power
         W0_mW = P_pulse_W * local_ramp_factor(parameters) * dc * 1000;
-        note  = 'W0 = source intensity (elem_p_amp^2/2rhoc, ISPPA-scaled) * element area * ramp * duty_cycle (informational)';
+        note  = 'W0 modelled (not measured): source intensity (elem_p_amp^2/2rhoc, ISPPA-scaled) * element area * ramp * duty_cycle';
         return
     end
     if isnan(Isppa_Wcm2)
@@ -182,7 +240,7 @@ function [W0_mW, note] = estimate_W0_mW(parameters, tr, Isppa_Wcm2, Deq_cm, dc, 
     area_cm2   = pi * (Deq_cm / 2)^2;             % geometric aperture area [cm^2]
     W0_pulse_W = Isppa_Wcm2 * area_cm2;           % pulse-average power [W] (upper bound)
     W0_mW      = W0_pulse_W * dc * 1000;          % time-averaged power [mW]
-    note = 'W0 ~ Isppa_peak * aperture_area * duty_cycle (fallback: no elem_p_amp; upper bound; informational)';
+    note = 'W0 modelled (not measured): Isppa_peak * aperture_area * duty_cycle (fallback without elem_p_amp; upper bound)';
 end
 
 % ------------------------------------------------------------------------

@@ -296,13 +296,23 @@ end
     real_focal_distance_bowl = dist_mm(results.max_isppa_eplane_pos, trans_pos); % bowl apex
     real_focal_distance_ep   = dist_mm(results.max_isppa_eplane_pos, exit_plane_pos); % exit plane
 
-    % [3b] cranial Thermal Index (IEC 62359), informational. The emitted-power
-    % derivation is an explicit assumption isolated in compute_tic.m.
+    % [3b] cranial Thermal Index (IEC 62359, ITRUSST inputs). D_eq is the beam
+    % diameter on the outer skull surface (TIC_BEAM_DIAMETER_MM; the aperture
+    % when the beam axis meets no skull); W0 is modelled in compute_tic.m.
+    % TIC_limit is the highest TI within the ITRUSST exposure-time levels for
+    % this protocol's exposure; TIC_max_exposure_s the time allowed at TIC.
     tic_scale_p = 1;   % ISPPA targeting scaled the field, not elem_p_amp (APPLY_ISPPA_SCALING)
     if isfield(sensor_data, 'isppa_scale_p') && isfinite(double(sensor_data.isppa_scale_p))
         tic_scale_p = double(sensor_data.isppa_scale_p);
     end
-    results.TIC = compute_tic(parameters, tr, results.Isppa, tic_scale_p);
+    tic_skull = [];
+    if isfield(mask, 'skull'), tic_skull = mask.skull; end
+    results.TIC_Deq_mm = tic_beam_diameter_mm(tr, trans_pos, focus_pos, tic_skull, ...
+                                              parameters.grid.resolution_mm);
+    [results.TIC, tic_info] = compute_tic(parameters, tr, results.Isppa, tic_scale_p, ...
+                                          'Deq_mm', results.TIC_Deq_mm);
+    results.TIC_Deq_mm = tic_info.Deq_cm * 10;          % as used (aperture when no skull)
+    [results.TIC_limit, results.TIC_max_exposure_s] = tic_nsr_levels(tic_info.exposure_s, results.TIC);
 
     % Layer-specific outcomes (in case a layered simulation)
     if contains(parameters.simulation.medium, {'layered'; 'phantom'})
@@ -459,6 +469,7 @@ end
             'focal_flhm_center_bowl_mm', 'focal_flhm_center_ep_mm', ...
             'freefield_isppa_wcm2', 'TIC', ...
             'focal_fwhm_axial_mm', 'focal_fwhm_lateral_min_mm', 'focal_fwhm_lateral_max_mm'});
+        T = add_tic_columns(T, results);
         if ~isempty(aircav)
             T.aircav_n_vox              = aircav.n_vox;
             T.Psptp_aircav              = aircav.Psptp_aircav;
@@ -499,7 +510,7 @@ end
         highlighted_pos = results.max_isppa_eplane_pos;
         Isptp_val = results.Isptp;
         Ispta_val = NaN; if isfield(results, 'Ispta'), Ispta_val = results.Ispta; end
-        writetable(table(parameters.subject_id, freq_Hz, ...
+        writetable(add_tic_columns(table(parameters.subject_id, freq_Hz, ...
             Isptp_val, results.Isppa, Ispta_val, results.Isppa_after_exit_plane, ...
             results.Psptp, results.MI, results.Ptp_target, real_focal_distance_bowl, trans_pos, focus_pos, ...
             results.Ipa_target, results.Ipa_target_radius, ...
@@ -518,7 +529,7 @@ end
             'focal_centroid_3dB_bowl_mm', 'focal_centroid_3dB_ep_mm', ...
             'real_focal_distance_ep_mm', ...
             'focal_flhm_center_bowl_mm', 'focal_flhm_center_ep_mm', 'TIC', ...
-            'focal_fwhm_axial_mm', 'focal_fwhm_lateral_min_mm', 'focal_fwhm_lateral_max_mm'}), ...
+            'focal_fwhm_axial_mm', 'focal_fwhm_lateral_min_mm', 'focal_fwhm_lateral_max_mm'}), results), ...
         parameters.io.filename_table);
     end
 
@@ -696,6 +707,14 @@ function m = aircav_check(parameters, acoustic_pressure, aircav_mask, p_ref)
              'of this energy, so the intracranial field is overestimated. Consider another placement.'], ...
             m.rel_db, 100 * m.beam_frac_max);
     end
+end
+
+function T = add_tic_columns(T, results)
+% TIC inputs and ITRUSST exposure levels, placed right after the TIC column.
+    T.TIC_Deq_mm         = results.TIC_Deq_mm;
+    T.TIC_limit          = results.TIC_limit;
+    T.TIC_max_exposure_s = results.TIC_max_exposure_s;
+    T = movevars(T, {'TIC_Deq_mm', 'TIC_limit', 'TIC_max_exposure_s'}, 'After', 'TIC');
 end
 
 function focal_reference = focal_reference_from_parameters(parameters)
