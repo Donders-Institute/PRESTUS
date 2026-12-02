@@ -1202,6 +1202,26 @@ def _chunked_conservative_forward(omega, gmres_restart, gmres_maxiter, gmres_tol
     return forward
 
 
+def _helmholtz_dft_start(record_start, Nt, dt, freq_hz):
+    """First sample (0-based) of the window the Helmholtz source DFT uses.
+
+    A caller-given steady-state window (record_start > 0) is kept. Without one
+    (record_start == 0), the DFT would span the cosine start-up ramp and a
+    non-integer number of periods: at 59.3 periods the drive amplitude came out
+    0.85 of its true value (scalloping plus ramp). Fall back to the largest
+    whole number of periods that fits in the second half of the signal.
+    """
+    record_start = int(record_start)
+    if record_start > 0:
+        return record_start
+    samples_per_period = 1.0 / (freq_hz * dt)
+    n_periods = int(np.floor((Nt / 2) / samples_per_period))
+    if n_periods < 1:
+        return 0
+    n_win = int(round(n_periods * samples_per_period))
+    return max(0, Nt - n_win)
+
+
 def run_helmholtz(inp, gmres_restart=10, gmres_maxiter=1000, gmres_tol=1e-3, debug=False,
                   helmholtz_operator='conservative'):
     """
@@ -1265,7 +1285,7 @@ def run_helmholtz(inp, gmres_restart=10, gmres_maxiter=1000, gmres_tol=1e-3, deb
     # number of cycles of freq_hz.
     Nt = inp['Nt']
     dt = inp['dt']
-    record_start = inp['record_start_index']
+    record_start = _helmholtz_dft_start(inp['record_start_index'], Nt, dt, freq_hz)
     source_p = inp['source_p'][:, record_start:]      # [N_src or 2 (factored) x Nt_steady]
     Nt_steady = source_p.shape[1]
     if record_start > 0:

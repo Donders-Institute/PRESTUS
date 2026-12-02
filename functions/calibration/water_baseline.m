@@ -28,7 +28,8 @@ function [freefield_isppa_wcm2, freefield_axial] = water_baseline(parameters, kg
 %                     acoustic_backend            - (optional) 'jwave' to use jwave
 %   kgrid         - kWaveGrid object from source_sensor_setup
 %   source        - k-Wave source struct from source_sensor_setup
-%   sensor        - k-Wave sensor struct from source_sensor_setup (unused for jwave)
+%   sensor        - k-Wave sensor struct from source_sensor_setup (jwave: its
+%                   record_start_index sets the steady-state window, as in the head run)
 %   source_labels - (optional) element label grid; passed to jwave_wrapper for provenance
 %
 % Output:
@@ -85,11 +86,14 @@ end
     if use_jwave
         %% jwave baseline path
         % Use the same jwave solver as the tissue simulation so the free-water
-        % ISPPA is produced by an identical forward model.
+        % ISPPA is produced by an identical forward model. The sensor carries
+        % the steady-state window (record_start_index): without it the
+        % Helmholtz source DFT spans the start-up ramp and a non-integer number
+        % of periods, which underestimated the drive by ~15 % in pressure.
         bp.simulation.medium = 'water';   % tag the output file as a water run
         fprintf('Running free-water baseline simulation (jwave / %s)...\n', ...
             char(get_jwave_solver(bp)));
-        sensor_data_baseline = jwave_wrapper(bp, kgrid, water_medium, source, source_labels);
+        sensor_data_baseline = jwave_wrapper(bp, kgrid, water_medium, source, source_labels, sensor);
     else
         %% k-Wave baseline path (default)
         % grid.water_baseline_grid 'beam' (default): only the box around the

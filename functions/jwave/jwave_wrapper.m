@@ -119,8 +119,8 @@ end
 % window that k-Wave and jwave's time-domain solvers already use for
 % p_max_all/p_min_all. The Helmholtz solver's source-amplitude DFT uses the
 % same window (see run_jwave_sim.py:run_helmholtz) so all three jwave solvers
-% share one definition of "steady state". Falls back to 1 (use the whole
-% signal) for callers that don't pass sensor (standalone or benchmark calls).
+% share one definition of "steady state". Falls back to 1 for callers that
+% don't pass sensor; run_jwave_sim.py then uses a trailing whole-period window.
 record_start_index = 1;
 if isfield(sensor, 'record_start_index') && ~isempty(sensor.record_start_index)
     record_start_index = sensor.record_start_index;
