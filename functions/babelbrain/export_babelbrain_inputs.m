@@ -331,7 +331,9 @@ fprintf(fid, 'target:       %s\n', target);
 fprintf(fid, 'tx_system:    %s\n', bb.tx_system);
 fprintf(fid, 'freq_hz:      %g\n', freq_hz);
 fprintf(fid, 'ppw:          %d\n', ppw_use);
-fprintf(fid, 'res_mm:       %g\n', res_mm);
+fprintf(fid, 'babelbrain_step_mm: %.4f  # BabelBrain''s spatial step, SmallestSOS / (freq x PPW)\n', ...
+    babelbrain_grid_step_mm(parameters, freq_hz, ppw_use));
+fprintf(fid, 'prestus_res_mm: %g  # PRESTUS grid; the BabelBrain field is resampled to it\n', res_mm);
 fprintf(fid, 'computing_backend: %d\n', bb.computing_backend);
 fprintf(fid, 'device_name:  %s\n', bb.device_name);
 fprintf(fid, 'tx_mech_adjust_z_m: %.6f  # total = %.1f mm placement corr (%s) + %.1f mm user\n', ...

@@ -176,6 +176,19 @@ elseif exist(filename_sensor_data, 'file')
             mat2str(size(source_labels)), mat2str(size(sensor_data.p_max_all)));
         source_labels = zeros(size(sensor_data.p_max_all), 'like', source_labels);
     end
+    % BabelBrain simulates its own medium: the run's acoustic property maps record
+    % that medium, not the PRESTUS maps the medium stage wrote (fresh or cached field)
+    if isstruct(sensor_data) && isfield(sensor_data, 'babelbrain_medium') ...
+            && strcmp(parameters.simulation.medium, 'layered') ...
+            && ~(isfield(parameters.modules, 'run_nifti_creation') && parameters.modules.run_nifti_creation == 0) ...
+            && should_save_output(parameters.io, 'save_property_maps')
+        try
+            babelbrain_property_maps(parameters, planimg, kwave_medium, sensor_data.babelbrain_medium);
+        catch ME
+            warning('acoustic_stage:babelbrainPropertyMaps', ...
+                'Could not write the BabelBrain property maps: %s', ME.message);
+        end
+    end
 
 else
     disp('No acoustic simulation available or requested ... skipping analysis')

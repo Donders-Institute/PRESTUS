@@ -92,8 +92,10 @@ end
 
     % Itp: intensity at temporal peak — p²/(2ρc) at each voxel [W/cm²].
     % Derived directly from the peak pressure field; no pulse-envelope correction.
-    acoustic_Itp = acoustic_pressure.^2 ./ ...
-        (2 * (kwave_medium.sound_speed .* kwave_medium.density)) .* 1e-4;
+    % rho*c of the medium the field was solved on: for BabelBrain, its own material
+    % table inside its domain (read_babelbrain_output), not the PRESTUS maps.
+    rho_c = medium_rho_c(kwave_medium, sensor_data, size(acoustic_pressure));
+    acoustic_Itp = acoustic_pressure.^2 ./ (2 * rho_c) .* 1e-4;
 
     results.Isptp = max(acoustic_Itp(:)); % spatial-peak temporal-peak intensity [W/cm²]
 
@@ -124,7 +126,7 @@ end
     % which is the sum of the tones' intensities (COMBINE_ASYNC_INTENSITY).
     if isfield(sensor_data, 'p_intensity_equiv') && ~isempty(sensor_data.p_intensity_equiv)
         p_i_eq = gather(double(sensor_data.p_intensity_equiv));
-        acoustic_Ipa = p_i_eq.^2 ./ (2 * (kwave_medium.sound_speed .* kwave_medium.density)) .* 1e-4 * ramp_f;
+        acoustic_Ipa = p_i_eq.^2 ./ (2 * rho_c) .* 1e-4 * ramp_f;
         clear p_i_eq
         fprintf('[acoustic_analysis] Ipa from the summed intensities of the transducers firing together.\n');
     end
@@ -246,7 +248,7 @@ end
             && ~isempty(sensor_data.babelbrain_material_map) ...
             && isequal(size(sensor_data.babelbrain_material_map), size(acoustic_Ipa))
         mask = bb_tissuemask_binary(sensor_data.babelbrain_material_map);
-        fprintf(['[acoustic_analysis] Tissue masks from BabelBrain material map ' ...
+        fprintf(['[acoustic_analysis] Tissue masks from BabelBrain material map (label path) ' ...
             '(the exact mask the field was solved on; matches medium_masks to ' ...
             'within the label-resample round-trip).\n']);
     else
@@ -775,3 +777,20 @@ function s = vec2csvstr(v)
 end
 
 
+function rho_c = medium_rho_c(kwave_medium, sensor_data, sz)
+% Acoustic impedance map for p -> I: PRESTUS medium, replaced inside BabelBrain's
+% domain by the density and sound speed BabelBrain simulated (when carried through).
+rho_c = kwave_medium.sound_speed .* kwave_medium.density;
+if isscalar(rho_c)
+    rho_c = repmat(rho_c, sz);
+end
+if isstruct(sensor_data) && isfield(sensor_data, 'babelbrain_medium')
+    bbm = sensor_data.babelbrain_medium;
+    if isequal(size(bbm.in_domain), sz)
+        rho_c = double(rho_c);
+        rho_c(bbm.in_domain) = double(bbm.sound_speed(bbm.in_domain)) .* double(bbm.density(bbm.in_domain));
+        fprintf('[acoustic_analysis] Intensity from BabelBrain''s own density and sound speed inside its domain (%d voxels).\n', ...
+            nnz(bbm.in_domain));
+    end
+end
+end

@@ -1092,11 +1092,9 @@ sensor_data.babelbrain_version   = bb_version;
 sensor_data.focus_pos            = focus_pos;
 sensor_data.focal_length_mm      = focal_length_mm_for_resample;
 sensor_data.trans_pos            = trans_pos;   % beam-axis direction for the thermal resample
-if prestus_medium && isfield(sensor_data, 'babelbrain_material_map')
-    % Material classes, not tissues: the analysis masks the field with
-    % medium_masks, as for k-Wave (the classes come from that medium)
-    sensor_data = rmfield(sensor_data, 'babelbrain_material_map');
-end
+% babelbrain.medium 'prestus' / ct_mapping: read_babelbrain_output attaches no tissue-label
+% map (material classes or HU levels, not tissues; babelbrain_material_on_grid), so the
+% analysis masks the field with medium_masks, as for k-Wave
 
 % Derive free-water ISPPA.
 % In water medium mode, the primary simulation IS the water simulation, so

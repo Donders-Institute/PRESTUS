@@ -9,8 +9,9 @@ function isppa = babelbrain_insitu_isppa(parameters, sensor_data, kwave_medium, 
 %
 % Brain-mask precedence matches acoustic_analysis: BabelBrain's own material
 % map (sensor_data.babelbrain_material_map) first, then medium_masks. rho*c is
-% taken per voxel from kwave_medium when it matches the field grid, otherwise
-% from medium_properties.brain.
+% BabelBrain's own (sensor_data.babelbrain_medium) inside its domain, else taken
+% per voxel from kwave_medium when it matches the field grid, otherwise from
+% medium_properties.brain.
 %
 % Use as:
 %   isppa = babelbrain_insitu_isppa(parameters, sensor_data, kwave_medium, medium_masks)
@@ -68,6 +69,12 @@ end
 if isempty(rho_c)
     mp = parameters.medium_properties.brain;
     rho_c = mp.sound_speed * mp.density;
+end
+% inside BabelBrain's domain: the density and sound speed it simulated (as acoustic_analysis)
+if isfield(sensor_data, 'babelbrain_medium') && isequal(size(sensor_data.babelbrain_medium.in_domain), dims)
+    bbm = sensor_data.babelbrain_medium;
+    if isscalar(rho_c); rho_c = repmat(rho_c, dims); end
+    rho_c(bbm.in_domain) = double(bbm.sound_speed(bbm.in_domain)) .* double(bbm.density(bbm.in_domain));
 end
 
 I = p.^2 ./ (2 * rho_c) * 1e-4;   % [W/cm²]

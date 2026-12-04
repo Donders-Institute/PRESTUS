@@ -298,9 +298,11 @@ if needs_resample
         try
             mat_raw_am = double(h5read(h5_path, '/MaterialMap'));
             mat_bb_am  = permute(mat_raw_am, [3, 2, 1]);
-            sensor_data.babelbrain_material_map = resample_bb_to_prestus(mat_bb_am, ...
+            % index + 1, so that 0 marks voxels outside BabelBrain's domain (zero fill)
+            m1 = resample_bb_to_prestus(mat_bb_am + 1, ...
                 x_mm, y_mm, z_mm, planimg, parameters.grid.dims, res_mm, ...
                 focus_pos, focal_length_mm_effective, 'mode', beam_sign);
+            sensor_data = babelbrain_material_on_grid(sensor_data, m1, h5_path, ds_names, parameters);
         catch ME
             warning('read_babelbrain_output:materialMapResampleFailed', ...
                 'Could not resample /MaterialMap for tissue masking: %s', ME.message);
@@ -396,7 +398,7 @@ elseif has_params && coord_read_ok && ~isnan(dx_bb_mm)
     if any(strcmp(ds_names, 'MaterialMap'))
         try
             mat_raw_nm = double(h5read(h5_path, '/MaterialMap'));
-            sensor_data.babelbrain_material_map = permute(mat_raw_nm, [3, 2, 1]);
+            sensor_data = babelbrain_material_on_grid(sensor_data, permute(mat_raw_nm, [3, 2, 1]) + 1, h5_path, ds_names, parameters);
         catch ME
             warning('read_babelbrain_output:materialMapReadFailed', ...
                 'Could not read /MaterialMap for tissue masking: %s', ME.message);

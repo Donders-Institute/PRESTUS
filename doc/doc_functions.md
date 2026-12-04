@@ -63,9 +63,11 @@ On this page:
 | `babelbrain_grid_step_mm`               | BabelBrain's own spatial step for a run |
 | `babelbrain_insitu_isppa`               | In-brain peak ISPPA of an acoustic field, as BabelBrain's thermal Isppa input |
 | `babelbrain_match_grid`                 | Build the PRESTUS grid at BabelBrain's own step (babelbrain.match_grid) |
+| `babelbrain_material_on_grid`           | BabelBrain's material map and medium on the PRESTUS grid |
 | `babelbrain_medium_table`               | Quantise the PRESTUS acoustic medium into BabelBrain materials |
 | `babelbrain_placement_correction`       | Mechanical Tx offset that puts BabelBrain's apex at trans_pos |
 | `babelbrain_preset`                     | Resolve a BabelBrain preset from BabelBrain's transducer registry |
+| `babelbrain_property_maps`              | Write the acoustic property maps of a BabelBrain run |
 | `babelbrain_skull_elastic`              | Skull elastic properties for BabelBrain, matched to kwave_elastic |
 | `babelbrain_thermal_timing`             | Convert PRESTUS timing to BabelBrain thermal parameters |
 | `babelbrain_thermal_wrapper`            | Run BabelBrain thermal simulation and read results |

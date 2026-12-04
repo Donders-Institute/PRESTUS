@@ -136,8 +136,11 @@ function vol_out = mode_downsample(vol_bb, s1, s2, s3, t1, t2, t3, out_dims)
     % Per (cell, label) vote counts via accumarray, then argmax label per cell.
     labels = unique(lab);
     [~, lab_idx] = ismember(lab, labels);
-    counts = accumarray([grp, lab_idx], 1, [numel(cell_lin), numel(labels)]);
+    % sparse: with up to ~1000 material classes (babelbrain.medium 'prestus') a dense
+    % cells x labels count matrix would not fit in memory
+    counts = accumarray([grp, lab_idx], 1, [numel(cell_lin), numel(labels)], [], 0, true);
     [~, win_idx] = max(counts, [], 2);   % ties: lowest label index (stable)
+    win_idx = full(win_idx);
     win_label = labels(win_idx);
 
     vol_out(cell_lin) = win_label;

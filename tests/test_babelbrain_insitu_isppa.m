@@ -35,6 +35,23 @@ classdef (SharedTestFixtures = {prestus_paths}, TestTags = {'unit'}) test_babelb
             tc.verifyEqual(isppa, (2e5)^2 / (2 * 1500 * 1000) * 1e-4, 'RelTol', 1e-12);
         end
 
+        function test_babelbrain_medium_overrides_rho_c_in_domain(tc)
+            % BabelBrain's own rho*c inside its domain; the PRESTUS medium elsewhere.
+            [p, sd, masks] = tc.setup_field();
+            km.sound_speed = 1500 * ones(size(masks));
+            km.density     = 1000 * ones(size(masks));
+            in = false(size(masks)); in(:, :, 7:10) = true;   % brain peak (3,3,8) inside
+            sd.babelbrain_medium = struct('in_domain', in, ...
+                'sound_speed', 1600 * ones(size(masks), 'single'), ...
+                'density', 1100 * ones(size(masks), 'single'));
+            isppa = babelbrain_insitu_isppa(p, sd, km, masks);
+            tc.verifyEqual(isppa, (2e5)^2 / (2 * 1600 * 1100) * 1e-4, 'RelTol', 1e-6);
+            % negative control: a medium on another grid is ignored
+            sd.babelbrain_medium.in_domain = false(2, 2, 2);
+            isppa = babelbrain_insitu_isppa(p, sd, km, masks);
+            tc.verifyEqual(isppa, (2e5)^2 / (2 * 1500 * 1000) * 1e-4, 'RelTol', 1e-12);
+        end
+
         function test_no_brain_errors(tc)
             [p, sd, masks] = tc.setup_field();
             masks(:) = 1;   % water only
