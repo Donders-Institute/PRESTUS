@@ -129,25 +129,37 @@ else
     n_bowls = 1;
 end
 
-% === AUTO-PAD: guarantee every transducer centre is inside the volume ===
-% makeBowl hard-errors when the centre falls outside the grid.  This can
-% happen when head_pad_mm is insufficient for a given anatomy/placement.
-% Compute the minimum extra padding needed per face and apply it now.
-all_centres = zeros(n_bowls, 3);
+% === AUTO-PAD: every transducer, with its source spread, inside the volume ===
+% The bowl masks below (TRANSDUCER_SETUP) only see the part of a bowl inside
+% the volume, and kWaveArray drops source points outside the grid without a
+% warning: a bowl that leaves the volume would radiate from part of its
+% aperture only. Its full extent (TRANSDUCER_GRID_EXTENT) sets the padding,
+% which also keeps its centre inside (makeBowl errors otherwise).
+% This happens when head_pad_mm is insufficient for a given anatomy/placement.
+ext_lo = Inf(1, 3);
+ext_hi = -Inf(1, 3);
 for i_t_chk = 1:n_bowls
     if ~isempty(all_trans_pos_grid)
-        all_centres(i_t_chk,:) = all_trans_pos_grid(i_t_chk,:);
+        tp_c = all_trans_pos_grid(i_t_chk,:);
+        fp_c = all_focus_pos_grid(i_t_chk,:);
     else
-        all_centres(i_t_chk,:) = trans_pos_grid;
+        tp_c = trans_pos_grid;
+        fp_c = focus_pos_grid;
     end
+    % the bowl itself; its source spread is padded below once the whole
+    % bowl is in the mask (crop bounds, conditional pre-/post-padding)
+    [b_lo, b_hi] = transducer_grid_extent(parameters.transducer(i_t_chk), tp_c, fp_c, ...
+        parameters.grid.resolution_mm, parameters);
+    ext_lo = min(ext_lo, min(b_lo, floor(tp_c)));
+    ext_hi = max(ext_hi, max(b_hi, ceil(tp_c)));
 end
 cur_dims  = size(medium_masks);
-need_pre  = max(0, ceil(1 - min(all_centres, [], 1)));   % shortfall at low faces
-need_post = max(0, ceil(max(all_centres, [], 1) - cur_dims));  % shortfall at high faces
+need_pre  = max(0, ceil(1 - ext_lo));          % shortfall at low faces
+need_post = max(0, ceil(ext_hi - cur_dims));   % shortfall at high faces
 if any(need_pre > 0) || any(need_post > 0)
     need_pre_mm  = need_pre  * parameters.grid.resolution_mm;
     need_post_mm = need_post * parameters.grid.resolution_mm;
-    warning(['preproc_crop_grid: transducer centre(s) outside volume after head_pad_mm=%.1f mm. '  ...
+    warning(['preproc_crop_grid: transducer outside volume after head_pad_mm=%.1f mm. '  ...
              'Auto-adding [%d %d %d] vox pre / [%d %d %d] vox post to fit bowl. '                  ...
              '(%.1f / %.1f / %.1f mm pre; %.1f / %.1f / %.1f mm post). '                           ...
              'Consider increasing headmodel.head_pad_mm by ~%.0f mm.'], ...
@@ -181,6 +193,8 @@ if any(need_pre > 0) || any(need_post > 0)
         end
     end
 end
+fprintf('[preproc_crop_grid] whole transducer inside the volume (extent [%d %d %d] to [%d %d %d] voxels)\n', ...
+    ext_lo + need_pre, ext_hi + need_pre);
 % === END AUTO-PAD ===
 
 combinedmask = (medium_masks ~= i_water);

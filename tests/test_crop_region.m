@@ -132,6 +132,50 @@ classdef (SharedTestFixtures = {prestus_paths}, TestTags = {'unit'}) test_crop_r
             tc.verifyEqual(tp_on(1), 9);
         end
 
+        function test_bowl_leaving_volume_is_kept_whole(tc)
+            % a 30 mm bowl at the -y face, aimed along +x: its rim reaches y = -12,
+            % beyond what the source spread padding (4 voxels) covers. The grid
+            % must hold every bowl voxel (kWaveArray drops points outside it);
+            % padding for the bowl centre alone lost 8 rows of the rim
+            [p, masks, seg, bone] = crop_setup();
+            p.transducer.annular.elem_od_mm = 30;
+            p.transducer.annular.curv_radius_mm = 40;
+            p.grid.use_kWaveArray = 1;
+            tp = [3 3 30]; fp = [43 3 30];
+            ax = {[], zeros(0,3), zeros(0,3), eye(3)};
+            warning('off', 'all'); c = onCleanup(@() warning('on', 'all'));
+            [~, ~, ~, ~, p_out, tp_out, fp_out] = preproc_crop_grid(p, masks, seg, bone, tp, fp, ax{:});
+            clear c
+            n_grid = nnz(transducer_setup(p.transducer, tp_out, fp_out, p_out.grid.dims, 1, p));
+            off = [40 40 0];
+            n_full = nnz(transducer_setup(p.transducer, tp + off, fp + off, [100 100 60], 1, p));
+            tc.verifyEqual(n_grid, n_full);
+            tc.verifyGreaterThan(n_full, 0);
+        end
+
+        function test_transducer_extent_beyond_volume(tc)
+            % extent in the frame of trans_pos: negative where the bowl leaves the volume
+            [p] = crop_setup();
+            p.transducer.annular.elem_od_mm = 30;
+            p.transducer.annular.curv_radius_mm = 40;
+            [lo, hi] = transducer_grid_extent(p.transducer, [3 3 30], [43 3 30], 1, p);
+            tc.verifyLessThanOrEqual(lo(2), -11);      % rim radius 15 mm around y = 3
+            tc.verifyGreaterThanOrEqual(hi(2), 17);
+            tc.verifyGreaterThanOrEqual(lo(1), 2);     % the bowl lies in front of its apex (+x)
+            tc.verifyLessThanOrEqual(hi(1), 3 + 4);    % sag of a 15 mm radius on 40 mm: ~3 mm
+        end
+
+        function test_bowl_inside_volume_needs_no_padding(tc)
+            % negative control: the fixture's bowl lies inside the volume; no
+            % warning and the grid of test_source_margin_around_bowl
+            [p, masks, seg, bone, tp, fp] = crop_setup();
+            ax = {[], zeros(0,3), zeros(0,3), eye(3)};
+            p.grid.use_kWaveArray = 1;
+            tc.verifyWarningFree(@() preproc_crop_grid(p, masks, seg, bone, tp, fp, ax{:}));
+            [~, ~, ~, ~, ~, tp_on] = preproc_crop_grid(p, masks, seg, bone, tp, fp, ax{:});
+            tc.verifyEqual(tp_on(1), 9);
+        end
+
         function test_rotated_axes_match_rotated_head(tc)
             % the head turned 90 degrees about z with the axes turned alike gives the same box size
             [p, masks, seg, bone, tp, fp] = crop_setup();

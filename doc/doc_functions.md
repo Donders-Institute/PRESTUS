@@ -667,6 +667,7 @@ On this page:
 | `tp_select_heuristic_position`          | Select optimal transducer position and export Localite coordinates |
 | `transducer_analyze_position`           | Compute geometric and statistical measures for a transducer position |
 | `transducer_analyze_position_fast`      | GPU-accelerated transducer position analysis |
+| `transducer_grid_extent`                | Voxel bounding box of a whole transducer, also where it leaves the volume |
 | `transducer_positioning`                | Heuristic transducer placement for MNI targets |
 | `transducer_positioning_start`          | Dispatch transducer positioning to MATLAB or HPC |
 | `transducer_scalp_geometry`             | Place a transducer on the scalp with a standoff gap |
