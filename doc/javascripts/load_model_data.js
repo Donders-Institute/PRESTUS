@@ -656,40 +656,40 @@ window.PRESTUS_LOAD_MODEL = {
  "stages": {
   "head": {
    "acoustic_analysis": {
-    "exponent": 0.0,
-    "n": 427,
+    "exponent": 0.12,
+    "n": 17,
     "ratio": [
-     0.68,
-     2.11
+     0.57,
+     1.44
     ],
-    "s_1mm": 8.6
+    "s_1mm": 8.2
    },
    "medium": {
-    "exponent": 0.75,
-    "n": 428,
+    "exponent": 0.88,
+    "n": 17,
     "ratio": [
-     0.69,
-     3.93
+     0.62,
+     1.37
     ],
-    "s_1mm": 3.3
+    "s_1mm": 3.1
    },
    "nifti_acoustic": {
     "exponent": 0.0,
-    "n": 427,
+    "n": 17,
     "ratio": [
-     0.7,
-     3.21
+     0.67,
+     1.44
     ],
-    "s_1mm": 19.9
+    "s_1mm": 21.7
    },
    "nifti_medium": {
-    "exponent": 0.16,
-    "n": 428,
+    "exponent": 0.0,
+    "n": 17,
     "ratio": [
-     0.63,
-     12.7
+     0.57,
+     1.7
     ],
-    "s_1mm": 1.4
+    "s_1mm": 1.6
    },
    "nifti_thermal": {
     "exponent": 0.0,
@@ -710,13 +710,13 @@ window.PRESTUS_LOAD_MODEL = {
     "s_1mm": 31.5
    },
    "preproc": {
-    "exponent": 1.13,
-    "n": 137,
+    "exponent": 0.54,
+    "n": 17,
     "ratio": [
-     0.83,
-     2.05
+     0.55,
+     1.35
     ],
-    "s_1mm": 86.5
+    "s_1mm": 82.7
    },
    "preproc_shared": {
     "exponent": 0.0,
@@ -727,14 +727,23 @@ window.PRESTUS_LOAD_MODEL = {
     ],
     "s_1mm": 548.1
    },
-   "source": {
-    "exponent": 0.65,
-    "n": 428,
+   "report": {
+    "exponent": 0.0,
+    "n": 17,
     "ratio": [
-     0.02,
-     2.13
+     0.59,
+     1.6
     ],
-    "s_1mm": 3.6
+    "s_1mm": 2.2
+   },
+   "source": {
+    "exponent": 0.51,
+    "n": 17,
+    "ratio": [
+     0.56,
+     1.88
+    ],
+    "s_1mm": 3.4
    },
    "thermal_analysis": {
     "exponent": 0.0,

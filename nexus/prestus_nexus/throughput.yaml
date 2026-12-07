@@ -488,12 +488,6 @@ stages:
     ratio: [0.63, 1.23]
     n: 48
   - stage: 'acoustic_analysis'
-    medium: 'head'
-    s_1mm: 8.6
-    exponent: 0.0
-    ratio: [0.68, 2.11]
-    n: 427
-  - stage: 'acoustic_analysis'
     medium: 'phantom'
     s_1mm: 8.7
     exponent: 0.0
@@ -505,12 +499,6 @@ stages:
     exponent: 0.1
     ratio: [0.63, 1.7]
     n: 48
-  - stage: 'medium'
-    medium: 'head'
-    s_1mm: 3.3
-    exponent: 0.75
-    ratio: [0.69, 3.93]
-    n: 428
   - stage: 'medium'
     medium: 'phantom'
     s_1mm: 0.3
@@ -524,12 +512,6 @@ stages:
     ratio: [0.5, 1.49]
     n: 48
   - stage: 'nifti_acoustic'
-    medium: 'head'
-    s_1mm: 19.9
-    exponent: 0.0
-    ratio: [0.7, 3.21]
-    n: 427
-  - stage: 'nifti_acoustic'
     medium: 'phantom'
     s_1mm: 1.9
     exponent: 0.0
@@ -541,12 +523,6 @@ stages:
     exponent: 0.0
     ratio: [0.64, 2.02]
     n: 48
-  - stage: 'nifti_medium'
-    medium: 'head'
-    s_1mm: 1.4
-    exponent: 0.16
-    ratio: [0.63, 12.7]
-    n: 428
   - stage: 'nifti_medium'
     medium: 'phantom'
     s_1mm: 0.3
@@ -589,12 +565,6 @@ stages:
     exponent: 0.0
     ratio: [0.55, 14.35]
     n: 48
-  - stage: 'preproc'
-    medium: 'head'
-    s_1mm: 86.5
-    exponent: 1.13
-    ratio: [0.83, 2.05]
-    n: 137
   - stage: 'preproc_cached'
     medium: 'head'
     s_1mm: 1.5
@@ -620,12 +590,6 @@ stages:
     ratio: [0.24, 1.16]
     n: 213
   - stage: 'source'
-    medium: 'head'
-    s_1mm: 3.6
-    exponent: 0.65
-    ratio: [0.02, 2.13]
-    n: 428
-  - stage: 'source'
     medium: 'phantom'
     s_1mm: 0.8
     exponent: 0.0
@@ -649,6 +613,60 @@ stages:
     exponent: 0.33
     ratio: [0.63, 1.36]
     n: 9
+  - stage: 'acoustic_analysis'
+    medium: 'head'
+    s_1mm: 8.2
+    exponent: 0.12
+    ratio: [0.57, 1.44]
+    n: 17
+  - stage: 'group_report'
+    medium: 'head'
+    s_1mm: 2.6
+    exponent: 0.0
+    ratio: [0.63, 1.38]
+    n: 17
+  - stage: 'medium'
+    medium: 'head'
+    s_1mm: 3.1
+    exponent: 0.88
+    ratio: [0.62, 1.37]
+    n: 17
+  - stage: 'nifti_acoustic'
+    medium: 'head'
+    s_1mm: 21.7
+    exponent: 0.0
+    ratio: [0.67, 1.44]
+    n: 17
+  - stage: 'nifti_medium'
+    medium: 'head'
+    s_1mm: 1.6
+    exponent: 0.0
+    ratio: [0.57, 1.7]
+    n: 17
+  - stage: 'nifti_transducer'
+    medium: 'head'
+    s_1mm: 1.4
+    exponent: 0.0
+    ratio: [0.62, 1.25]
+    n: 17
+  - stage: 'preproc'
+    medium: 'head'
+    s_1mm: 82.7
+    exponent: 0.54
+    ratio: [0.55, 1.35]
+    n: 17
+  - stage: 'report'
+    medium: 'head'
+    s_1mm: 2.2
+    exponent: 0.0
+    ratio: [0.59, 1.6]
+    n: 17
+  - stage: 'source'
+    medium: 'head'
+    s_1mm: 3.4
+    exponent: 0.51
+    ratio: [0.56, 1.88]
+    n: 17
 factors:
   code_type:
     matlab_cpu:
