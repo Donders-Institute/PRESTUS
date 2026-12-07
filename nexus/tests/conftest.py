@@ -10,6 +10,23 @@ sys.path.insert(0, str(NEXUS_DIR))
 
 from prestus_nexus.schema import Schema  # noqa: E402
 
+# One QApplication for the session, made here as app.py makes it: shared OpenGL contexts and
+# a program name. Tests reuse it (QApplication.instance() or ...). Created by a test with an
+# empty argument list instead, it aborted the web-view tests that ran after it (Chromium:
+# "the program name is not passed to QCoreApplication").
+os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+try:
+    from PyQt6.QtCore import QCoreApplication, Qt
+    from PyQt6.QtWidgets import QApplication
+    QCoreApplication.setAttribute(Qt.ApplicationAttribute.AA_ShareOpenGLContexts)
+    try:
+        from PyQt6 import QtWebEngineWidgets  # noqa: F401  (loaded before the application)
+    except ImportError:
+        pass
+    _APP = QApplication.instance() or QApplication([sys.argv[0] or "pytest"])
+except ImportError:
+    _APP = None
+
 
 def pytest_collection_modifyitems(config, items):
     """Skip tests marked posix on Windows: their stand-in programs are shell scripts."""
@@ -51,6 +68,22 @@ def _delete_leftover_windows() -> None:
             w.deleteLater()
     QCoreApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)
     app.processEvents()
+
+
+@pytest.fixture(autouse=True)
+def _fresh_cluster_installs():
+    """Each test starts with no cluster SimNIBS installs known and no SSH host (a window
+    sets simnibs.remote_host; a scan fills the registry): no state carries between tests."""
+    from prestus_nexus import simnibs as sn
+    saved = dict(sn._REMOTE), set(sn._SCANNED), sn.remote_host
+    sn._REMOTE.clear()
+    sn._SCANNED.clear()
+    yield
+    sn._REMOTE.clear()
+    sn._REMOTE.update(saved[0])
+    sn._SCANNED.clear()
+    sn._SCANNED.update(saved[1])
+    sn.remote_host = saved[2]
 
 
 @pytest.fixture(scope="module", autouse=True)
