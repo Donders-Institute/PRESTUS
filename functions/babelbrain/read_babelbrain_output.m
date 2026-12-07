@@ -247,10 +247,14 @@ if isfile(anchor_json)
     end
 end
 
-% Resample onto PRESTUS acoustic grid when resolutions differ.
+% Resample onto PRESTUS acoustic grid when resolutions or dims differ. With
+% babelbrain.match_grid the steps agree but BabelBrain sizes its own domain
+% (e.g. 332 against 356 voxels in depth), so the field must still be placed on
+% the PRESTUS grid by the tissue-anchored resample.
 % Use abs() because dz_bb_mm is negative (depth flip makes it decreasing).
 needs_resample = has_params && coord_read_ok && ~isnan(dx_bb_mm) && ~isempty(xdim) ...
-                 && (abs(abs(dx_bb_mm) - parameters.grid.resolution_mm) > 1e-3 ...
+                 && (~isequal(size(p_amp), parameters.grid.dims(:)') ...
+                  || abs(abs(dx_bb_mm) - parameters.grid.resolution_mm) > 1e-3 ...
                   || abs(abs(dy_bb_mm) - parameters.grid.resolution_mm) > 1e-3 ...
                   || abs(abs(dz_bb_mm) - parameters.grid.resolution_mm) > 1e-3);
 

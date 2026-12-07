@@ -17,7 +17,8 @@ function [rotated_img, trans_pos_new, focus_pos_new, transformation_matrix, rota
 %   nii_header     - NIfTI header struct (from niftiinfo)
 %   trans_pos_grid - [1x3] transducer position in voxel coordinates
 %   focus_pos_grid - [1x3] focus position in voxel coordinates
-%   scale_factor   - image scaling factor (1 = no scaling)
+%   scale_factor   - voxel size / grid resolution, per axis (1x3, VOXEL_SCALE)
+%                    or one value for isotropic voxels; 1 = no scaling
 %   parameters     - (1,1) simulation parameters struct
 %
 % Output:
@@ -43,6 +44,8 @@ function [rotated_img, trans_pos_new, focus_pos_new, transformation_matrix, rota
 %   7. T = forward' * T_rs' * backward'; rotated_img = affine_resample_3d(nii_image, T)
 %      (parameters.interpolation_override if set, e.g. pct.interpolation for
 %      the CT; else nearest for images with fewer than 20 values, else linear).
+%      Points outside the input take parameters.fill_value_override if set
+%      (NaN for the CT), else 0.
 %
 % See also: PREPROC_HEAD, PREPROC_CROP_GRID
 
@@ -51,7 +54,7 @@ function [rotated_img, trans_pos_new, focus_pos_new, transformation_matrix, rota
         nii_header     (1,1) struct
         trans_pos_grid (1,3) double
         focus_pos_grid (1,3) double
-        scale_factor   (1,1) double
+        scale_factor   (1,:) double {mustBeScaleVector}
         parameters     (1,1) struct
     end
 
@@ -61,10 +64,13 @@ function [rotated_img, trans_pos_new, focus_pos_new, transformation_matrix, rota
     focus_pos_grid = gather(focus_pos_grid);
 
     %% Step 1: Compute focal axis
+    % Rotation follows scaling (T = R * S), so the axis is taken in scaled
+    % voxels: with anisotropic voxels its direction differs from voxel units.
+    s3 = scale_factor .* ones(1, 3);
     % The focal axis is defined as a vector from `trans_pos_grid` to `focus_pos_grid`.
     % [Multi-transducer] the preprocessing will be based on the first transducer
     if ~isfield(parameters.transducer(1), 'align_to_focus') || parameters.transducer(1).align_to_focus
-        focal_axis = [focus_pos_grid - trans_pos_grid, 1]';
+        focal_axis = [(focus_pos_grid - trans_pos_grid) .* s3, 1]';   % physical direction (scaled voxels)
     else
         % Use the natural focus based on transducer curvature
         curv_radius = parameters.transducer(1).(parameters.transducer(1).type).curv_radius_mm;
@@ -151,7 +157,12 @@ function [rotated_img, trans_pos_new, focus_pos_new, transformation_matrix, rota
         parameters.interpolation = 'linear';
     end
 
-    rotated_img = affine_resample_3d(nii_image, transformation_matrix, newdims, parameters.interpolation, 0);
+    fill = 0;   % outside the input image; parameters.fill_value_override (NaN for the CT: outside its field of view)
+    if isfield(parameters, 'fill_value_override') && ~isempty(parameters.fill_value_override)
+        fill = parameters.fill_value_override;
+        if isnan(fill) && ~isfloat(nii_image), nii_image = single(nii_image); end
+    end
+    rotated_img = affine_resample_3d(nii_image, transformation_matrix, newdims, parameters.interpolation, fill);
 
     %% Step 8: Update positions of transducer and focus
     % Transform transducer and focus positions using the affine transformation matrix
@@ -178,9 +189,15 @@ function [rotated_img, trans_pos_new, focus_pos_new, transformation_matrix, rota
         trans_pos_grid, focus_pos_grid, parameters);
     
     rotated_with_transducer_img = plot_t1_with_transducer(rotated_img, ...
-        nii_header.PixelDimensions(1) / scale_factor, trans_pos_new, focus_pos_new, parameters);
+        nii_header.PixelDimensions(1) / scale_factor(1), trans_pos_new, focus_pos_new, parameters);
 
     % Combine original and transformed images into a side-by-side montage
     montage_img = imtile({orig_with_transducer_img, rotated_with_transducer_img}, ...
         'GridSize', [1 nan], 'BackgroundColor', [0.5 0.5 0.5]);
+end
+
+function mustBeScaleVector(s)
+    if ~any(numel(s) == [1 3])
+        error('PRESTUS:preproc:scale', 'scale_factor must be a scalar or a scale per axis (1x3).');
+    end
 end

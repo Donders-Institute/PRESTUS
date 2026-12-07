@@ -72,7 +72,7 @@ end
     % but from the image bounds alone, so the grid does not depend on any
     % transducer (labels nearest neighbour, pseudo-CT linear)
     sz = size(tissues_mask_image, 1:3);
-    scale = double(tissues_mask_header.PixelDimensions(1)) / res;
+    scale = voxel_scale(tissues_mask_header, res);   % per axis: anisotropic voxels
     forward = makehgtform('translate', -(sz + 1) / 2);
     S = makehgtform('scale', scale);
     bounds = affine_bounds(forward' * S', [0 0 0; sz]);
