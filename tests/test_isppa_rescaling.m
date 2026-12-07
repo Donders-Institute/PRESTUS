@@ -19,8 +19,10 @@ classdef (SharedTestFixtures = {prestus_paths}, TestTags = {'water'}) test_isppa
                                   datestr(now, 'yyyymmdd_HHMMSS')));
             mkdir(tc.SimPath);
             tc.Parameters = make_isppa_parameters(tc.SimPath);
-            % matlab_cpu by design (no binaries needed); its C++ advice is expected
-            tc.applyFixture(matlab.unittest.fixtures.SuppressedWarningsFixture('prestus:matlabSolver'));
+            % matlab_cpu by design (no binaries needed): its C++ advice is expected;
+            % a node without a display switches figures to software OpenGL
+            tc.applyFixture(matlab.unittest.fixtures.SuppressedWarningsFixture( ...
+                {'prestus:matlabSolver', 'MATLAB:hg:AutoSoftwareOpenGL'}));
         end
     end
 
@@ -138,6 +140,13 @@ function parameters = make_isppa_parameters(sim_path)
     parameters.modules.run_thermal_analysis = 1;
     parameters.modules.run_water_baseline   = 1;
     parameters.modules.generate_report      = 0;   % skip HTML for speed
+
+    % A short protocol: the thermal stage rejects the default timing (pd = 0)
+    parameters.timing.pd  = 0.02;   % 20 ms pulse
+    parameters.timing.pri = 0.2;    % 200 ms PRI
+    parameters.timing.ptd = 1;      % 1 s train
+    parameters.timing.ptri = 2;     % one train in a 2 s PTRD
+    parameters.timing.ptrd = 2;
 
     % Two ISPPA targets — triggers multi_isppa_pipeline dispatch
     parameters.transducer.target_isppa_wcm2 = [5, 20];

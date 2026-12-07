@@ -180,8 +180,9 @@ else
         segmentation = zeros(parameters.grid.dims);
         bone_mask = zeros(parameters.grid.dims);
         pseudoCT  = [];
-        % update present layer (only water)
-        [parameters] = check_layers(parameters, segmentation);
+        % only the water layer (label 0) is present: what CHECK_LAYERS would
+        % leave, without warning about every tissue layer of the config
+        parameters.layers = struct('water', 0);
     end
 
     % no planning image transform for non-layered grids

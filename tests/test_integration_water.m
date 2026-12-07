@@ -19,8 +19,10 @@ classdef (SharedTestFixtures = {prestus_paths}, TestTags = {'water'}) test_integ
                                   datestr(now, 'yyyymmdd_HHMMSS')));
             mkdir(tc.SimPath);
             tc.Parameters = make_minimal_parameters(tc.SimPath);
-            % matlab_cpu by design (no binaries needed); its C++ advice is expected
-            tc.applyFixture(matlab.unittest.fixtures.SuppressedWarningsFixture('prestus:matlabSolver'));
+            % matlab_cpu by design (no binaries needed): its C++ advice is expected;
+            % a node without a display switches figures to software OpenGL
+            tc.applyFixture(matlab.unittest.fixtures.SuppressedWarningsFixture( ...
+                {'prestus:matlabSolver', 'MATLAB:hg:AutoSoftwareOpenGL'}));
         end
     end
 
@@ -46,10 +48,12 @@ classdef (SharedTestFixtures = {prestus_paths}, TestTags = {'water'}) test_integ
             tc.verifyNotEmpty(csv_files, 'Expected at least one CSV output table');
         end
 
-        function test_nifti_output_created(tc)
+        function test_no_t1_nifti_for_water(tc)
+            % A water run has no T1 space: the acoustic maps are not exported
+            % to NIfTI (layered and phantom runs are)
             prestus_pipeline(tc.Parameters);
-            nii_files = dir(fullfile(tc.SimPath, '**', '*.nii*'));
-            tc.verifyNotEmpty(nii_files, 'Expected at least one NIfTI output file');
+            nii_files = dir(fullfile(tc.SimPath, '**', '*_T1w*.nii*'));
+            tc.verifyEmpty(nii_files, 'A water run wrote T1-space NIfTI maps');
         end
 
         function test_intensity_positive(tc)
@@ -69,7 +73,9 @@ classdef (SharedTestFixtures = {prestus_paths}, TestTags = {'water'}) test_integ
             % 2D axisymmetric should also complete without error
             p = tc.Parameters;
             p.grid.axisymmetric  = 1;
-            p.grid.default_dims  = [1, 72, 128];   % 2D: first dim = 1
+            p.grid.default_dims  = [73, 128];      % [2 x radial, axial], as test_telemetry_pipeline
+            p.transducer.trans_pos = [37, 5];      % on the axis (centre row)
+            p.transducer.focus_pos = [37, 64];
             p.io.output_affix    = '_test_2d';
             tc.verifyWarningFree(@() prestus_pipeline(p));
         end

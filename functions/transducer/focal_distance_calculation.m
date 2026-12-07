@@ -72,14 +72,19 @@ for ti = 1:numel(parameters.transducer)
             % trans_pos/focus_pos are T1 voxels: scale each axis by its voxel
             % size (non-integer and anisotropic T1 voxels)
             d_vox = tr.focus_pos(:)' - tr.trans_pos(:)';
-            try
-                t1_file = dir(fullfile(parameters.path.anat, sprintf(parameters.path.t1_pattern, parameters.subject_id)));
-                t1_header = niftiinfo(fullfile(t1_file.folder, t1_file.name));
-                voxel_mm = double(t1_header.PixelDimensions(1:numel(d_vox)));
-                tr.focal_distance_bowl = norm(d_vox .* voxel_mm);
-            catch
-                warn('Could not load T1 header to determine resolution; assuming grid resolution.');
+            if strcmp(get_nonempty_field(parameters, {'simulation', 'medium'}, ''), 'water')
+                % a water run has no T1: positions are grid voxels
                 tr.focal_distance_bowl = norm(d_vox) * parameters.grid.resolution_mm;
+            else
+                try
+                    t1_file = dir(fullfile(parameters.path.anat, sprintf(parameters.path.t1_pattern, parameters.subject_id)));
+                    t1_header = niftiinfo(fullfile(t1_file.folder, t1_file.name));
+                    voxel_mm = double(t1_header.PixelDimensions(1:numel(d_vox)));
+                    tr.focal_distance_bowl = norm(d_vox .* voxel_mm);
+                catch
+                    warn('Could not load T1 header to determine resolution; assuming grid resolution.');
+                    tr.focal_distance_bowl = norm(d_vox) * parameters.grid.resolution_mm;
+                end
             end
 
             tr.focal_distance_ep = tr.focal_distance_bowl - focal_distance_offset;
