@@ -543,10 +543,14 @@ class ConfigModel:
             return all(self.condition_holds(c, ti) for c in cond)
         if "any_of" in cond:                        # alternatives: one must hold
             return any(self.condition_holds(c, ti) for c in cond["any_of"])
-        # computed keys: '__n_transducers' = number of transducers in the config
+        # computed keys: '__n_transducers' = number of transducers in the config;
+        # '__acoustic_fov' = whole_head | partial | incomplete (fov.py)
         key = cond["key"]
         if key == "__n_transducers":
             value = self.n_transducers
+        elif key == "__acoustic_fov":               # 'whole_head' | 'partial' | 'incomplete' (fov.py)
+            from . import fov
+            value = fov.model_state(self)
         elif key.startswith("__"):
             value = self.context.get(key, False)
         else:

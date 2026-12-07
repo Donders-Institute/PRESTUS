@@ -35,6 +35,9 @@ def test_every_drawing_is_used(schema):
     # tissue glyphs head the medium_properties table columns (ui/medium_table.py)
     used |= {choice_icons.tissue_glyph(t.name) for t in schema.get("medium_properties").children
              if t.is_group} - {None}
+    # the Whole head / Partial FOV selector (ui/fov_selector.py) is not a schema choice key
+    from prestus_nexus import fov
+    used |= set(fov.ICONS.values())
     assert set(choice_icons.GLYPHS) | set(choice_icons.FIGURES) <= used
 
 

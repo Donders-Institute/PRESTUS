@@ -22,6 +22,8 @@ from pathlib import Path
 
 import numpy as np
 
+from . import fov
+
 # ── Volumes ──────────────────────────────────────────────────────────────
 
 class Volume:
@@ -261,6 +263,46 @@ class Bowl:
         rim = rim_c + (self.aperture / 2) * (np.outer(np.cos(t), u) + np.outer(np.sin(t), v))
         return {"rim": rim, "exit": apex + axis * self.offset,
                 "geom_focus": apex + axis * self.curv_radius}
+
+
+def is_fov_auto(v) -> bool:
+    return fov.is_auto(v)
+
+
+def acoustic_fov_on(diameter, length) -> bool:
+    """A partial acoustic FOV (fov.py): both grid.acoustic_fov_diameter_mm and
+    acoustic_fov_length_mm set, to a number or 'auto'. Otherwise the whole head grid."""
+    return fov.state(diameter, length) == fov.PARTIAL
+
+
+def resolve_acoustic_fov(diameter, length, trans, focus, aperture_mm: float | None,
+                         resolution_mm: float, z_beyond_mm: float | None = None
+                         ) -> tuple[float | None, float | None, bool, bool]:
+    """(diameter_mm, length_mm, diameter_is_auto, length_is_auto) of one transducer's acoustic
+    FOV box, resolved as resolve_acoustic_fov_params.m does; (None, None, False, False) for the
+    full grid (either key empty). 'auto' diameter = outer diameter + 4 grid voxels per side; a
+    numeric diameter below that is enlarged to it; 'auto' length = apex-to-focus distance +
+    z_beyond_focus_mm (default 40). A size that cannot be resolved (no geometry or positions) is
+    None."""
+    if not acoustic_fov_on(diameter, length):
+        return None, None, False, False
+    margin = 4.0 * resolution_mm
+    d_auto, l_auto = is_fov_auto(diameter), is_fov_auto(length)
+    min_d = aperture_mm + 2 * margin if aperture_mm is not None else None
+    if d_auto:
+        d = min_d
+    else:
+        d = float(diameter)
+        if min_d is not None and d < min_d:
+            d = min_d
+    if not l_auto:
+        ln = float(length)
+    elif trans is not None and focus is not None:
+        zbf = 40.0 if z_beyond_mm is None else float(z_beyond_mm)
+        ln = float(np.linalg.norm(np.asarray(focus, float) - np.asarray(trans, float))) + zbf
+    else:
+        ln = None
+    return d, ln, d_auto, l_auto
 
 
 def fov_box(trans, focus, diameter_mm: float, length_mm: float) -> dict[str, np.ndarray]:

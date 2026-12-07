@@ -26,7 +26,7 @@ grid:
   acoustic_fov_length_mm:  120   # axial depth [mm], starting at the transducer
 ```
 
-Choose values that enclose the focal zone and any near-field region of interest. The pipeline prints the resulting sub-grid dimensions and offset at runtime, so you can check the crop before a full run.
+Both keys must be set, each to a number or `auto`; with either one empty, the run uses the whole head grid. In the Nexus, choose *Whole head* or *Partial FOV* at the top of *Solver ▸ Simulation grid* (the size fields appear with *Partial FOV*, each `auto` at first); the same choice sits under *Placement ▸ Viewer ▸ View ▾*, which draws each box on the slices. Choose values that enclose the focal zone and any near-field region of interest. The pipeline prints the resulting sub-grid dimensions and offset at runtime, so you can check the crop before a full run.
 
 ## FOV Box Geometry
 

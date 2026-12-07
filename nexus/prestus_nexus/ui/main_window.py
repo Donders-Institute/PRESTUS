@@ -849,6 +849,8 @@ class MainWindow(QMainWindow):
                 page.retint()
         if hasattr(self, "charm_report_card"):
             self.charm_report_card.retint()
+        if hasattr(self, "fov_selector"):
+            self.fov_selector.restyle()
         self.refresh_usage_status()                  # its green/amber follow the theme
 
     def update_context(self) -> None:
@@ -1669,6 +1671,8 @@ class MainWindow(QMainWindow):
             self.coupling_link.setVisible(self.model.n_transducers > 1)
         if hasattr(self, "io_preview"):
             self.io_preview.refresh()
+        if hasattr(self, "fov_selector"):
+            self.fov_selector.refresh()
         run = self.pages.get(RUN)
         if run is not None and run.plan_card.isVisible():   # the Plan sub-tab refreshes it when shown
             run.update_deployment_summary()

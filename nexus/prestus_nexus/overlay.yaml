@@ -723,16 +723,19 @@ extra:
     kind: yaml
     default: []
     unit: mm
-    help: Lateral diameter of the beam-axis-aligned acoustic sub-grid; 'auto' = outermost element diameter.
+    help: Lateral diameter of the beam-axis-aligned acoustic sub-grid; 'auto' = outermost element diameter + 4 grid voxels per side. Empty (this or the length) = no sub-grid, the whole head.
+    visible_if: {key: __acoustic_fov, in: [partial, incomplete]}    # Whole head / Partial FOV selector (fov.py)
   grid.acoustic_fov_length_mm:
     kind: yaml
     default: []
     unit: mm
-    help: Axial length of the acoustic sub-grid; 'auto' = focal depth + z_beyond_focus_mm.
+    help: Axial length of the acoustic sub-grid; 'auto' = bowl apex to focus + z_beyond_focus_mm. Empty (this or the diameter) = no sub-grid, the whole head.
+    visible_if: {key: __acoustic_fov, in: [partial, incomplete]}
   grid.thermal_use_acoustic_fov:
     kind: flag
     default: 0
     help: Run the thermal simulation within the acoustic FOV as well (faster, less accurate cooling boundary).
+    visible_if: {key: __acoustic_fov, in: [partial]}
   grid.thermal_resolution_mm:
     kind: number
     default: []

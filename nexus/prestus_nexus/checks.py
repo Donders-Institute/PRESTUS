@@ -15,7 +15,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from . import simnibs as sn
+from . import fov, simnibs as sn
 from .model import TX, ConfigModel, Issue, is_empty
 from .paths import m2m_dir, resolve_pattern
 from .schema import Node
@@ -829,6 +829,16 @@ def grid_position_issues(model: ConfigModel) -> list[Issue]:
     return issues
 
 
+def fov_issues(model: ConfigModel) -> list[Issue]:
+    """One acoustic FOV size without the other: PRESTUS ignores it and runs the whole head
+    (resolve_acoustic_fov_params.m, fov.py)."""
+    note = fov.incomplete_note(model)
+    if not note:
+        return []
+    path = fov.DIAMETER if fov.is_set(model.get(fov.DIAMETER)) else fov.LENGTH
+    return [Issue("warning", path, note)]
+
+
 def grid_issues(model: ConfigModel) -> list[Issue]:
     """Grid resolution against the wavelength and the head geometry.
 
@@ -1016,26 +1026,26 @@ def heating_issues(model: ConfigModel) -> list[Issue]:
                                 f"Heating is on but {', '.join(zero)} = 0: the thermal model has "
                                 "no sonication time, so no heating"))
         # thermal_grid_setup.m:75-78: one thermal FOV extent per grid dimension
-        fov = g("grid.thermal_fov_mm")
-        if not is_empty(fov) and not _on(g("grid.axisymmetric")):
-            if not (isinstance(fov, list) and len(fov) == 3 and all(_is_num(x) for x in fov)):
+        thermal_fov = g("grid.thermal_fov_mm")
+        if not is_empty(thermal_fov) and not _on(g("grid.axisymmetric")):
+            if not (isinstance(thermal_fov, list) and len(thermal_fov) == 3 and all(_is_num(x) for x in thermal_fov)):
                 issues.append(Issue("error", "grid.thermal_fov_mm",
                                     "Needs three extents [x, y, z] in mm (one per grid dimension)"))
     # resolve_acoustic_fov_params.m: the acoustic FOV is on only with both diameter and
     # length set; thermal_stage.m:89-91: thermal_use_acoustic_fov needs it
     diam, length = g("grid.acoustic_fov_diameter_mm"), g("grid.acoustic_fov_length_mm")
-    fov_on = not is_empty(diam) and not is_empty(length)
+    fov_on = fov.state(diam, length) == fov.PARTIAL
     if _on(g("grid.thermal_use_acoustic_fov")) and not fov_on:
         issues.append(Issue("info", "grid.thermal_use_acoustic_fov",
                             "Has no effect without an acoustic FOV (set both "
                             "grid.acoustic_fov_diameter_mm and acoustic_fov_length_mm)"))
     # thermal_grid_setup.m:79-80: thermal_fov_mm is clamped to the grid the thermal stage
     # starts from, which is the acoustic FOV box when thermal_use_acoustic_fov is on
-    fov = g("grid.thermal_fov_mm")
+    thermal_fov = g("grid.thermal_fov_mm")
     if fov_on and _on(g("grid.thermal_use_acoustic_fov")) and len(model.effective_transducers()) == 1 \
-            and isinstance(fov, list) and len(fov) == 3 and all(_is_num(x) for x in fov) \
+            and isinstance(thermal_fov, list) and len(thermal_fov) == 3 and all(_is_num(x) for x in thermal_fov) \
             and _is_num(diam) and _is_num(length) and g("grid.mode") != "ras_plus":
-        if max(fov[0], fov[1]) > diam or fov[2] > length:
+        if max(thermal_fov[0], thermal_fov[1]) > diam or thermal_fov[2] > length:
             issues.append(Issue("info", "grid.thermal_fov_mm",
                                 f"Larger than the acoustic FOV ({diam:g} mm across, {length:g} mm "
                                 "long) that the thermal model runs in here; PRESTUS clamps it to "
@@ -1105,7 +1115,7 @@ def all_issues(model: ConfigModel) -> list[Issue]:
     issues = (value_issues(model) + model.unknown_keys()
               + subject_issues(model) + rule_issues(model) + placement_issues(model)
               + library_issues(model) + isppa_issues(model) + defaults_issues(model)
-              + uncertainty_issues(model) + grid_issues(model) + grid_position_issues(model)
+              + uncertainty_issues(model) + grid_issues(model) + fov_issues(model) + grid_position_issues(model)
               + drive_issues(model)
               + followup_issues(model)
               + multitransducer_issues(model) + heating_issues(model) + elastic_issues(model)

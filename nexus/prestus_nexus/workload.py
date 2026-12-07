@@ -38,7 +38,7 @@ import sys
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from . import yamlio
+from . import fov, yamlio
 from .estimate import load_records_cached, stats_path, thermal_steps
 from .model import ConfigModel, is_empty
 from .placement import Bowl, resolve_focal_distance_ep
@@ -173,13 +173,19 @@ def water_dims(model: ConfigModel, dx: float) -> tuple[int, ...] | None:
 
 def _fov_dims(model: ConfigModel, dx: float) -> tuple[int, ...] | None:
     d, ln = model.get("grid.acoustic_fov_diameter_mm"), model.get("grid.acoustic_fov_length_mm")
-    if is_empty(d) or is_empty(ln):
+    if fov.state(d, ln) != fov.PARTIAL:         # whole head (a single set key is ignored)
         return None
     ap, fb = _aperture_and_bowl_depth(model)
     beyond = _num(model.get("grid.z_beyond_focus_mm"))
     beyond = 40.0 if beyond is None else beyond
-    d = ap if d == "auto" else _num(d)
-    ln = (fb + beyond if fb is not None else None) if ln == "auto" else _num(ln)
+    # resolve_acoustic_fov_params.m: 'auto' diameter = outer diameter + 4 voxels per side, and a
+    # numeric diameter below that is enlarged to it
+    auto = fov.is_auto
+    min_d = ap + 8 * dx if ap is not None else None
+    d = min_d if auto(d) else _num(d)
+    if d is not None and min_d is not None:
+        d = max(d, min_d)
+    ln = (fb + beyond if fb is not None else None) if auto(ln) else _num(ln)
     if d is None or ln is None:
         return None
     n = math.ceil(d / dx)
@@ -203,9 +209,9 @@ def acoustic_grid(model: ConfigModel, records: list[dict]) -> Grid | None:
     if dx is None or dx <= 0:
         return None
     medium = model.get("simulation.medium") or "layered"
-    fov = _fov_dims(model, dx)
-    if fov is not None:
-        return Grid(fov, "acoustic FOV")
+    fov_dims = _fov_dims(model, dx)
+    if fov_dims is not None:
+        return Grid(fov_dims, "acoustic FOV")
     if medium in ("water", "phantom"):
         dd = model.get("grid.default_dims")
         if isinstance(dd, list) and len(dd) in (2, 3) and all(_num(x) for x in dd):
