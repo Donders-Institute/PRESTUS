@@ -15,7 +15,7 @@ from . import yamlio
 EXAMPLE = Path("examples") / "example_progress_water.yaml"
 DEMO_NAME = "config_water_demo.yaml"
 OUTPUT_NAME = "prestus_sim"
-HEADER = ("PRESTUS free-water demo, written by the Nexus (File > New free-water demo).\n"
+HEADER = ("PRESTUS free-water demo, written by the Nexus (QuickStart > Free-water demo).\n"
           "Settings from examples/example_progress_water.yaml: no MRI, no SimNIBS, an acoustic and a\n"
           "thermal simulation with live view, on a CPU. Results go to path.sim.")
 

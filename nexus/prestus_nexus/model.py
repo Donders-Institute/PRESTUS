@@ -183,6 +183,7 @@ class ConfigModel:
         self.tx: list[dict] = [{}]        # sparse override per transducer
         self.tx_as_list = False           # write transducer as a YAML list even if N == 1
         self.path: Path | None = None     # study YAML file
+        self.unwritten = False            # path chosen but not yet saved there (the free-water demo)
         self.lineage: dict | None = None  # follow-up record (LINEAGE_TAG header line)
         # facts about this computer for visibility rules ('__<name>' keys), set by the main
         # window: '__scheduler' = a scheduler (sbatch/qsub) or an SSH submission host is available

@@ -1,6 +1,7 @@
 """Free-water demo: the study config it writes, and the File menu / QuickStart route to it."""
 
 import os
+from pathlib import Path
 
 import pytest
 
@@ -34,7 +35,7 @@ def test_demo_config_has_no_errors(prestus_root, schema, tmp_path):
     assert errors == []
 
 
-def test_menu_and_quickstart_open_the_demo_on_the_run_tab(prestus_root, schema, tmp_path, monkeypatch):
+def test_menu_and_quickstart_open_the_demo_as_a_study(prestus_root, schema, tmp_path, monkeypatch):
     pytest.importorskip("PyQt6")
     from PyQt6.QtWidgets import QApplication, QFileDialog
 
@@ -47,32 +48,44 @@ def test_menu_and_quickstart_open_the_demo_on_the_run_tab(prestus_root, schema, 
     w = MainWindow(ConfigModel(schema, EquipmentLibrary(prestus_root)), Session(tmp_path / "s.yaml"),
                    prestus_root)
     names = [a.text() for a in w.menuBar().actions()[0].menu().actions()]
-    assert "New free-water demo…" in names
+    assert "New free-water demo" in names and "New study from a head image" in names
     start = w.pages[START]
-    assert "New study from a head image" in names
-    assert start.water_btn.isVisibleTo(start) and start.own_btn.isVisibleTo(start)
+    assert start.own_btn.property("current") and not start.water_btn.property("current")   # a head study
+    assert start.step_folder.isHidden()
 
-    monkeypatch.setattr(QFileDialog, "getExistingDirectory", lambda *a, **k: str(tmp_path / "d"))
-    start.water_btn.click()                                       # the QuickStart chooser
+    def no_dialog(*a, **k):
+        raise AssertionError("the demo must not open a dialog unasked")
+    monkeypatch.setattr(QFileDialog, "getExistingDirectory", no_dialog)
+    start.water_btn.click()                                       # the QuickStart chooser: a ready study
     new = next(x for x in QApplication.topLevelWidgets()
                if isinstance(x, MainWindow) and x is not w and x.isVisible())
-    assert new.model.path == (tmp_path / "d" / demo.DEMO_NAME).resolve()
-    assert new.model.get("simulation.medium") == "water"
-    assert new.run_side.currentWidget() is new.pages[RUN]
+    m = new.model
+    assert m.get("simulation.medium") == "water" and m.unwritten and new.dirty
+    assert m.path == Path.home().resolve() / "prestus_water_demo" / demo.DEMO_NAME and not m.path.exists()
     s = new.pages[START]
-    assert s.own_btn.isVisibleTo(s) and s.water_btn.isVisibleTo(s)   # the chooser stays
-    assert s.step_image.isHidden() and s.step_target.isHidden()    # water: Transducer, Check and run
-    assert [x.badge.property("n") for x in (s.step_tx, s.step_run)] == ["1", "2"]
-    assert s.step_tx.state == "done" and s.step_run.state == "done"
+    assert new.tabs.currentWidget() is s
+    assert s.water_btn.property("current") and not s.own_btn.property("current")
+    assert s.step_image.isHidden() and s.step_target.isHidden()    # water: Folder, Transducer, Check and run
+    assert [x.badge.property("n") for x in (s.step_folder, s.step_tx, s.step_run)] == ["1", "2", "3"]
     assert s.tx_manual_lbl.isVisibleTo(s) and "250 kHz" in s.tx_manual_lbl.text()
-    assert not new.dirty
+
+    s.set_folder(tmp_path / "d")                                  # the Folder step (Change… sets it)
+    assert m.path == (tmp_path / "d" / demo.DEMO_NAME).resolve()
+    assert m.get("path.sim") == str((tmp_path / "d" / "prestus_sim").resolve())
+    assert s.folder_edit.text() == str((tmp_path / "d").resolve())
+    assert s.step_folder.state == "done" and s.step_tx.state == "done" and s.step_run.state == "done"
+    s.run_btn.click()                                             # Check and run: saves, opens Run
+    assert m.path.exists() and not m.unwritten and not new.dirty
+    assert new.run_side.currentWidget() is new.pages[RUN]
+    got = yamlio.load_file(m.path)
+    assert got["simulation"]["medium"] == "water" and got["path"]["sim"] == m.get("path.sim")
+
     s.own_btn.click()                                             # the way back: a fresh head study
     back = next(x for x in QApplication.topLevelWidgets()
                 if isinstance(x, MainWindow) and x not in (w, new) and x.isVisible())
     assert back.model.path is None and back.model.get("simulation.medium") == "layered"
-    assert back.tabs.currentIndex() == 0
     bs = back.pages[START]
-    assert not bs.step_image.isHidden() and not bs.step_target.isHidden()   # head steps shown again
+    assert bs.own_btn.property("current") and bs.step_folder.isHidden()
     assert [x.badge.property("n") for x in (bs.step_image, bs.step_tx, bs.step_target, bs.step_run)] == \
         ["1", "2", "3", "4"]
     assert not bs.tx_manual_lbl.isVisibleTo(bs)
@@ -87,19 +100,22 @@ def test_demo_asks_before_replacing_an_existing_config(prestus_root, schema, tmp
     from prestus_nexus.equipment import EquipmentLibrary
     from prestus_nexus.model import ConfigModel
     from prestus_nexus.session import Session
-    from prestus_nexus.ui.main_window import MainWindow
+    from prestus_nexus.ui.main_window import START, MainWindow
 
     app = QApplication.instance() or QApplication([])
     existing = tmp_path / demo.DEMO_NAME
     existing.write_text("subject_id: 7\n")
     w = MainWindow(ConfigModel(schema, EquipmentLibrary(prestus_root)), Session(tmp_path / "s.yaml"),
                    prestus_root)
+    new = w.new_water_demo(tmp_path)
+    assert "you are asked before it is replaced" in new.pages[START].folder_files.text()   # said up front
     asked = []
     monkeypatch.setattr(QMessageBox, "question",
                         lambda *a, **k: asked.append(a[2]) or QMessageBox.StandardButton.No)
-    assert w.new_water_demo(tmp_path) is None
+    assert new.save() is False
     assert asked and existing.read_text() == "subject_id: 7\n"     # declined: left alone
-    w.close()
+    new.dirty = False
+    new.close()
     app.processEvents()
 
 

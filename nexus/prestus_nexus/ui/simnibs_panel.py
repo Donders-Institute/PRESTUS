@@ -6,8 +6,9 @@ version follows from it and is shown read-only. Segmenting again is the card's
 Input / output and is flagged here when on. The custom charm settings
 file (segmentation.settings_file) starts as a copy of the install's charm.ini.
 
-When runs are submitted over SSH (Run tab), *Scan cluster* lists the installs on the
-cluster (remote.simnibs_scan_command); they are kept per host in the session.
+When runs are submitted over SSH (QuickStart › Infrastructure, or the Run tab), the installs
+on the cluster are listed by ClusterScan (remote.simnibs_scan_command): after Connect…, and
+with *Scan cluster* here. They are kept per host in the session.
 """
 
 from __future__ import annotations
@@ -15,7 +16,7 @@ from __future__ import annotations
 import subprocess
 from pathlib import Path
 
-from PyQt6.QtCore import QProcess, Qt, QUrl, pyqtSignal
+from PyQt6.QtCore import QObject, QProcess, Qt, QUrl, pyqtSignal
 from PyQt6.QtGui import QDesktopServices
 from PyQt6.QtWidgets import (QComboBox, QFileDialog, QGridLayout, QHBoxLayout, QLabel,
                              QMessageBox, QPushButton, QSizePolicy, QToolButton, QVBoxLayout, QWidget)
@@ -41,17 +42,90 @@ def load_remote_installs(session) -> None:
             continue
 
 
+class ClusterScan(QObject):
+    """Lists the SimNIBS installs on the SSH host runs are submitted to, one scan at a time.
+    The result goes to simnibs.set_remote_installs and the session; `finished` reports
+    (host, number found or -1 when the scan failed, a one-line note)."""
+
+    started = pyqtSignal(str)
+    finished = pyqtSignal(str, int, str)
+
+    def __init__(self, session, parent: QObject | None = None):
+        super().__init__(parent)
+        self.session = session
+        self._proc: QProcess | None = None
+        self._host = ""
+        self.note = ""                      # last outcome, for panels created later
+        self.ok: bool | None = None         # last scan: found (True), failed (False), none yet
+
+    def running(self) -> bool:
+        return self._proc is not None and self._proc.state() != QProcess.ProcessState.NotRunning
+
+    def start(self) -> bool:
+        """Scan the session's SSH host; False when no host is set or a scan is running."""
+        host = rmt.host_from_session(self.session)
+        if host is None or self.running():
+            return False
+        argv = rmt.simnibs_scan_command(host)
+        self._host = host.host
+        self._proc = QProcess(self)
+        self._proc.setProcessChannelMode(QProcess.ProcessChannelMode.SeparateChannels)
+        # bound methods, not lambdas: Qt drops them when this object is deleted
+        self._proc.finished.connect(self._finished)
+        self._proc.errorOccurred.connect(self._error)
+        self.note = f"Looking for SimNIBS installs on {host.host}…"
+        self.started.emit(host.host)
+        self._proc.start(argv[0], argv[1:])
+        return True
+
+    def _finished(self, _code: int, _status) -> None:
+        self._done(self._host)
+
+    def _error(self, err) -> None:
+        if err == QProcess.ProcessError.FailedToStart:
+            self._done(self._host)
+
+    def _done(self, host: str) -> None:
+        proc, self._proc = self._proc, None
+        if proc is None:
+            return
+        out = bytes(proc.readAllStandardOutput()).decode(errors="replace")
+        found = rmt.parse_simnibs_scan(out, host)
+        if found is None:
+            err = bytes(proc.readAllStandardError()).decode(errors="replace").strip().splitlines()
+            self.note = (f"Could not look for SimNIBS installs on {host}{': ' + err[-1] if err else ''}. "
+                         "Log in with Connect… (QuickStart › Infrastructure); the Nexus then looks again.")
+            self.ok = False
+            self.finished.emit(host, -1, self.note)
+            return
+        apply_scan(self.session, host, found)
+        self.ok = True
+        self.note = f"{len(found)} SimNIBS install{'s' if len(found) != 1 else ''} found on {host}."
+        self.finished.emit(host, len(found), self.note)
+
+
+def apply_scan(session, host: str, found: list) -> None:
+    """Record a finished scan of host: for the checks now, and in the session for later."""
+    sn.set_remote_installs(host, found)
+    if session is not None:
+        saved = dict(session.get(SESSION_KEY, {}) or {})
+        saved[host] = [i.to_dict() for i in found]
+        session.set(SESSION_KEY, saved)
+
+
 class SimnibsPanel(QWidget):
     changed = pyqtSignal()
 
     def __init__(self, model: ConfigModel, label_width: int = 290, session=None,
-                 parent: QWidget | None = None):
+                 parent: QWidget | None = None, scanner: ClusterScan | None = None):
         super().__init__(parent)
         self.model = model
         self.session = session              # SSH settings (Run tab) and the cluster installs found
-        self._proc: QProcess | None = None
         if session is not None:
             load_remote_installs(session)
+        self.scanner = scanner if scanner is not None else ClusterScan(session, self)
+        self.scanner.started.connect(self._scan_started)
+        self.scanner.finished.connect(self._scan_done)
         self.page = None                    # the card: its 'advanced' switch shows the settings row
         self._installs: list[sn.Install] | None = None    # scanned on first show
         self._updating = False
@@ -171,38 +245,17 @@ class SimnibsPanel(QWidget):
         self.refresh()
 
     def scan_cluster(self) -> None:
-        host = self._host()
-        if host is None or (self._proc is not None and self._proc.state() != QProcess.ProcessState.NotRunning):
-            return
-        argv = rmt.simnibs_scan_command(host)
-        self._proc = QProcess(self)
-        self._proc.setProcessChannelMode(QProcess.ProcessChannelMode.SeparateChannels)
-        self._proc.finished.connect(lambda code, _s, h=host.host: self._scan_done(h, code))
-        self._proc.errorOccurred.connect(lambda _e, h=host.host: self._scan_done(h, -1))
-        self.scan_note.setText(f"Scanning {host.host}…")
-        self.scan_remote.setEnabled(False)
-        self._proc.start(argv[0], argv[1:])
+        self.scanner.start()
 
-    def _scan_done(self, host: str, code: int) -> None:
-        proc, self._proc = self._proc, None
+    def _scan_started(self, _host: str) -> None:
+        self.scan_note.setText(self.scanner.note)
+        self.scan_remote.setEnabled(False)
+
+    def _scan_done(self, _host: str, n: int, note: str) -> None:
         self.scan_remote.setEnabled(True)
-        if proc is None:
-            return
-        out = bytes(proc.readAllStandardOutput()).decode(errors="replace")
-        found = rmt.parse_simnibs_scan(out, host)
-        if found is None:
-            err = bytes(proc.readAllStandardError()).decode(errors="replace").strip().splitlines()
-            self.scan_note.setText(f"Scan of {host} failed{': ' + err[-1] if err else ''}. "
-                                   "Log in with Connect… on the Run tab, then scan again.")
-            return
-        sn.set_remote_installs(host, found)
-        if self.session is not None:
-            saved = dict(self.session.get(SESSION_KEY, {}) or {})
-            saved[host] = [i.to_dict() for i in found]
-            self.session.set(SESSION_KEY, saved)
-        self.scan_note.setText(f"{len(found)} SimNIBS install{'s' if len(found) != 1 else ''} found on {host}.")
-        self.refresh()
-        self.changed.emit()                 # the Issues panel checks the selection again
+        self.scan_note.setText(note)
+        if n >= 0:
+            self.refresh()                  # the window checks the config again (no edit)
 
     def _selected(self) -> sn.Install | None:
         b = self.model.get(BIN)

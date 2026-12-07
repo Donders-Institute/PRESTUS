@@ -184,8 +184,14 @@ def test_lookup_uses_installs_of_the_submission_host(tmp_path, monkeypatch):
 def test_checks_accept_a_scanned_cluster_install(schema, tmp_path, monkeypatch):
     remote_bin = "/home/u/.conda/envs/simnibs_v4.6.0/bin"
     m = _layered(schema, tmp_path, remote_bin, m2m_version="4.0.0")
+    monkeypatch.setattr(sn, "remote_host", lambda: None)               # local runs: not found here
+    assert any("Cluster over SSH" in s and "Infrastructure" in s
+               for s in _issues(m, "startup.simnibs_bin_path", "error"))
     monkeypatch.setattr(sn, "remote_host", lambda: "hpc")
-    assert any("scan the cluster" in s for s in _issues(m, "startup.simnibs_bin_path", "warning"))   # not scanned yet
+    assert any("Not checked on hpc yet" in s and "Infrastructure" in s
+               for s in _issues(m, "startup.simnibs_bin_path", "warning"))   # never scanned
+    sn.set_remote_installs("hpc", [])                                    # scanned, nothing there
+    assert any("scan the cluster again" in s for s in _issues(m, "startup.simnibs_bin_path", "warning"))
     sn.set_remote_installs("hpc", [sn.Install(sn.PurePosixPath(remote_bin), "4.6.0", None, host="hpc",
                                               pydeface=False)])
     try:

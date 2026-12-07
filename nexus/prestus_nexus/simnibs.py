@@ -239,6 +239,7 @@ def _looks_simnibs(path: str) -> bool:
 # ── installs on the cluster (found over SSH) ─────────────────────────────
 
 _REMOTE: dict[str, Install] = {}                    # bin path on the host -> install
+_SCANNED: set[str] = set()                          # hosts with a finished scan (none found counts)
 remote_host = lambda: None                          # noqa: E731  set by the main window: the SSH host
                                                     # runs are submitted to, or None (local runs)
 
@@ -255,10 +256,16 @@ def set_remote_installs(host: str, installs: list[Install]) -> None:
     """Replace the installs known for one host (a new scan of it)."""
     global _remote_generation
     _remote_generation += 1
+    _SCANNED.add(host)
     for k in [k for k, v in _REMOTE.items() if v.host == host]:
         del _REMOTE[k]
     for i in installs:
         _REMOTE[str(i.bin)] = i
+
+
+def was_scanned(host: str | None) -> bool:
+    """Whether the SimNIBS installs of host are known (a scan finished, now or in an earlier session)."""
+    return bool(host) and host in _SCANNED
 
 
 def remote_installs(host: str | None = None) -> list[Install]:

@@ -38,7 +38,7 @@ transducer:                      # single-element 250 kHz bowl; in free water PR
                                  # transducer itself, beam along the last grid axis
   type: annular
   freq_hz: 250000
-  focal_distance_bowl: 59         # focus 59 mm from the bowl apex (sets the beam axis and expected focus)
+  focal_distance_bowl: 63.2       # target: the geometric focus (curv_radius_mm from the bowl apex)
   annular:
     elem_n: 1
     elem_id_mm: 0

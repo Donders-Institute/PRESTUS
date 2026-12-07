@@ -305,13 +305,18 @@ def _simnibs_issues(model: ConfigModel, m2m: Path) -> list[Issue]:
                 out.append(Issue("error", "startup.simnibs_bin_path", "No charm in this folder (SimNIBS bin folder)"))
         else:
             inst = sn.lookup(bin_path)
-            if inst is None and host:
+            if inst is None and host and not sn.was_scanned(host):
+                out.append(Issue("warning", "startup.simnibs_bin_path",
+                                 f"Not checked on {host} yet: Connect under QuickStart › Infrastructure, "
+                                 "and the Nexus looks for the SimNIBS installs there"))
+            elif inst is None and host:
                 out.append(Issue("warning", "startup.simnibs_bin_path",
                                  f"Not on this computer, nor among the SimNIBS installs found on {host}: "
-                                 "scan the cluster on Medium › Segmentation"))
+                                 "choose one, or scan the cluster again on Medium › Segmentation"))
             elif inst is None:
                 out.append(Issue("error", "startup.simnibs_bin_path",
-                                 f"Folder not found: {bin_path}"))
+                                 f"Folder not found on this computer: {bin_path}. A folder on a cluster? "
+                                 "Choose Cluster over SSH under QuickStart › Infrastructure"))
         if inst is not None and inst.supported is False:
             out.append(Issue("error", "startup.simnibs_bin_path",
                              f"SimNIBS {inst.version}: PRESTUS segments with charm from SimNIBS 4 or later"))

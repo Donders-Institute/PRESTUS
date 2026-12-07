@@ -14,8 +14,9 @@ from PyQt6.QtWidgets import (QButtonGroup, QComboBox, QDoubleSpinBox, QFileDialo
                              QHBoxLayout, QLabel, QLineEdit, QPushButton, QRadioButton, QScrollArea,
                              QSpinBox, QVBoxLayout, QWidget)
 
-from .. import docs, labels
+from .. import checks, docs, labels
 from .. import quickstart as qs
+from .. import remote as rmt
 from ..model import TX, ConfigModel, is_empty
 from ..paths import m2m_dir, resolve_pattern
 from . import icons, style
@@ -201,10 +202,10 @@ class StartPage(QWidget):
         self.own_btn.setToolTip("A new, empty study from a participant's T1 image: give it, a transducer, and a target below")
         self.own_btn.clicked.connect(lambda: self.window.new_own_study())
         chooser.addWidget(self.own_btn)
-        self.water_btn = QPushButton("Free-water demo…")
-        self.water_btn.setToolTip("Writes a study config with a single-element 250 kHz bowl in free water, "
-                                  "an acoustic and a thermal simulation, and live view "
-                                  "(examples/example_progress_water.yaml), then opens the Run tab")
+        self.water_btn = QPushButton("Free-water demo")
+        self.water_btn.setToolTip("A ready study: a single-element 250 kHz bowl in free water, an acoustic and a "
+                                  "thermal simulation, and live view (examples/example_progress_water.yaml). "
+                                  "Check its folder below, then run it.")
         self.water_btn.clicked.connect(lambda: self.window.new_water_demo())
         chooser.addWidget(self.water_btn)
         chooser.addStretch(1)
@@ -212,12 +213,18 @@ class StartPage(QWidget):
         self.demo_lbl = QLabel()
         self.demo_lbl.setObjectName("CardSub")
         self.demo_lbl.setWordWrap(True)
+        self.demo_lbl.linkActivated.connect(lambda _: self.window.new_water_demo())
         self.col.addWidget(self.demo_lbl)
+        self.infra = self._build_infrastructure()
+        self.col.addWidget(self.infra)
 
+        self.step_folder = self._build_folder_step()
         self.step_image = self._build_image_step()
         self.step_tx = self._build_transducer_step()
         self.step_target = self._build_target_step()
         self.step_run = self._build_run_step()
+        self.step_folder.set_doc("doc_nexus.md#a-first-simulation")
+        self.col.addWidget(self.step_folder)
         for i, s in enumerate((self.step_image, self.step_tx, self.step_target, self.step_run), 1):
             s.badge.setProperty("n", str(i))
             s.set_doc(STEP_DOCS.get(i, ""))
@@ -229,6 +236,207 @@ class StartPage(QWidget):
     @property
     def model(self) -> ConfigModel:
         return self.window.model
+
+    # ── infrastructure: where runs go (a setting of this computer, not of the study) ──
+    def _build_infrastructure(self) -> QFrame:
+        card = QFrame()
+        card.setObjectName("Card")
+        v = QVBoxLayout(card)
+        v.setContentsMargins(18, 14, 18, 16)
+        v.setSpacing(8)
+        head = QHBoxLayout()
+        t = QLabel("Infrastructure")
+        t.setObjectName("CardTitle")
+        t.setToolTip("Where runs go: this computer, or a cluster reached over SSH that sees the same drive. "
+                     "A setting of this computer, kept in the Nexus settings, not in the study config.")
+        head.addWidget(t)
+        head.addStretch(1)
+        self.infra_more = QLabel("<a href='run'>All SSH settings</a>")
+        self.infra_more.setToolTip("Folder mapping, setup commands, remote MATLAB and PRESTUS (Run tab)")
+        self.infra_more.linkActivated.connect(self.goto_tab.emit)
+        head.addWidget(self.infra_more)
+        v.addLayout(head)
+        where = QHBoxLayout()
+        where.setSpacing(16)
+        self.infra_local = QRadioButton("This computer")
+        self.infra_ssh = QRadioButton("Cluster over SSH")
+        self.infra_ssh.setToolTip("Submit from this computer to a cluster login node over SSH; the study "
+                                  "folder must be on a drive the cluster also sees")
+        self.infra_group = QButtonGroup(card)
+        for b in (self.infra_local, self.infra_ssh):
+            self.infra_group.addButton(b)
+            where.addWidget(b)
+        where.addStretch(1)
+        self.infra_ssh.toggled.connect(self._infra_toggled)
+        v.addLayout(where)
+        self.infra_ssh_row = QWidget()
+        row = QHBoxLayout(self.infra_ssh_row)
+        row.setContentsMargins(0, 0, 0, 0)
+        lab = QLabel("Host")
+        lab.setObjectName("CardSub")
+        row.addWidget(lab)
+        self.infra_host = QLineEdit()
+        self.infra_host.setPlaceholderText("user@mentat005.dccn.nl, or an alias from ~/.ssh/config")
+        self.infra_host.editingFinished.connect(self._infra_host_set)
+        row.addWidget(self.infra_host, 1)
+        self.infra_connect = QPushButton("Connect…")
+        self.infra_connect.setToolTip("Log in once with your password; later commands reuse the connection. "
+                                      "Not needed with an SSH key. Then the Nexus looks for SimNIBS installs "
+                                      "on the cluster.")
+        self.infra_connect.clicked.connect(self._infra_connect)
+        row.addWidget(self.infra_connect)
+        v.addWidget(self.infra_ssh_row)
+        self.infra_note = QLabel()
+        self.infra_note.setObjectName("CardSub")
+        self.infra_note.setWordWrap(True)
+        v.addWidget(self.infra_note)
+        return card
+
+    def _run_page(self):
+        from .main_window import RUN
+        return self.window.pages.get(RUN)
+
+    def _infra_state(self) -> tuple[bool, str]:
+        """(submit over SSH, host) as the Run tab holds them (its fields are the live values)."""
+        run = self._run_page()
+        if run is not None:
+            return run.remote_toggle.isChecked(), run.r_host.text().strip()
+        sess = self.window.session
+        return bool(sess.get("remote_enabled", False)), str(sess.get("remote_host", "") or "").strip()
+
+    def _infra_toggled(self, on: bool) -> None:
+        if self._setting:
+            return
+        run = self._run_page()
+        if on and run is not None and self.model.path is not None and not run.r_map.rows():
+            run._guess_mapping(self.model.path)      # /Volumes/<share> -> /project/<share>
+        sess = self.window.session
+        if run is not None:
+            if run.r_map.rows():
+                rmt.set_session_path_map(sess, run.r_map.rows())
+            run.remote_toggle.setChecked(on)         # saves remote_enabled, refreshes the pages
+        else:
+            sess.set("remote_enabled", on)
+        self._infra_recheck()
+
+    def _infra_host_set(self) -> None:
+        host = self.infra_host.text().strip()
+        if host == self._infra_state()[1]:
+            return
+        self.window.session.set("remote_host", host)
+        run = self._run_page()
+        if run is not None:
+            run.r_host.setText(host)
+        self._infra_recheck()
+
+    def _infra_connect(self) -> None:
+        self._infra_host_set()
+        run = self._run_page()
+        if run is not None:
+            run.connect_ssh()
+        self.refresh_infrastructure()
+
+    def _infra_recheck(self) -> None:
+        """The host decides where SimNIBS folders are looked for: check the config again."""
+        self.window._refresh_issues()
+        self.refresh_infrastructure()
+
+    def refresh_infrastructure(self) -> None:
+        from .. import simnibs as sn
+        on, host = self._infra_state()
+        run = self._run_page()
+        scan = getattr(self.window, "cluster_scan", None)
+        was = self._setting
+        self._setting = True
+        try:
+            (self.infra_ssh if on else self.infra_local).setChecked(True)
+            if not self.infra_host.hasFocus():
+                self.infra_host.setText(host)
+        finally:
+            self._setting = was
+        self.infra_ssh_row.setVisible(on)
+        self.infra_more.setVisible(on)
+        self.infra_connect.setEnabled(bool(host))
+        connected = run is not None and bool(host) and run.connected_host == host
+        if not on:
+            note = "Runs go to this computer."
+        elif not host:
+            note = "Set the cluster's login host, then Connect…"
+        elif scan is not None and scan.running():
+            note = scan.note
+        elif scan is not None and scan.ok is False:
+            note = scan.note.replace(" (QuickStart › Infrastructure)", "")   # this card
+        else:
+            n = len(sn.remote_installs(host))
+            found = f"{n} SimNIBS install{'s' if n != 1 else ''} known"
+            if connected:
+                note = f"Connected to {host}. " + (f"{found} there." if sn.was_scanned(host) else
+                                                    "Looking for SimNIBS installs there.")
+            else:
+                login = "Connect… logs in once with your password; not needed with an SSH key."
+                note = (f"{found} on {host}. {login}" if sn.was_scanned(host) else
+                        f"{login} The Nexus then looks for SimNIBS installs there.")
+        self.infra_note.setText(note)
+
+    # ── free water: folder (instead of head image and target) ──────────
+    def _build_folder_step(self) -> _Step:
+        s = _Step(1, "Folder", "Where the study config and its results go. A free-water run reads no "
+                  "head images and needs no target: it aims at the transducer's focal distance.")
+        row = QHBoxLayout()
+        self.folder_edit = QLineEdit(readOnly=True)
+        row.addWidget(self.folder_edit, 1)
+        self.folder_btn = QPushButton("Change…")
+        self.folder_btn.setToolTip("Choose the folder for the study config and its results")
+        self.folder_btn.clicked.connect(self.choose_folder)
+        row.addWidget(self.folder_btn)
+        s.body.addLayout(row)
+        self.folder_files = _value_label()
+        self.folder_files.setObjectName("CardSub")
+        s.body.addWidget(self.folder_files)
+        return s
+
+    def _study_folder(self) -> Path | None:
+        if self.model.path is not None:
+            return self.model.path.parent
+        sim = self.model.get("path.sim")
+        return Path(sim).parent if isinstance(sim, str) and sim else None
+
+    def choose_folder(self) -> None:
+        cur = self._study_folder()
+        start = cur if cur is not None and cur.is_dir() else Path.home()
+        chosen = QFileDialog.getExistingDirectory(self, "Folder for the study config and results", str(start))
+        if chosen:
+            self.set_folder(chosen)
+
+    def set_folder(self, folder: str | Path) -> None:
+        """Results to `folder`/prestus_sim; a config not yet written moves there too."""
+        from ..demo import DEMO_NAME, OUTPUT_NAME
+        folder = Path(folder).expanduser().resolve()
+        m = self.model
+        m.set("path.sim", str(folder / OUTPUT_NAME))
+        m.set("path.anat", str(folder))           # not read in water, but load_parameters needs them
+        m.set("path.seg", str(folder))
+        if m.unwritten or m.path is None:
+            m.path = folder / (m.path.name if m.path else DEMO_NAME)
+            m.unwritten = True
+        self.window.on_model_edited()
+
+    def _refresh_folder(self) -> None:
+        m = self.model
+        folder = self._study_folder()
+        self.folder_edit.setText(str(folder) if folder else "")
+        sim = m.get("path.sim")
+        sim_txt = (Path(sim).name + "/" if folder is not None and Path(sim).parent == folder else str(sim)) \
+            if isinstance(sim, str) and sim else "not set"
+        if m.path is None:
+            cfg = "the study config is written where you save it"
+        elif m.unwritten:
+            cfg = f"{m.path.name} is written when you save or continue" + \
+                  (" (it is already there: you are asked before it is replaced)" if m.path.exists() else "")
+        else:
+            cfg = f"study config {m.path.name}"
+        self.folder_files.setText(f"Results go to {sim_txt}; {cfg}.")
+        self.step_folder.set_state("done" if folder is not None else "todo", "Done" if folder else "To do")
 
     # ── step 1: head image ──────────────────────────────────────────────
     def _build_image_step(self) -> _Step:
@@ -331,7 +539,9 @@ class StartPage(QWidget):
             m.set(key, value)
         if is_empty(m.get("path.sim")):
             m.set("path.sim", str(qs.default_output(found.anat, m.path)))
-        if not found.m2m_found and is_empty(m.get("startup.simnibs_bin_path")):
+        # SimNIBS creates a missing segmentation, and its subject2mni writes the MNI maps
+        if (not found.m2m_found or checks.simnibs_tool_needs(m)) and \
+                is_empty(m.get("startup.simnibs_bin_path")):
             simnibs = qs.find_simnibs_bin()
             if simnibs is not None:
                 m.set("startup.simnibs_bin_path", str(simnibs))
@@ -973,24 +1183,36 @@ class StartPage(QWidget):
     def refresh(self) -> None:
         self._setting = True
         try:
+            self._refresh_folder()
             self._refresh_image()
             self._refresh_transducer()
             self._refresh_target()
             self._refresh_run()
         finally:
             self._setting = False
+        self.refresh_infrastructure()
         m = self.model
         water = m.get("simulation.medium") == "water"
         self.demo_lbl.setText(
-            "Free-water run: no head image or target, so only the transducer and the run are set here. "
+            "Free-water run: no head image or target; it aims at the transducer's focal distance. "
             "Head image starts a study for a participant."
             if water else
-            "New to PRESTUS? Try the free-water demo first: no MRI or SimNIBS, on a CPU, with heating "
-            "and live view.")
-        # free water reads no anatomy and no placement: only Transducer and Check and run
+            "New to PRESTUS? <a href='demo'>Try the free-water demo</a> first: no MRI or SimNIBS, on a CPU, "
+            "with heating and live view.")
+        # the chooser shows which kind of study this is (dark edge on the current one)
+        for btn, cur in ((self.own_btn, not water), (self.water_btn, water)):
+            if btn.property("current") != cur:
+                btn.setProperty("current", cur)
+                btn.style().unpolish(btn)
+                btn.style().polish(btn)
+            btn.setToolTip(btn.toolTip().split("\n")[0] + ("\nThis study is of this kind; click to start a new one."
+                                                          if cur else ""))
+        # free water reads no anatomy and no placement: Folder, Transducer, and Check and run
+        self.step_folder.setVisible(water)
         for s in (self.step_image, self.step_target):
             s.setVisible(not water)
-        shown = [s for s in (self.step_image, self.step_tx, self.step_target, self.step_run) if not s.isHidden()]
+        shown = [s for s in (self.step_folder, self.step_image, self.step_tx, self.step_target, self.step_run)
+                 if not s.isHidden()]
         for n, s in enumerate(shown, 1):
             s.set_number(n)
         if not water:

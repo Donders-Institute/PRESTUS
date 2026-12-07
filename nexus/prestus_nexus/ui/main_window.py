@@ -512,7 +512,10 @@ class MainWindow(QMainWindow):
         self._build_view_menu()
         self._build_tools_menu()
         self.update_context()
+        self._setup_cluster()
         self._build_tabs()
+        if RUN in self.pages:
+            self.pages[RUN].finished.connect(self._run_task_finished)
         self._apply_subtab_icons()
         self._build_help_menu()
         self._build_shortcuts()
@@ -526,6 +529,57 @@ class MainWindow(QMainWindow):
         self._refresh_issues()
         self._update_title()
         self._build_usage_status()
+
+    # ── cluster (QuickStart › Infrastructure, Run tab) ───────────────────
+    def _setup_cluster(self) -> None:
+        """Before any page or check: the SSH host runs go to (an install may be on the
+        cluster), the cluster installs found in earlier sessions, and the one scanner."""
+        from .. import simnibs as sn
+        from .simnibs_panel import ClusterScan, load_remote_installs
+        sn.remote_host = self.ssh_host_name
+        load_remote_installs(self.session)
+        self.cluster_scan = ClusterScan(self.session, self)
+        self.cluster_scan.started.connect(self._cluster_scan_started)
+        self.cluster_scan.finished.connect(self._cluster_scan_finished)
+        self._scan_tried: set[str] = set()      # hosts scanned on their own once in this window
+
+    def ssh_host_name(self) -> str | None:
+        """The SSH host runs are submitted to (QuickStart › Infrastructure), or None."""
+        from .. import remote as rmt
+        h = rmt.host_from_session(self.session)
+        return h.host if h else None
+
+    def maybe_scan_cluster(self) -> None:
+        """Scan the cluster once, unasked, when the config names a SimNIBS folder this computer
+        does not have and the SSH host has never been scanned."""
+        from .. import simnibs as sn
+        host = self.ssh_host_name()
+        if host is None or sn.was_scanned(host) or host in self._scan_tried:
+            return
+        b = self.model.get("startup.simnibs_bin_path")
+        if is_empty(b) or Path(str(b)).is_dir():
+            return
+        self._scan_tried.add(host)
+        self.cluster_scan.start()
+
+    def _run_task_finished(self, task: str, ok: bool) -> None:
+        if task == "Connect" and ok:            # logged in: look for SimNIBS there
+            self.cluster_scan.start()
+        if task in ("Connect", "Disconnect") and START in self.pages:
+            self.pages[START].refresh_infrastructure()
+
+    def _cluster_scan_started(self, _host: str) -> None:
+        self._cluster_scan_changed()
+
+    def _cluster_scan_finished(self, _host: str, _n: int, _note: str) -> None:
+        self._cluster_scan_changed(checked=True)
+
+    def _cluster_scan_changed(self, checked: bool = False) -> None:
+        """A scan started or ended: the Infrastructure card, and the checks once it ended."""
+        if START in self.pages:
+            self.pages[START].refresh_infrastructure()
+        if checked and hasattr(self, "_issue_timer"):
+            self._refresh_issues()
 
     # ── construction ────────────────────────────────────────────────────
     def _header(self) -> QWidget:
@@ -657,7 +711,7 @@ class MainWindow(QMainWindow):
         file_menu = self.menuBar().addMenu("&File")
         for text, slot, key in [("New study…", self.new_study, QKeySequence.StandardKey.New),
                                 ("New study from a head image", lambda: self.new_own_study(), None),
-                                ("New free-water demo…", lambda: self.new_water_demo(), None),
+                                ("New free-water demo", lambda: self.new_water_demo(), None),
                                 ("Open…", lambda: self.open_study(), QKeySequence.StandardKey.Open)]:
             action = QAction(text, self)
             action.triggered.connect(slot)
@@ -921,14 +975,8 @@ class MainWindow(QMainWindow):
                 if section == "segmentation":
                     from .section import LABEL_WIDTH
                     from .simnibs_panel import SimnibsPanel
-                    from .. import remote as rmt
-                    from .. import simnibs as sn
-
-                    def _ssh_host(session=self.session):
-                        h = rmt.host_from_session(session)
-                        return h.host if h else None
-                    sn.remote_host = _ssh_host          # checks: an install may be on the cluster
-                    self.simnibs_panel = SimnibsPanel(self.model, LABEL_WIDTH, session=self.session)
+                    self.simnibs_panel = SimnibsPanel(self.model, LABEL_WIDTH, session=self.session,
+                                                      scanner=self.cluster_scan)
                     self.simnibs_panel.page = page
                     self.simnibs_panel.changed.connect(self._changed)
                     page.add_extra(self.simnibs_panel)
@@ -1641,6 +1689,7 @@ class MainWindow(QMainWindow):
         self._jump(go)
 
     def _refresh_issues(self) -> None:
+        self.maybe_scan_cluster()
         self.issues = checks.all_issues(self.model)
         if VIEWER in self.pages:
             self.issues += self.pages[VIEWER].qc_issues()
@@ -1777,31 +1826,28 @@ class MainWindow(QMainWindow):
         return window
 
     def new_water_demo(self, folder: str | Path | None = None) -> "MainWindow | None":
-        """Write the free-water demo study into `folder`, open it, and show the Run tab."""
-        from ..demo import DEMO_NAME, write_water_demo
+        """Open the free-water demo as a new study on QuickStart (examples/example_progress_water.yaml),
+        set to `folder` (default: prestus_water_demo beside the open study, else in the home folder).
+        Nothing is written until it is saved; QuickStart's Folder step changes the folder."""
+        from ..demo import DEMO_NAME, demo_settings
         if not self._discard_ok():
             return None
         if folder is None:
-            start = str(self.model.path.parent if self.model.path else Path.home())
-            folder = QFileDialog.getExistingDirectory(
-                self, "Folder for the free-water demo (config and results)", start)
-            if not folder:
-                return None
-        target = Path(folder).expanduser().resolve() / DEMO_NAME
-        if target.exists() and QMessageBox.question(
-                self, "Free-water demo", f"{target} exists. Replace it?") != QMessageBox.StandardButton.Yes:
-            return None
-        with guarded(self, "Writing the free-water demo") as g:
-            path = write_water_demo(self.prestus_root, folder)
+            folder = (self.model.path.parent if self.model.path else Path.home()) / "prestus_water_demo"
+        folder = Path(folder).expanduser().resolve()
+        with guarded(self, "Opening the free-water demo") as g:
+            model = ConfigModel(Schema(toolbox_default(self.prestus_root),
+                                       toolbox_path=toolbox_default(self.prestus_root)), self.model.library)
+            model.load_dict(demo_settings(self.prestus_root, folder))
         if g.failed:
             return None
-        self.dirty = False                    # saved or discarded above: do not ask twice
-        window = self.open_study(path)
-        if window is not None:
-            window.show_special(RUN)
-            window.statusBar().showMessage(
-                "Free-water demo: start it with Run locally or Submit to cluster; results go to "
-                f"{path.parent / 'prestus_sim'}", 15000)
+        self.dirty = False
+        window = self._switch_to(model)
+        model.path, model.unwritten = folder / DEMO_NAME, True     # after the switch: not a recent file yet
+        window.dirty = True
+        window.tabs.setCurrentIndex(0)
+        window.pages[START].refresh()
+        window._update_title()
         return window
 
     def update_project_defaults(self) -> "MainWindow | None":
@@ -1858,10 +1904,17 @@ class MainWindow(QMainWindow):
     def save(self) -> bool:
         if self.model.path is None:
             return self.save_as()
+        if self.model.unwritten and self.model.path.exists() and QMessageBox.question(
+                self, "Save study config", f"{self.model.path} exists. Replace it?") \
+                != QMessageBox.StandardButton.Yes:
+            return False
         with guarded(self, "Saving the study config") as g:
+            if self.model.unwritten:
+                self.model.path.parent.mkdir(parents=True, exist_ok=True)
             self.model.save(header=study_header(self.model.path))
         if g.failed:
             return False
+        self.model.unwritten = False
         self.history.seal()
         self.dirty = False
         self.session.add_recent(self.model.path)

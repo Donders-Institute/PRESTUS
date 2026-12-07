@@ -13,7 +13,7 @@ from pathlib import Path, PurePosixPath
 
 from PyQt6.QtCore import QObject, QProcess, QProcessEnvironment, Qt, QTimer, pyqtSignal
 from PyQt6.QtGui import QTextCursor
-from PyQt6.QtWidgets import (QCheckBox, QFileDialog, QFormLayout, QHBoxLayout, QLabel, QLineEdit,
+from PyQt6.QtWidgets import (QApplication, QCheckBox, QFileDialog, QFormLayout, QHBoxLayout, QLabel, QLineEdit,
                              QMenu, QMessageBox, QPushButton, QTextEdit, QToolButton,
                              QVBoxLayout, QWidget)
 
@@ -28,6 +28,7 @@ from ..labels import plural
 from ..model import ConfigModel
 from . import icons, style
 from .jobs_view import JobsView, JobsWindow
+from .path_map_editor import PathMapEditor, path_problem_box
 from .notify import notify
 from .progress_panel import LiveViewPage, ProgressPanel
 from .run_plan_card import RunPlanCard
@@ -68,6 +69,7 @@ class RunPage(QWidget):
         self._ok = False
         self._program = ""
         self._remote_host: rmt.RemoteHost | None = None
+        self.connected_host: str | None = None    # host of the shared connection Connect… opened
 
         v = QVBoxLayout(self)
         # 'What this run does' (run_plan_card): its own Run sub-tab, 'Plan' (main_window)
@@ -109,19 +111,16 @@ class RunPage(QWidget):
         self.r_host = QLineEdit(sess.get("remote_host", ""))
         self.r_host.setPlaceholderText("user@mentat005.dccn.nl, or an alias from ~/.ssh/config")
         self.r_host.textChanged.connect(lambda _t: self.refresh())
-        self.r_local = QLineEdit(sess.get("remote_local_prefix", ""))
-        self.r_local.setPlaceholderText("folder on this computer, e.g. /Volumes/2425122.01")
-        self.r_remote = QLineEdit(sess.get("remote_remote_prefix", ""))
-        self.r_remote.setPlaceholderText("the same folder on the cluster, e.g. /project/2425122.01")
+        self.r_map = PathMapEditor(rmt.session_path_map(sess))
+        self.r_map.changed.connect(lambda: rmt.set_session_path_map(window.session, self.r_map.rows()))
         self.r_setup = QLineEdit(sess.get("remote_setup", ""))
         self.r_setup.setPlaceholderText("e.g. module load slurm matlab/R2024a")
         self.r_matlab = QLineEdit(sess.get("remote_matlab", ""))
         self.r_matlab.setPlaceholderText("matlab")
         self.r_root = QLineEdit(sess.get("remote_prestus_root", ""))
-        self.r_root.setPlaceholderText("empty: this PRESTUS checkout, through the folder mapping")
+        self.r_root.setPlaceholderText("empty: this PRESTUS checkout, through the folder mappings")
         form.addRow("Host", self.r_host)
-        form.addRow("Local folder", self.r_local)
-        form.addRow("is on the cluster", self.r_remote)
+        form.addRow("Folder mappings", self.r_map)
         form.addRow("Setup commands", self.r_setup)
         form.addRow("Remote MATLAB", self.r_matlab)
         form.addRow("Remote PRESTUS", self.r_root)
@@ -248,7 +247,7 @@ class RunPage(QWidget):
         if self._remote_on():
             self.b_submit.setToolTip("Runs PRESTUS on the SSH host, which submits with the config's "
                                      "hpc.* settings; the jobs are listed below.")
-        if self.model.path is not None and not self.r_local.text():
+        if self.model.path is not None and not self.r_map.rows():
             self._guess_mapping(self.model.path)
         self.update_deployment_summary()
 
@@ -296,25 +295,24 @@ class RunPage(QWidget):
         """A study on /Volumes/<share> is usually /project/<share> on the Donders cluster."""
         parts = Path(study).resolve().parts
         if len(parts) > 2 and parts[1] == "Volumes":
-            self.r_local.setText(f"/Volumes/{parts[2]}")
-            if not self.r_remote.text():
-                self.r_remote.setText(f"/project/{parts[2]}")
+            self.r_map.add_row(f"/Volumes/{parts[2]}", f"/project/{parts[2]}")
 
     def _remote(self, need_mapping: bool = True) -> rmt.RemoteHost | None:
         """The SSH host from the fields (saved to the session), or None after telling the user."""
         host = self.r_host.text().strip()
-        local, remote = self.r_local.text().strip(), self.r_remote.text().strip()
-        if not host or (need_mapping and (not local or not remote)):
-            QMessageBox.warning(self, "SSH", "Set the host" + (" and the folder mapping" if need_mapping
+        path_map = self.r_map.rows()
+        if not host or (need_mapping and not path_map):
+            QMessageBox.warning(self, "SSH", "Set the host" + (" and a folder mapping" if need_mapping
                                                                else "") + " first.")
             return None
-        values = {"remote_host": host, "remote_local_prefix": local, "remote_remote_prefix": remote,
+        rmt.set_session_path_map(self.window.session, path_map)
+        values = {"remote_host": host,
                   "remote_setup": self.r_setup.text().strip(),
                   "remote_matlab": self.r_matlab.text().strip(),
                   "remote_prestus_root": self.r_root.text().strip()}
         for k, val in values.items():
             self.window.session.set(k, val)
-        return rmt.RemoteHost(host=host, path_map=[(local, remote)] if local and remote else [],
+        return rmt.RemoteHost(host=host, path_map=path_map,
                               setup=values["remote_setup"], matlab=values["remote_matlab"] or "matlab",
                               prestus_root=values["remote_prestus_root"])
 
@@ -337,9 +335,11 @@ class RunPage(QWidget):
         host = self._remote_host.host if self._remote_host else ""
         if self.task == "Connect":
             self._ok = code == 0
+            self.connected_host = host if self._ok else None
             self.r_status.setText(f"Connected to {host}" if self._ok else "Not connected")
         elif self.task == "Disconnect":
             self._ok = True                       # 'no master running' is fine too
+            self.connected_host = None
             self.r_status.setText("Not connected")
 
     def test_connection(self) -> None:
@@ -377,24 +377,19 @@ class RunPage(QWidget):
         study, options = target
         run_model = self.model if study == self.model.path else \
             ConfigModel.from_file(self.model.schema, study, self.model.library)
-        mapped, unmapped = rmt.path_overrides(run_model, r)
-        seq_over: dict = {}
+        models = [("", run_model)]
         for cfg in options.sequential_configs:
             p = Path(cfg).resolve()
             try:
-                child = ConfigModel.from_file(self.model.schema, p, self.model.library)
+                models.append((str(p), ConfigModel.from_file(self.model.schema, p, self.model.library)))
             except Exception as e:  # reported: in a dialog; the user decides
                 QMessageBox.warning(self, "Submit over SSH", f"Cannot read the sequential config {p}:\n{e}")
                 return
-            seq_over[str(p)], child_unmapped = rmt.path_overrides(child, r)
-            unmapped += [f"{p.name}: {k}" for k in child_unmapped]
-        if unmapped and QMessageBox.question(
-                self, "Submit over SSH",
-                "These config values are paths on this computer outside the mapped folder, so "
-                "they cannot be translated for the cluster:\n\n" +
-                "\n".join(unmapped[:8]) +
-                "\n\nSubmit anyway?") != QMessageBox.StandardButton.Yes:
+        checked = self._paths_for_host(r, models)
+        if checked is None:
             return
+        r, over = checked
+        mapped, seq_over = over[""], {k: v for k, v in over.items() if k}
         try:
             argv = rmt.submit_command(r, study, self.window.prestus_root, mapped,
                                       options=options, sequential_overrides=seq_over)
@@ -406,6 +401,55 @@ class RunPage(QWidget):
         self._start("Submit", argv, self.model.path.parent)
         for key, value in mapped:
             self._append(f"  {key} → {value}  (on the cluster)", "#777")
+
+    def _paths_for_host(self, r: rmt.RemoteHost, models: list[tuple[str, ConfigModel]],
+                        runner=None) -> tuple[rmt.RemoteHost, dict[str, list]] | None:
+        """Every path of the configs (label '' = the run, else a sequential config's path) for
+        the host: (host, {label: overrides that translate them}), or None after a dialog that
+        lists what stops the submit. A path on this computer outside every folder mapping
+        stops it (offering the Donders /Volumes → /project mapping when it would help); so do
+        inputs missing on the host (one ssh call, remote.run_host_check)."""
+        while True:
+            plans = {label: rmt.classify_paths(m, r) for label, m in models}
+            blocked = [(f"{Path(label).name}: {b.key}" if label else b.key, b.value, b.fix)
+                       for label, plan in plans.items() for b in plan.blocked]
+            if not blocked:
+                break
+            offer = self.r_map.suggestion
+            trial = rmt.RemoteHost(host="", path_map=[offer]) if offer is not None else None
+            if offer is not None and (self.r_map.has(*offer) or not any(
+                    rmt.classify_value(trial, "", v)[0] == "mapped" for _k, v, _f in blocked)):
+                offer = None
+            box = path_problem_box(
+                self, "Submit over SSH",
+                "These config values are paths on this computer that the cluster cannot see. "
+                "Nothing was submitted.", blocked,
+                footer="Fix each value, or add a folder mapping (Run › Submit over SSH), then submit again.", offer=offer)
+            box.exec()
+            if offer is None or box.clickedButton() is not box.add_button:
+                return None
+            self.r_map.add_row(*offer)
+            r = self._remote()
+            if r is None:
+                return None
+        checks = list(dict.fromkeys(c for plan in plans.values() for c in plan.checks))
+        QApplication.setOverrideCursor(Qt.CursorShape.WaitCursor)
+        try:
+            done, missing, error = rmt.run_host_check(r, checks, runner=runner)
+        finally:
+            QApplication.restoreOverrideCursor()
+        if not done:
+            path_problem_box(self, "Submit over SSH",
+                             f"Could not check the config's paths on {r.host}, so nothing was submitted.",
+                             [("ssh", error or "no answer", "Connect… first (or check the host and the "
+                               "setup commands), then submit again.")]).exec()
+            return None
+        if missing:
+            path_problem_box(self, "Submit over SSH",
+                             f"These config paths are not there on {r.host}. Nothing was submitted.",
+                             missing, footer="Fix the values (or the folder mappings), then submit again.").exec()
+            return None
+        return r, {label: plan.mapped for label, plan in plans.items()}
 
     # ── helpers ─────────────────────────────────────────────────────────
     def _launch_target(self) -> tuple[Path, launcher.PipelineOptions] | None:
@@ -738,12 +782,11 @@ class RunPage(QWidget):
             r = self._remote()
             if r is None or not self._ready(need_matlab=False):
                 return False
-            mapped, unmapped = rmt.path_overrides(self.model, r)
-            if unmapped and QMessageBox.question(
-                    self, "Submit over SSH",
-                    "These config values are paths on this computer outside the mapped folder:\n\n"
-                    + "\n".join(unmapped[:8]) + "\n\nSubmit anyway?") != QMessageBox.StandardButton.Yes:
+            checked = self._paths_for_host(r, [("", self.model)])
+            if checked is None:
                 return False
+            r, over = checked
+            mapped = over[""]
             try:
                 argv = rmt.submit_command(r, self.model.path, self.window.prestus_root,
                                           mapped + list(overrides), extra=extra)
@@ -815,8 +858,7 @@ class RunPage(QWidget):
         host = (sess.get("remote_host") or "").strip()
         if not host:
             return None
-        local, remote = sess.get("remote_local_prefix") or "", sess.get("remote_remote_prefix") or ""
-        return rmt.RemoteHost(host=host, path_map=[(local, remote)] if local and remote else [],
+        return rmt.RemoteHost(host=host, path_map=rmt.session_path_map(sess),
                               setup=sess.get("remote_setup") or "", matlab=sess.get("remote_matlab") or "matlab",
                               prestus_root=sess.get("remote_prestus_root") or "")
 
