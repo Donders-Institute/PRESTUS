@@ -35,7 +35,8 @@ def test_new_study_edit_and_save(app, schema, prestus_root, tmp_path, monkeypatc
     assert study.is_file() and (tmp_path / "config_default.yaml").is_file()
     assert window.model.schema.default_path == tmp_path / "config_default.yaml"
     assert str(study) in session.recent()
-    for key, value in {"subject_id": 2, "path.anat": str(anat), "path.sim": str(tmp_path / "sims")}.items():
+    for key, value in {"subject_id": 2, "path.anat": str(anat), "path.sim": str(tmp_path / "sims"),
+                       "io.save_MNI": 0}.items():          # no SimNIBS here: MNI maps need subject2mni
         window.model.set(key, value)
     assert not [i for i in checks.subject_issues(window.model) if i.level == "error"]
 

@@ -231,7 +231,45 @@ def _subject_issues(model: ConfigModel) -> list[Issue]:
         else:
             issues.append(Issue("info", "path.seg", f"{m2m.name} not found; charm will run"))
         issues += _simnibs_issues(model, m2m)
+    if is_empty(g("startup.simnibs_bin_path")) and \
+            not any(i.level == "error" and i.path == "startup.simnibs_bin_path" for i in issues):
+        needs = simnibs_tool_needs(model)
+        if needs:
+            issues.append(Issue("error", "startup.simnibs_bin_path",
+                                "; ".join(needs)))
     return issues
+
+
+def _module_on(model: ConfigModel, name: str) -> bool:
+    """As module_on in check_tool_availability.m: unset counts as on; text is on unless it says off."""
+    v = model.get(f"modules.{name}")
+    if is_empty(v):
+        return True
+    if isinstance(v, str):
+        return v.strip().lower() not in ("0", "off", "false", "no", "never")
+    if isinstance(v, (list, tuple)):
+        return any(_on(x) for x in v)
+    return _on(v)
+
+
+def simnibs_tool_needs(model: ConfigModel) -> list[str]:
+    """SimNIBS tools besides charm that the run calls, as check_tool_availability.m requires
+    them at submit: subject2mni for MNI-space maps, mni2subject_coords for MNI placement."""
+    g = model.get
+    out = []
+    save_mni = g("io.save_MNI")
+    warp = g("analysis.mni_warp_method")
+    if g("simulation.medium") == "layered" and _module_on(model, "run_nifti_creation") and \
+            (is_empty(save_mni) or _on(save_mni)) and \
+            (is_empty(warp) or str(warp).lower() == "simnibs"):
+        out.append("MNI-space maps (io.save_MNI) need SimNIBS subject2mni: set the SimNIBS bin folder, "
+                   "or turn io.save_MNI off")
+    if _module_on(model, "run_transducer_placement"):
+        mode = str(g("placement.mode") or "").lower()
+        space = str(g("placement.manual.coordinate_space") or "").lower()
+        if mode == "mni" or (mode == "manual" and space == "mni"):
+            out.append("Placement from MNI coordinates needs SimNIBS mni2subject_coords: set the SimNIBS bin folder")
+    return out
 
 
 def _air_cavity_issues(model: ConfigModel, m2m: Path) -> list[Issue]:
