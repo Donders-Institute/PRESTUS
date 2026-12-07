@@ -17,6 +17,7 @@ from PyQt6.QtWidgets import (QCheckBox, QFileDialog, QFormLayout, QHBoxLayout, Q
                              QMenu, QMessageBox, QPushButton, QTextEdit, QToolButton,
                              QVBoxLayout, QWidget)
 
+from ..matlab_log import PathWarningFilter
 from .. import jobs as hpc_jobs
 from .. import launcher
 from .. import progress as prog
@@ -189,6 +190,7 @@ class RunPage(QWidget):
         self.status.setWordWrap(True)
         v.addWidget(self.status)
         # Progress of the run in MATLAB here (progress.py), from its output as it arrives
+        self._path_warnings = PathWarningFilter()
         self.progress = prog.RunProgress()
         self.progress_panel = ProgressPanel()
         self.progress_panel.live_requested.connect(self.open_live_view)
@@ -466,6 +468,7 @@ class RunPage(QWidget):
         self.task, self._ok, self._program = task, False, argv[0]
         self._expected = None
         self.log.clear()
+        self._path_warnings = PathWarningFilter()
         self.progress = prog.RunProgress()
         self.progress_panel.clear()
         self._live_switched = False
@@ -495,7 +498,9 @@ class RunPage(QWidget):
         if self.proc is not None:
             text = bytes(self.proc.readAllStandardOutput()).decode(errors="replace")
             self.progress.feed(text, time.time())
-            self._append(text)
+            shown = self._path_warnings.feed(text)   # stale saved-path warnings: one line
+            if shown:
+                self._append(shown)
 
     def _show_progress(self) -> None:
         """The local run's progress bar (Submit only submits: its jobs show theirs in Jobs)."""
@@ -547,6 +552,9 @@ class RunPage(QWidget):
         if self.proc is None:
             return
         self._read()
+        rest = self._path_warnings.flush()
+        if rest:
+            self._append(rest)
         self.progress.flush(time.time())
         self.progress_timer.stop()
         if self.progress.has_news() and not (self.progress.finished or self.progress.failed):
@@ -930,4 +938,9 @@ class RunPage(QWidget):
     def _save_log(self) -> None:
         path, _ = QFileDialog.getSaveFileName(self, "Save log", "planner_run.log", "Log (*.log *.txt)")
         if path:
-            Path(path).write_text(self.log.toPlainText(), encoding="utf-8")
+            text = self.log.toPlainText()
+            hidden = self._path_warnings.hidden
+            if hidden:                        # what the log's summary line stands for
+                text += (f"\n\nMATLAB path warnings hidden in the log ({self._path_warnings.total}):\n"
+                         + "\n".join(hidden) + "\n")
+            Path(path).write_text(text, encoding="utf-8")
