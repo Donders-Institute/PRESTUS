@@ -35,6 +35,7 @@ class Node:
     is_group: bool = False
     kind: str = "yaml"
     choices: list | None = None
+    legacy_choices: list = field(default_factory=list)  # accepted, not offered (overlay 'legacy_choices')
     choice_labels: dict = field(default_factory=dict)   # choice -> label shown in the drop-down
     choice_math: dict = field(default_factory=dict)     # choice -> LaTeX line(s) shown under it
     choice_icons: dict = field(default_factory=dict)    # choice -> glyph name (ui/choice_icons.py), in the drop-down
@@ -354,6 +355,8 @@ class Schema:
                 node.kind = rule["kind"]
             if "choices" in rule:
                 node.choices = list(rule["choices"])
+            if "legacy_choices" in rule:
+                node.legacy_choices = list(rule["legacy_choices"])
             if "choice_math" in rule:
                 node.choice_math = dict(rule["choice_math"])
             if "unit" in rule:

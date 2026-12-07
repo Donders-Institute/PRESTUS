@@ -215,10 +215,12 @@ class ChoiceEditor(FieldEditor):
     def _options(self, value: Any) -> list[tuple[str, Any]]:
         if self.node.kind == "tristate":
             return list(TRISTATE)
-        opts = [(labels.choice(self.node, c), c) for c in self.node.choices or []]
-        if not is_empty(value) and value not in (self.node.choices or []):
-            opts.append((f"{value}  (not recognised)", value))
-        if is_empty(value):
+        choices = self.node.choices or []
+        opts = [(labels.choice(self.node, c), c) for c in choices]
+        if not is_empty(value) and value not in choices:
+            known = value in self.node.legacy_choices    # accepted, no longer offered
+            opts.append((labels.choice(self.node, value) if known else f"{value}  (not recognised)", value))
+        if is_empty(value) and not any(is_empty(c) for c in choices):
             opts.insert(0, ("(not set)", value))
         return opts
 

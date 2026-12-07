@@ -536,6 +536,7 @@ On this page:
 | `pct_uses_hu_reference`                 | Whether a pCT mapping of this run scales by the densest-bone HU |
 | `pct_ute_invert`                        | Invert UTE contrast: value -> image maximum - value |
 | `pct_ute_normalisation`                 | Divisor that normalises a bias-corrected UTE before the UTE→HU line |
+| `pct_ute_preset`                        | Fill the pseudo-CT UTE settings from the UTE sequence (BabelBrain's defaults) |
 
 #### PLOT
 

@@ -49,7 +49,7 @@ startup:
 
 pct:
   enabled: 1
-  skull_mapping: 'kosciessa' # UTE→HU linear mapping algorithm
+  ute_sequence: 'auto'       # petra / zte; 'auto' reads it from the UTE image's JSON sidecar or file name
   debug: 1                   # keep intermediate images in the debug_pct/ subfolder
   mapping_density: 'k-plan'
   density_calibration: ''    # HU->density table for k-plan; '' = k-Plan default (see Matching the CT Calibration)

@@ -138,11 +138,11 @@ classdef (SharedTestFixtures = {prestus_paths}, TestTags = {'unit'}) test_pct_ut
         end
 
         function test_signature_rejects_bad_settings(tc)
-            p = struct('pct', struct('ute_normalisation', 'median'));
+            p = struct('pct', struct('skull_mapping', 'kosciessa', 'ute_normalisation', 'median'));
             tc.verifyError(@() pct_signature(p), 'prestus:pct:unknownNormalisation');
-            p = struct('pct', struct('ute_normalisation_percentile', 120));
+            p = struct('pct', struct('skull_mapping', 'kosciessa', 'ute_normalisation_percentile', 120));
             tc.verifyError(@() pct_signature(p), 'prestus:pct:badPercentile');
-            p = struct('pct', struct('ute_peak_distance', 0));
+            p = struct('pct', struct('skull_mapping', 'kosciessa', 'ute_peak_distance', 0));
             tc.verifyError(@() pct_signature(p), 'prestus:pct:badPeakDistance');
         end
     end

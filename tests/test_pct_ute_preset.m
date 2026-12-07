@@ -1,0 +1,87 @@
+classdef (SharedTestFixtures = {prestus_paths}, TestTags = {'unit'}) test_pct_ute_preset < matlab.unittest.TestCase
+% TEST_PCT_UTE_PRESET  BabelBrain's pseudo-CT settings from the UTE sequence.
+%
+% pct_ute_preset reads the sequence from pct.ute_sequence, or with 'auto'
+% from the UTE image's JSON sidecar, then its file name; it fills only empty
+% keys. pct_signature stops when no skull mapping results.
+% Pure logic (empty files in a temporary folder).
+%
+%   results = runtests('tests/test_pct_ute_preset.m');
+
+    properties
+        Dir
+    end
+
+    properties (TestParameter)
+        % {file name, sidecar JSON ('' = none), expected sequence}
+        case_ = struct( ...
+            'sidecar_petra',  {{'sub-001_ute.nii.gz', '{"SequenceName": "*petra3d1"}', 'petra'}}, ...
+            'sidecar_zte',    {{'sub-001_ute.nii.gz', '{"ProtocolName": "oZTEo_head"}', 'zte'}}, ...
+            'filename_petra', {{'sub-001_acq-petra_T1w.nii.gz', '{"SequenceName": "tfl"}', 'petra'}}, ...
+            'filename_zte',   {{'sub-001_acq-zte_T1w.nii', '', 'zte'}}, ...
+            'both_named',     {{'sub-001_ute.nii.gz', '{"SeriesDescription": "petra vs zte"}', ''}}, ...
+            'none_named',     {{'sub-001_ute.nii.gz', '', ''}})
+    end
+
+    methods (TestMethodSetup)
+        function make_dir(tc)
+            tc.Dir = tc.applyFixture(matlab.unittest.fixtures.TemporaryFolderFixture).Folder;
+        end
+    end
+
+    methods (Test)
+        function test_sequence_inferred(tc, case_)
+            p = make_params(tc, case_{1}, case_{2});
+            [q, info] = pct_ute_preset(p);
+            tc.verifyEqual(info.sequence, case_{3});
+            want = struct('petra', 'cph2025', 'zte', 'miscouridou');
+            if isempty(case_{3})
+                tc.verifyEmpty(q.pct.skull_mapping);
+                tc.verifyError(@() pct_signature(p), 'prestus:pct:noSkullMapping');
+            else
+                tc.verifyEqual(q.pct.skull_mapping, want.(case_{3}));
+                [~, m] = pct_signature(p);
+                tc.verifyEqual(m, want.(case_{3}));
+            end
+        end
+
+        function test_presets(tc)
+            p = make_params(tc, 'sub-001_ute.nii.gz', '');
+            p.pct.ute_sequence = 'petra';
+            [~, m, ute] = pct_signature(p);
+            tc.verifyEqual({m, ute.normalisation, ute.invert}, {'cph2025', 'image_histogram_peaks', 0});
+            p.pct.ute_sequence = 'ZTE';                                  % any case
+            [~, m, ute] = pct_signature(p);
+            tc.verifyEqual({m, ute.normalisation, ute.invert}, {'miscouridou', 'brain_percentile', 1});
+        end
+
+        function test_set_keys_kept(tc)
+            p = make_params(tc, 'sub-001_acq-zte_T1w.nii.gz', '');
+            p.pct.ute_sequence = 'petra';                                % key beats the file name
+            p.pct.ute_normalisation = 'soft_tissue_peak';
+            p.pct.ute_invert = false;
+            [~, m, ute] = pct_signature(p);
+            tc.verifyEqual({m, ute.normalisation, ute.invert}, {'cph2025', 'soft_tissue_peak', 0});
+            p.pct.skull_mapping = 'kosciessa';                           % legacy value still runs
+            [~, m] = pct_signature(p);
+            tc.verifyEqual(m, 'kosciessa');
+        end
+
+        function test_bad_sequence_stops(tc)
+            p = make_params(tc, 'sub-001_ute.nii.gz', '');
+            p.pct.ute_sequence = 'mprage';
+            tc.verifyError(@() pct_ute_preset(p), 'prestus:pct:unknownUteSequence');
+        end
+    end
+end
+
+function p = make_params(tc, name, sidecar)
+    fclose(fopen(fullfile(tc.Dir, name), 'w'));
+    if ~isempty(sidecar)
+        writelines(sidecar, fullfile(tc.Dir, [regexprep(name, '\.nii(\.gz)?$', '') '.json']));
+    end
+    pattern = regexprep(name, '^sub-001', 'sub-%03d');
+    p = struct('subject_id', 1, ...
+        'path', struct('anat', tc.Dir, 't2_pattern', pattern), ...
+        'pct', struct('ute_sequence', 'auto', 'skull_mapping', '', 'ute_normalisation', '', 'ute_invert', []));
+end

@@ -12,30 +12,40 @@ function [sig, skull_mapping, ute, skull] = pct_signature(parameters)
 %
 % Input:
 %   parameters - PRESTUS parameter struct (pct.skull_mapping, pct.custom_*,
-%                pct.ute_invert, pct.ute_normalisation*, pct.ute_peak_distance)
+%                pct.ute_invert, pct.ute_normalisation*, pct.ute_peak_distance;
+%                empty ones from pct.ute_sequence, PCT_UTE_PRESET)
 %
 % Output:
 %   sig           - struct: signature_version, skull_mapping, segmentation;
 %                   ute_invert / ute_normalisation / ute_normalisation_percentile /
 %                   ute_peak_distance only when they differ from the defaults, so
 %                   pseudo-CTs made before these settings existed still match
-%   skull_mapping - mapping passed to pct_create_pseudoCT.sh ('kosciessa', ...,
+%   skull_mapping - mapping passed to pct_create_pseudoCT.sh ('cph2025', ...,
 %                   or 'custom:<slope>:<intercept>')
 %   ute           - struct: invert (0|1), normalisation, percentile, peak_distance
 %                   (resolved, passed to pct_create_pseudoCT.sh)
 %   skull         - struct: air_touching_bone, bone_floor, smoothing_sigma_mm
 %                   (resolved, passed to pct_create_pseudoCT.sh; always recorded in sig)
 %
-% See also: PCT_CREATE_PCT_RUN, CHECK_SIDECAR_SIGNATURE
+% See also: PCT_CREATE_PCT_RUN, PCT_UTE_PRESET, CHECK_SIDECAR_SIGNATURE
 
 arguments
     parameters (1,1) struct
 end
 
-    skull_mapping = 'kosciessa';
+    % Empty skull_mapping / ute_normalisation / ute_invert: BabelBrain's values for
+    % the UTE sequence (PCT_UTE_PRESET)
+    parameters = pct_ute_preset(parameters);
+    skull_mapping = '';
     if isfield(parameters, 'pct') && isfield(parameters.pct, 'skull_mapping') ...
             && ~isempty(parameters.pct.skull_mapping)
         skull_mapping = char(parameters.pct.skull_mapping);
+    end
+    if isempty(skull_mapping)
+        error('prestus:pct:noSkullMapping', ...
+            ['pct.skull_mapping is empty and the UTE sequence is unknown: pct.ute_sequence ''auto'' found ' ...
+             'neither ''petra'' nor ''zte'' in the JSON sidecar or file name of the UTE image ' ...
+             '(path.anat, path.t2_pattern). Set pct.ute_sequence to ''petra'' or ''zte'', or set pct.skull_mapping.']);
     end
     if strcmp(skull_mapping, 'custom')
         % user-defined linear map, passed to the shell script as custom:<slope>:<intercept>

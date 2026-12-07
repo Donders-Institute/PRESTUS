@@ -36,7 +36,10 @@ def test_default_layered(schema, tmp_path):
 def test_skull_ct_sources(schema, tmp_path):
     m, anat = _layered(schema, tmp_path)
     m.set("pct.enabled", 1)
-    assert _stages(m)["Skull CT"].state == rp.RUN              # pseudo-CT generated
+    assert _stages(m)["Skull CT"].state == rp.STOP             # UTE sequence unknown: no mapping
+    m.set("pct.ute_sequence", "petra")
+    s = _stages(m)["Skull CT"]
+    assert s.state == rp.RUN and "cph2025" in s.detail         # pseudo-CT generated, BabelBrain's PETRA line
     m.set("path.ct_pattern", "sub-%1$03d_CT.nii.gz")
     assert _stages(m)["Skull CT"].state == rp.STOP             # pattern matches nothing
     (anat / "sub-003_CT.nii.gz").write_bytes(b"")

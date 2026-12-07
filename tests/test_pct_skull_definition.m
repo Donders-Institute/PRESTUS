@@ -45,14 +45,14 @@ classdef (SharedTestFixtures = {prestus_paths}, TestTags = {'unit'}) test_pct_sk
         end
 
         function test_bad_values_stop(tc)
-            tc.verifyError(@() pct_signature(struct('pct', struct('air_touching_bone', 'sinus'))), ...
+            tc.verifyError(@() pct_signature(struct('pct', struct('skull_mapping', 'kosciessa', 'air_touching_bone', 'sinus'))), ...
                 'prestus:pct:badAirTouchingBone');
             bad_sigma = {-1, [0.5 0.8], [], 'wide'};
             for k = 1:numel(bad_sigma)
-                p = struct('pct', struct()); p.pct.smoothing_sigma_mm = bad_sigma{k};
+                p = struct('pct', struct('skull_mapping', 'kosciessa')); p.pct.smoothing_sigma_mm = bad_sigma{k};
                 tc.verifyError(@() pct_signature(p), 'prestus:pct:badSmoothingSigma');
             end
-            p = struct('pct', struct()); p.pct.bone_floor = [];
+            p = struct('pct', struct('skull_mapping', 'kosciessa')); p.pct.bone_floor = [];
             tc.verifyError(@() pct_signature(p), 'prestus:pct:badBoneFloor');
         end
 

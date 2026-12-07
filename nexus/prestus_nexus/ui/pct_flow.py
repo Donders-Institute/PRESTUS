@@ -21,7 +21,7 @@ from PyQt6.QtWidgets import QFrame, QHBoxLayout, QLabel, QPushButton, QVBoxLayou
 from .. import run_plan as rp
 from ..model import is_empty
 from ..outputs import dir_pct
-from ..pct_lines import read_script, ute_line
+from ..pct_lines import read_script, resolved, ute_line, ute_sequence
 from . import icons, style
 
 try:
@@ -161,8 +161,15 @@ class PctFlow(QFrame):
             self.steps[0].set(gen, "UTE / PETRA image",
                               (f"{_esc(t2)} in path.anat (path.t2_pattern)" if not is_empty(t2)
                                else "set path.t2_pattern to the UTE image") + reuse, "mri")
+            norm = resolved(m, "pct.ute_normalisation")
+            divisor = {"soft_tissue_peak": "the soft-tissue peak", "head_histogram_peak": "the head-histogram peak",
+                       "image_histogram_peaks": "the right-most image-histogram peak",
+                       "brain_percentile": "a percentile of brain and CSF"}.get(norm, "the divisor of the UTE sequence")
+            inv = "inversion, " if resolved(m, "pct.ute_invert") in (1, True) else ""
+            seq, src = ute_sequence(m)
+            seq_txt = f" ({seq.upper()}, from the {_esc(src)})" if seq and src != "pct.ute_sequence" else ""
             self.steps[1].set(gen, "Bias correction and normalisation",
-                              "N4 bias-field correction, then division by the soft-tissue peak, so soft tissue ≈ 1",
+                              f"{inv}N4 bias-field correction, then division by {divisor}{seq_txt}",
                               "histogram")
             self.steps[2].setVisible(True)
             self.arrows[2].setVisible(True)

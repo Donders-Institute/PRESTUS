@@ -77,7 +77,7 @@ def check_value(node: Node, value: Any) -> str | None:
             return None
         if not isinstance(value, str):
             return "must be text"
-        if node.choices and value not in node.choices:
+        if node.choices and value not in node.choices and value not in node.legacy_choices:
             return f"'{value}' is not one of: {', '.join(map(str, node.choices))}"
     return None
 
@@ -199,6 +199,15 @@ def _subject_issues(model: ConfigModel) -> list[Issue]:
                 else:
                     issues.append(Issue("info", "path.ct_pattern",
                                         f"Measured CT: {ct_hits[0]} (must be co-registered to the T1)"))
+            if g("pct.enabled") in (1, True) and is_empty(ct):
+                from .pct_lines import ute_sequence      # pct_ute_preset.m
+                seq, src = ute_sequence(model)
+                if not seq and is_empty(g("pct.skull_mapping")):
+                    issues.append(Issue("warning", "pct.ute_sequence",
+                                        "UTE sequence not found in the UTE image's JSON sidecar or file name: "
+                                        "set petra or zte"))
+                elif seq and src != "pct.ute_sequence":
+                    issues.append(Issue("info", "pct.ute_sequence", f"UTE sequence {seq.upper()}, from the {src}"))
 
     seg = g("path.seg")
     seg_root = anat if is_empty(seg) else seg      # load_parameters: seg defaults to anat

@@ -6,22 +6,36 @@ The pseudo-CT is only as good as the line that turns UTE intensity into pseudo-H
 
 On this page:
 
+- [UTE Sequence Defaults](#ute-sequence-defaults): `pct.ute_sequence` and BabelBrain's settings for PETRA and ZTE.
 - [Choosing the UTE-to-HU Mapping](#choosing-the-ute-to-hu-mapping): the `pct.skull_mapping` options and the generation steps.
-- [Normalising the UTE](#normalising-the-ute): `pct.ute_normalisation` and `pct.ute_invert`, with settings for PETRA and ZTE images.
+- [Normalising the UTE](#normalising-the-ute): `pct.ute_normalisation` and `pct.ute_invert`.
 - [Defining the Skull](#defining-the-skull): air cells next to bone, the floor in bone, and the boundary smoothing.
 - [Matching the CT Calibration](#matching-the-ct-calibration): pairing `pct.skull_mapping` with `pct.density_calibration`.
 
 !!! note "At a glance"
-    - **When you need it:** When you change `pct.skull_mapping` from the default, use your own UTE-to-HU line, or set `pct.density_calibration`.
+    - **When you need it:** When PRESTUS cannot tell PETRA from ZTE, when you change `pct.skull_mapping` from the sequence default, use your own UTE-to-HU line, or set `pct.density_calibration`.
     - **Before you start:** A pseudo-CT run set up as in [Setting Up a Pseudo-CT Run](doc_pseudoCT.md#setting-up-a-pseudo-ct-run).
+
+## UTE Sequence Defaults
+
+`pct.skull_mapping`, `pct.ute_normalisation`, and `pct.ute_invert` are empty by default. PRESTUS then uses BabelBrain's settings for the UTE sequence in `pct.ute_sequence`:
+
+| `ute_sequence` | `skull_mapping` | `ute_normalisation` | `ute_invert` |
+|---|---|---|---|
+| `petra` | `cph2025` | `image_histogram_peaks` | `0` |
+| `zte` | `miscouridou` | `brain_percentile` | `1` |
+
+With `ute_sequence: 'auto'` (default), PRESTUS reads the sequence from the UTE image in `path.t2_pattern`. It searches the image's JSON sidecar (as written by dcm2niix: `SequenceName`, `PulseSequenceName`, `PulseSequenceDetails`, `ProtocolName`, `SeriesDescription`), then the file name, for `petra` or `zte`. The run log and the Nexus name the sequence found and where. When neither or both names occur, set `ute_sequence` to `petra` or `zte`; without it, pseudo-CT generation stops. A key you set yourself is kept.
+
+The lines expect bone darker than soft tissue, so the ZTE setting inverts the image, as BabelBrain does for GE ZTE. If your ZTE already shows bone dark, set `pct.ute_invert: 0`.
 
 ## Choosing the UTE-to-HU Mapping
 
-`pct.skull_mapping` sets the linear UTE→pHU mapping of the skull. Soft tissue is set to 42 HU and air to -1000 HU for every mapping.
+`pct.skull_mapping` sets the linear UTE→pHU mapping of the skull; empty, it follows the [UTE sequence](#ute-sequence-defaults). Soft tissue is set to 42 HU and air to -1000 HU for every mapping.
 
 | `skull_mapping` | pHU |
 |---|---|
-| `kosciessa` (**default**) | individualised: a line fitted per subject through three UTE histogram points set to 1900, 700, and 300 HU (see below) |
+| `kosciessa` | individualised: a line fitted per subject through three UTE histogram points set to 1900, 700, and 300 HU (see below) |
 | `miscouridou` | pHU = −2085 UTE + 2329 ([Miscouridou et al., 2022](https://doi.org/10.1109/TUFFC.2022.3198522); fitted on GE ZTE) |
 | `cph2025` | pHU = −2080.02 UTE + 2133.23 ([petra2density](https://github.com/simnibs/petra2density); fitted on Siemens PETRA: use with `density_calibration: cph2025`) |
 | `carpino` (deprecated) | pHU = -2194 UTE + 2236. Warns `prestus:pct:deprecatedSkullMapping`; the same line is `custom` with `custom_slope: -2194`, `custom_intercept: 2236` |
@@ -44,7 +58,7 @@ A UTE→HU line holds on the UTE scale it was fitted on, so each line comes with
 
 | `ute_normalisation` | Reference intensity (= 1 after normalisation) | Used by |
 |---|---|---|
-| `soft_tissue_peak` (**default**) | peak of the log-intensity histogram of grey and white matter | `kosciessa`; Wiesinger et al. |
+| `soft_tissue_peak` | peak of the log-intensity histogram of grey and white matter | `kosciessa`; Wiesinger et al. |
 | `head_histogram_peak` | fullest of 100 equal bins over the head voxels that are not bone | petra2density |
 | `image_histogram_peaks` | right-most of the two largest peaks of the whole-image histogram (unit-wide bins, at least `pct.ute_peak_distance` apart) | ucl-bug/petra-to-ct; BabelBrain for PETRA |
 | `brain_percentile` | `pct.ute_normalisation_percentile` (95) of brain and CSF intensities | Miscouridou et al.; BabelBrain for ZTE |
@@ -53,20 +67,7 @@ A UTE→HU line holds on the UTE scale it was fitted on, so each line comes with
 
 The lines expect bone darker than soft tissue. For an image delivered with bone brighter than soft tissue, set `pct.ute_invert: 1`: the UTE becomes its maximum minus its value before bias correction. BabelBrain inverts GE ZTE images this way.
 
-BabelBrain's pseudo-CT defaults:
-
-```yaml
-pct:                                   # PETRA
-  skull_mapping: 'cph2025'
-  ute_normalisation: 'image_histogram_peaks'
-```
-
-```yaml
-pct:                                   # ZTE
-  skull_mapping: 'miscouridou'
-  ute_normalisation: 'brain_percentile'
-  ute_invert: 1                        # check that bone is bright in your ZTE before inverting
-```
+`pct.ute_normalisation` and `pct.ute_invert` follow the [UTE sequence](#ute-sequence-defaults) when empty. With a `skull_mapping` set and the sequence unknown, they fall back to `soft_tissue_peak` and no inversion.
 
 ## Defining the Skull
 

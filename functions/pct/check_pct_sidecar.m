@@ -6,7 +6,8 @@ function ok = check_pct_sidecar(pct_dir, parameters)
 % mapping (PCT_SIGNATURE). Reads pseudoCT.json (PCT_CREATE_PCT_RUN); a sidecar
 % without a signature but with SkullMapping has that compared. A mismatch is handled per
 % io.cache_signature_check (error | warn | off); a pseudo-CT without a
-% sidecar is used with a warning.
+% sidecar, or one whose skull mapping cannot be resolved (PCT_UTE_PRESET), is
+% used with a warning.
 %
 % Use as:
 %   ok = check_pct_sidecar(pct_dir, parameters)
@@ -38,7 +39,20 @@ end
     else
         sidecar = fullfile(pct_dir, 'pseudoCT.nii.gz');
     end
-    ok = check_sidecar_signature(sidecar, stored, pct_signature(parameters), parameters, ...
+    try
+        current = pct_signature(parameters);
+    catch ME
+        if ~strcmp(ME.identifier, 'prestus:pct:noSkullMapping')
+            rethrow(ME);
+        end
+        % No mapping to compare (UTE sequence unknown, e.g. the UTE was removed after
+        % the pseudo-CT was made): the existing pseudo-CT is used as it is
+        warning('prestus:pct:sidecarUnchecked', ...
+            '%s is used without checking its settings: %s', fullfile(pct_dir, 'pseudoCT.nii.gz'), ME.message);
+        ok = true;
+        return
+    end
+    ok = check_sidecar_signature(sidecar, stored, current, parameters, ...
         sprintf(['Move %s aside (or set path.pct to another folder) to generate a pseudo-CT ' ...
                  'with the current settings'], pct_dir));
 end

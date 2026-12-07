@@ -26,10 +26,12 @@ function pct_create_pCT_run(parameters)
 %     .path.pct                 - (optional) base directory for pCT outputs (GET_PCT_DIR):
 %                                 path.pct/sub-NNN/, or <parent of path.seg>/pct/sub-NNN/
 %                                 when empty
-%     .pct.skull_mapping        - UTE→HU algorithm (default: 'kosciessa'); 'custom' uses
+%     .pct.ute_sequence         - 'auto' (default) | 'petra' | 'zte': sets the three keys below
+%                                 when they are empty, as BabelBrain (PCT_UTE_PRESET)
+%     .pct.skull_mapping        - UTE→HU algorithm; 'custom' uses
 %                                 .pct.custom_slope / .pct.custom_intercept (HU = slope·UTE + intercept)
-%     .pct.ute_invert           - invert the UTE before bias correction (default: 0)
-%     .pct.ute_normalisation    - UTE divisor rule (PCT_UTE_NORMALISATION; default 'soft_tissue_peak'),
+%     .pct.ute_invert           - invert the UTE before bias correction
+%     .pct.ute_normalisation    - UTE divisor rule (PCT_UTE_NORMALISATION),
 %                                 with .pct.ute_normalisation_percentile / .pct.ute_peak_distance
 %     .pct.air_touching_bone    - 'air' (default) or 'bone': air voxels touching charm bone
 %     .pct.bone_floor           - clamp line values in charm bone at soft tissue (default: 1)

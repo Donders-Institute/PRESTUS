@@ -40,6 +40,8 @@
 #                row vector; gridpos = [x, y, z], or [x, z] on a 2D grid;
 #                yaml = free YAML text, e.g. int-or-'auto')
 #   choices:     allowed values (rendered as a drop-down)
+#   legacy_choices: values still accepted but not offered in the drop-down (shown
+#                only when a config already has one)
 #   unit:        display unit
 #   visible_if:  {key: <dotted path>, in: [values]}  (or not_in); a list of
 #                such conditions shows the field when all of them hold;
@@ -334,9 +336,10 @@ fields:
   # The mapping settings apply only with pct.enabled
   # Pseudo-CT generation (UTE → HU) applies only without a measured CT (path.ct_pattern)
   pct.debug: {kind: flag, visible_if: [{key: pct.enabled, in: [1, true]}, {key: path.ct_pattern, in: ['', null]}]}
-  pct.skull_mapping: {choices: [miscouridou, cph2025, carpino, wiesinger, treeby, kosciessa, custom], visible_if: [{key: pct.enabled, in: [1, true]}, {key: path.ct_pattern, in: ['', null]}]}
-  pct.ute_invert: {kind: flag, visible_if: [{key: pct.enabled, in: [1, true]}, {key: path.ct_pattern, in: ['', null]}], advanced: true}
-  pct.ute_normalisation: {choices: [soft_tissue_peak, head_histogram_peak, image_histogram_peaks, brain_percentile], visible_if: [{key: pct.enabled, in: [1, true]}, {key: path.ct_pattern, in: ['', null]}], advanced: true}
+  pct.ute_sequence: {choices: [auto, petra, zte], visible_if: [{key: pct.enabled, in: [1, true]}, {key: path.ct_pattern, in: ['', null]}]}
+  pct.skull_mapping: {choices: ['', miscouridou, cph2025, wiesinger, treeby, custom], legacy_choices: [carpino, kosciessa], visible_if: [{key: pct.enabled, in: [1, true]}, {key: path.ct_pattern, in: ['', null]}]}
+  pct.ute_invert: {kind: tristate, visible_if: [{key: pct.enabled, in: [1, true]}, {key: path.ct_pattern, in: ['', null]}], advanced: true}
+  pct.ute_normalisation: {choices: ['', soft_tissue_peak, head_histogram_peak, image_histogram_peaks, brain_percentile], visible_if: [{key: pct.enabled, in: [1, true]}, {key: path.ct_pattern, in: ['', null]}], advanced: true}
   pct.ute_normalisation_percentile: {min: 0, max: 100, visible_if: [{key: pct.enabled, in: [1, true]}, {key: path.ct_pattern, in: ['', null]}, {key: pct.ute_normalisation, in: [brain_percentile]}], advanced: true}
   pct.air_touching_bone: {choices: [air, bone], visible_if: [{key: pct.enabled, in: [1, true]}, {key: path.ct_pattern, in: ['', null]}], advanced: true}
   pct.bone_floor: {kind: flag, visible_if: [{key: pct.enabled, in: [1, true]}, {key: path.ct_pattern, in: ['', null]}], advanced: true}
@@ -1471,7 +1474,9 @@ choice_labels:
   headmodel.smooth_method: {gaussian: Gaussian, box: Box, 'off': 'Off'}
   headmodel.skull_fill_method: {rubberwrap: Rubber wrap, imclose: Morphological closing, 'off': 'Off'}
   headmodel.air_cavities.source: {none: 'Off', simnibs: SimNIBS air label, segmentation: Segmentation labels, hu: CT HU window}
-  pct.skull_mapping: {miscouridou: Miscouridou, carpino: Carpino (deprecated), wiesinger: Wiesinger, treeby: Treeby, kosciessa: Kosciessa, custom: Custom}
+  pct.ute_sequence: {auto: Auto (from the UTE image), petra: PETRA, zte: ZTE}
+  pct.ute_normalisation: {'': By UTE sequence, soft_tissue_peak: Soft-tissue peak, head_histogram_peak: Head histogram peak, image_histogram_peaks: Image histogram peaks, brain_percentile: Brain percentile}
+  pct.skull_mapping: {'': By UTE sequence, miscouridou: Miscouridou, cph2025: CPH 2025, carpino: Carpino (deprecated), wiesinger: Wiesinger, treeby: Treeby, kosciessa: Kosciessa (fitted per subject), custom: Custom}
   pct.mapping_density: {k-plan: k-Plan, k-wave: k-Wave, marsac: Marsac, marsac-babelbrain: Marsac (BabelBrain), aubry: Aubry, air-tissue: Air/tissue, none: None}
   pct.mapping_soundspeed: {k-plan: k-Plan, marsac: Marsac, aubry: Aubry, webb: Webb, pichardo: Pichardo, mcdannold: McDannold, none: None}
   pct.mapping_attenuation: {k-plan: k-Plan, mueller: Mueller, aubry: Aubry, webb: Webb, pichardo: Pichardo, mcdannold: McDannold, none: None}

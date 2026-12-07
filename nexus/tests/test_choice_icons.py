@@ -23,7 +23,8 @@ def test_choice_label_entries_are_valid(schema):
     for path, per_choice in schema.choice_label_rules.items():
         node = schema.get(path)
         assert node is not None and node.choices, f"choice_labels: {path} is not a choice key"
-        assert set(per_choice) == set(node.choices), f"choice_labels: {path} must label exactly its choices"
+        assert set(per_choice) == set(node.choices) | set(node.legacy_choices), \
+            f"choice_labels: {path} must label exactly its choices (and legacy choices)"
         for choice, text in per_choice.items():
             assert isinstance(text, str) and text.strip(), f"choice_labels: {path}.{choice!r} is not text"
 
