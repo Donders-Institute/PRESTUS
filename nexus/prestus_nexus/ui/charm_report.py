@@ -51,6 +51,15 @@ input[type=range] {{ accent-color: {c['accent']}; padding: 0; border: none; back
 """
 
 
+CANVAS_ID = "prestus-nexus-canvas-read"
+# brainsprite reads slice pixels back with getImageData; Chromium warns unless the 2D context
+# was made with willReadFrequently (then it keeps the canvas in CPU memory, which suits readback).
+CANVAS_JS = ("(function(){var g=HTMLCanvasElement.prototype.getContext;"
+             "HTMLCanvasElement.prototype.getContext=function(t,o){"
+             "if(t==='2d'){o=Object.assign({willReadFrequently:true},o||{});}"
+             "return g.call(this,t,o);};})();")
+
+
 def style_js(c: dict) -> str:
     """JavaScript that puts report_css(c) into the page (replacing an earlier one)."""
     return ("(function(){var s=document.getElementById(%s);if(!s){s=document.createElement('style');"
@@ -136,6 +145,16 @@ class CharmReportCard(QFrame):
         scripts.insert(script)
         page.runJavaScript(style_js(c))
 
+    def _canvas_hint(self) -> None:
+        """Before the report's scripts run, make 2D canvas contexts willReadFrequently (CANVAS_JS)."""
+        from PyQt6.QtWebEngineCore import QWebEngineScript
+        script = QWebEngineScript()
+        script.setName(CANVAS_ID)
+        script.setInjectionPoint(QWebEngineScript.InjectionPoint.DocumentCreation)
+        script.setWorldId(QWebEngineScript.ScriptWorldId.MainWorld)
+        script.setSourceCode(CANVAS_JS)
+        self.web.page().scripts().insert(script)
+
     def refresh(self) -> None:
         self.report = report_path(self.model)
         self.setVisible(self.report is not None)
@@ -167,6 +186,7 @@ class CharmReportCard(QFrame):
             self._body.addWidget(self.web)
             follow_position(self.web)           # <select> popups open at the control after scrolling
             self._restyle()
+            self._canvas_hint()
         return self.web
 
     def _load(self) -> None:
