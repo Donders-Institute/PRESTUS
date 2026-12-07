@@ -74,7 +74,7 @@ With `io.overwrite_files: 'never'`, an existing pair is kept.
 | `path.localite_post` | Ingested outputs (written by ingestion, read by placement) |
 | `path.localite_t1` | Planning T1s; empty = `path.localite_raw` |
 | `path.localite_t1_pattern` | File-name template of the planning T1 (`%s` = `sub-XXX`) |
-| `path.localite_export` | Outputs meant for import into Localite (heuristic placement: position table, plot, Localite-ready T1), per subject in `sub-XXX/` |
+| `path.localite_export` | Outputs meant for import into Localite ([planning T1 and positions](doc_placement.md#localite-planning-image); heuristic position table and plot), per subject in `sub-XXX/` |
 | `path.localite` | **Deprecated.** Read as `path.localite_raw` and as `path.localite_export` when those are empty (with a warning for the former) |
 
 ## Transducer Offset (`tracker_to_bowl_mm`)

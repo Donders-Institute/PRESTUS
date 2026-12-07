@@ -447,6 +447,7 @@ On this page:
 |-----------------------------------------|-------------------------------------------------------------------------------------------------|
 | `export_brainsight_trajectory`          | Write a Brainsight version-14 trajectory file. |
 | `export_kplan_plan`                     | Write a transducer pose and its images for k-Plan |
+| `export_localite_planning`              | Localite planning T1 and the planned positions in its coordinates |
 | `export_slicer_transform`               | Write the transducer pose as a 3D Slicer ITK transform (.tfm) |
 | `grid_to_localite_mm`                   | Voxel indices to coordinates in the Localite planning image |
 | `localite_matrix_to_positions`          | Convert a Localite 4×4 matrix to voxel positions. |

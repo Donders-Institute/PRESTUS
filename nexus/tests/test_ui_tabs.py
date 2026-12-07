@@ -166,6 +166,9 @@ def test_dependent_fields(window):
     assert not m.is_visible("path.localite_post")                         # placement.mode manual
     m.set("placement.mode", "localite")
     assert m.is_visible("path.localite_post") and not m.is_visible("path.localite_export")
+    m.set("placement.save_localite_t1", True)                              # planning image, any mode
+    assert m.is_visible("path.localite_export")
+    m.set("placement.save_localite_t1", False)
     m.set("placement.mode", "heuristic")
     assert m.is_visible("path.localite_export") and not m.is_visible("path.localite_raw")
     assert not m.is_visible("pct.mapping_density")                        # pct.enabled 0

@@ -30,7 +30,7 @@ end
         sc = read_sidecar(record_file);
         rec = struct('signature', [], 'trans_pos', [], 'focus_pos', [], ...
             'trans_pos_ras', [], 'focus_pos_ras', [], 'target_ras', []);
-        if isfield(sc, 'signature'); rec.signature = sc.signature; end
+        if isfield(sc, 'signature'); rec.signature = drop_output_only(sc.signature); end
         if isfield(sc, 'target_ras'); rec.target_ras = as_row(sc.target_ras); end
         tr = sc.transducers;              % struct array, or cell when fields differ
         if ~iscell(tr); tr = num2cell(tr); end
@@ -47,6 +47,17 @@ end
     if isfile(legacy)
         record_file = legacy;
         rec = load(legacy);
+        if isfield(rec, 'signature'); rec.signature = drop_output_only(rec.signature); end
+    end
+end
+
+function sig = drop_output_only(sig)
+% Records written before placement.save_localite_t1 left placement.heuristic
+% hold heuristic.save_localite_t1 in their settings. It only chose whether a
+% Localite image was written, never the position, so it is not compared.
+    if isstruct(sig) && isfield(sig, 'settings') && isstruct(sig.settings) && ...
+            isfield(sig.settings, 'save_localite_t1')
+        sig.settings = rmfield(sig.settings, 'save_localite_t1');
     end
 end
 

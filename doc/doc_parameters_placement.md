@@ -16,6 +16,7 @@ See [Transducer Placement](doc_placement.md).
 | `mode` | Placement mode. | `'manual'` | ![](assets/icons/icon_place-manual_glyph.svg){ .choice-icon } `'manual'`, ![](assets/icons/icon_place-localite_glyph.svg){ .choice-icon } `'localite'`, ![](assets/icons/icon_place-heuristic_glyph.svg){ .choice-icon } `'heuristic'`, ![](assets/icons/icon_place-mni_glyph.svg){ .choice-icon } `'mni'`, ![](assets/icons/icon_place-plantus_glyph.svg){ .choice-icon } `'plantus'`, or ![](assets/icons/icon_place-tus-entry_glyph.svg){ .choice-icon } `'tus_entry'`. |
 | `report` | Write the stand-alone placement report `sub-XXX_placement_<mode>.html` to `io.dir_reports`. | `true` | See [placement report](doc_placement.md#placement-report). |
 | `export_formats` | Also write the placed poses for other tools, to `io.dir_output`. | `[]` | Any of `'brainsight'`, `'slicer'`, `'kplan'`. See [Exporting a pose](doc_placement.md#exporting-a-pose). |
+| `save_localite_t1` | Write a Localite planning T1 and, after placement, the transducer and focus positions in its mm, to `path.localite_export`. | `false` | Any placement mode. See [Localite planning image](doc_placement.md#localite-planning-image). |
 | `skin_gap_mm` | Gap between scalp and transducer exit plane along the beam axis [mm]. | `5` | e.g. a gel pad. Used by heuristic, MNI, PlanTUS, and TUS_entry placement and by their [time-reversal pose search](doc_time_reversal.md); manual and Localite poses keep their own gap. The exit plane lies `curv_radius_mm − dist_geom_ep_mm` in front of the bowl apex. |
 | `max_head_overlap_mm` | Largest depth of head tissue behind a transducer's exit plane, within the aperture, before the run stops [mm]. | `1` | Applies to every placement mode, after the grid stage. The error gives the outward shift and the corrected apex. Absorbs voxelisation of the scalp at the exit plane. |
 | `reuse` | When to reuse a recorded heuristic, PlanTUS, or TUS_entry run (`placement_run.json` in its run folder). | `'auto'` | `'auto'`: reuse it when its settings match, else run again; `'always'`: require it (mismatch per `io.cache_signature_check`); `'never'`: always run. Independent of `io.overwrite_files`. See [Starting from earlier stage outputs](doc_outputs_reuse.md#starting-from-earlier-stage-outputs). |
@@ -78,7 +79,6 @@ See [Heuristic Transducer Placement](doc_placement_heuristic.md).
 
 | **Parameter** | **Description** | **Default** | **Comments** |
 |---|---|---|---|
-| `save_localite_t1` | Save Localite-aligned T1 output for header correction? | `false` | See [Heuristic Transducer Placement](doc_placement_heuristic.md). |
 | `dist_close` | Distance from target considered sufficiently close [mm]. | `[]` | |
 | `criterion_intersection` | Max fraction of exit plane intersecting the skull. | `0.05` | Reduces skull traversal. Expanded by `expand_step` up to 0.3 when no candidate meets it. |
 | `criterion_skin_mean` | Mean distance of EP voxels from skin [quantile]. | `[]` | Favours a short exit-plane distance to the skin. `[]` = off. |

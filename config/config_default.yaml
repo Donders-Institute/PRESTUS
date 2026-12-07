@@ -66,7 +66,7 @@ path:
   localite_post: ''     # Ingested markers (neuronav_ingest_markers): <localite_post>/sub-XXX/ses-XX/InstrumentMarker_sub-XXX_ses-XX.xml/.json
   localite_t1: ''       # Planning T1s loaded into Localite: <localite_t1>/[sub-XXX/]<localite_t1_pattern>; empty = localite_raw
   localite_t1_pattern: '%s_*T1*.nii*' # sprintf template for the planning T1 file name; %s = 'sub-XXX'
-  localite_export: ''   # Output folder for files to import into Localite (heuristic placement); per subject: <localite_export>/sub-XXX/
+  localite_export: ''   # Output folder for files to import into Localite (planning T1, positions, heuristic table); per subject: <localite_export>/sub-XXX/
   localite: ''          # DEPRECATED: read as localite_raw when that is empty, and as localite_export when that is empty
   pct: ''               # Base output directory for pseudoCT files: <pct>/sub-NNN/. Empty = <parent of seg>/pct/sub-NNN/
                         # (next to the SimNIBS folder; the m2m folders are only read).
@@ -352,6 +352,8 @@ placement:
                     #   'plantus', the criteria evaluation (placement.plantus.evaluate).
   export_formats: []  # Also write the placed poses for other tools, to io.dir_output: any of 'brainsight'
                       #   (trajectory .txt), 'slicer' (ITK .tfm) and 'kplan' (images without rotation, .kps, entry sheet)
+  save_localite_t1: false # Write a Localite planning T1 (m2m T1, RAS+, zero-origin diagonal affine) and, after placement,
+                          #   the transducer and focus positions in its mm, to path.localite_export/sub-XXX/; any placement mode
   reuse: 'auto'     # Reuse a recorded heuristic/plantus/tus_entry run (placement_run.json in its run folder):
                     #   'auto'   reuse it when its settings match, else run the placement again |
                     #   'always' require it (mismatch handled per io.cache_signature_check) |
@@ -403,7 +405,6 @@ placement:
     mni_target_mm: []    # [x y z] MNI coordinate of the sonication target (required for mode='heuristic')
     target_name: ''      # Label string for the target, used in output filenames (required for mode='heuristic')
     dist_close: []       # [mm]
-    save_localite_t1: false # Save Localite-aligned T1 output for header correction?
     criterion_intersection: 0.05 # [fraction]
     criterion_skin_mean: []   # [quantile]
     criterion_skull_mean: []  # [quantile]

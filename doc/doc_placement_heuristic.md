@@ -10,7 +10,6 @@ On this page:
 - [Avoiding the Ears](#avoiding-the-ears): dropping candidates whose transducer would cover the outer ear.
 - [Position Selection](#position-selection): the selection criteria and the coordinate output.
 - [Placement Figures](#placement-figures): the overview and T1 overlay figures.
-- [Localite Planning Image](#localite-planning-image): a header-adjusted T1 for [Localite](https://www.localite.de/en/).
 
 !!! note "At a glance"
     - **When you need it:** When you have a target but no planned transducer position, e.g. for many subjects at once.
@@ -66,7 +65,7 @@ Four further criteria, off by default, keep the candidates whose mean distance f
 Among the candidates that meet the criteria, the one closest to the target is selected. To place another candidate instead, set `placement.heuristic.candidate` to its `idx` in the candidate table; the criteria are then not applied (an `idx` the table does not hold stops the run). The Nexus *Heuristic* sub-tab sets it: it plots and lists the candidates of the last run, and *Place here* places the one you click, reusing the candidate table rather than recomputing it. The output table gives its coordinates in **voxel (grid space)**, **mm (Localite space)**, and **mm (RAS+ space)**, based on the image header of the segmentation image.
 
 !!! warning
-    Localite mm coordinates assume that the Localite planning image has `canonical_affine_transform` applied (see [Localite planning image](#localite-planning-image)). They are the 0-based voxel indices ([MATLAB](https://www.mathworks.com/products/matlab.html) index − 1) rescaled by the voxel sizes in the header, with no affine transformation. Always verify coordinates visually.
+    Localite mm coordinates assume that the Localite planning image has `canonical_affine_transform` applied (see [Localite planning image](doc_placement.md#localite-planning-image)). They are the 0-based voxel indices ([MATLAB](https://www.mathworks.com/products/matlab.html) index − 1) rescaled by the voxel sizes in the header, with no affine transformation. Always verify coordinates visually.
 
 ??? note "Example coordinate output table"
     ```
@@ -109,7 +108,3 @@ PRESTUS generates an overview of the selected transducer placement:
 If `path.localite_export` is set, a copy of the plot and the position table is also written to `<path.localite_export>/sub-XXX/` (`io.dir_localite_export`).
 
 A T1 overlay plot (`plot_placement_t1_overlay`) is generated after the position is selected. It shows the transducer position and target on orthogonal T1 slices and is written to the subject output folder next to the standard placement figure.
-
-## Localite Planning Image
-
-Optional. Localite can struggle with images that contain affine matrices in the image header. With `placement.heuristic.save_localite_t1: true`, PRESTUS writes a header-adjusted T1 planning image for Localite, based on the `T1.nii.gz` in the SimNIBS m2m directory. `path.localite_export` must be set; the image is written as `<path.localite_export>/sub-XXX/sub-XXX_T1_forneuronav.nii`.

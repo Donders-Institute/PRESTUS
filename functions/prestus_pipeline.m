@@ -164,6 +164,10 @@ function [parameters] = prestus_pipeline(parameters, options, legacy_options)
     end
     log_timer('stop','segmentation');
 
+    % Localite planning T1 (placement.save_localite_t1), before placement so a
+    % segmentation-only run gives the image to record a neuronavigation session on
+    export_localite_planning(parameters, Positions=false);
+
     if isfield(parameters.modules, 'segmentation_only') && parameters.modules.segmentation_only
         fprintf('Only segmentation requested: finishing.\n');
         log_timer('stop','prestus_pipeline')

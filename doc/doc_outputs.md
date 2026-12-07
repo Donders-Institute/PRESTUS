@@ -84,7 +84,7 @@ Each location belongs to one level. A level only reads the levels above it, and 
 | **Simulation** | everything above, plus the acoustic/thermal setup | `path.sim/sub-XXX/` (this page) | the simulation pipeline |
 
 - **Placement** does not depend on the medium, grid, or drive level. Point several setups at one `path.placement` to reuse a heuristic, PlanTUS, or TUS_entry result. Each run folder holds everything the run produced and a run record, `placement_run.json`. `manual`, `mni`, and `localite` placements have no run folder. The simulation records the positions it used in `sub-XXX_placement<affix>.json`.
-- **`path.localite_export`** is a hand-off folder, not a level. It holds copies of placement results for import into Localite (heuristic position table, Localite-ready T1).
+- **`path.localite_export`** is a hand-off folder, not a level. It holds copies of placement results for import into Localite ([planning T1 and positions](doc_placement.md#localite-planning-image), heuristic position table).
 - **SimNIBS `m2m_sub-XXX`** folders are only read after segmentation. For the pseudo-CT location, see [(pseudo-)CT](doc_pseudoCT.md).
 
 ---

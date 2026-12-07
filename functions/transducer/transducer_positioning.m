@@ -144,22 +144,10 @@ fprintf('[transducer_positioning] ------------------------------------\n');
 fprintf('Heuristic transducer placement: %s (sub-%03d) → %s\n', ...
     target_name, subject_id, tpos_output_file);
 
-%% [Optional] Save T1w image with localite-ready header
-
-if isfield(parameters, 'placement') && isfield(parameters.placement, 'localite') && ...
-    isfield(parameters.placement.heuristic, 'save_localite_t1') && parameters.placement.heuristic.save_localite_t1 && ...
-    isfield(parameters, 'io') && isfield(parameters.io, 'dir_localite_export') && ~isempty(parameters.io.dir_localite_export)
-    fprintf('[transducer_positioning] Requested to transform T1 header for localite ...\n')
-    path_t1 = fullfile(m2m_folder, 'T1.nii.gz');
-    path_localite_out = fullfile(parameters.io.dir_localite_export, ...
-        ['sub-', sprintf('%03.0f_T1_forneuronav.nii', subject_id)]);
-    if confirm_overwriting(path_localite_out, parameters)
-        canonical_affine_transform(path_t1, path_localite_out);
-        fprintf('Localite-ready T1 (sub-%03d) → %s\n', subject_id, path_localite_out);
-    else
-        fprintf('[transducer_positioning] ... but localite T1 file already exists ... skipping.\n')
-    end
-end
+%% [Optional] Localite planning image (placement.save_localite_t1)
+% Also written by the placement stage; here for heuristic runs submitted as a
+% job, which end before it. The position table above holds the Localite mm.
+export_localite_planning(parameters, Positions=false);
 
 %% Finish
 

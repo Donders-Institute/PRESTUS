@@ -137,6 +137,9 @@ end
     % Poses for other tools: Brainsight, 3D Slicer, k-Plan (placement.export_formats; never errors)
     export_placement(parameters);
 
+    % Localite planning T1 and the positions in its mm (placement.save_localite_t1; never errors)
+    export_localite_planning(parameters);
+
     % Stand-alone placement report (never errors; see generate_placement_report)
     if ~isfield(parameters, 'placement') || ~isfield(parameters.placement, 'report') ...
             || isempty(parameters.placement.report) || logical(parameters.placement.report)

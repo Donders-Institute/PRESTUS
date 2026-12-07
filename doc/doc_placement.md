@@ -9,6 +9,7 @@ On this page:
 - [Choosing a Placement Mode](#choosing-a-placement-mode): the modes, what each optimises, and what each needs.
 - [Importing a Trajectory](#importing-a-trajectory): positions from Brainsight, 3D Slicer, or k-Plan.
 - [Exporting a Pose](#exporting-a-pose): the placed pose for Brainsight, 3D Slicer, or k-Plan.
+- [Localite Planning Image](#localite-planning-image): a T1 for Localite and the planned positions in its coordinates.
 - [Placement Report](#placement-report): the HTML report written after placement.
 
 !!! note "At a glance"
@@ -83,6 +84,20 @@ To plan or navigate with the PRESTUS pose elsewhere, list the formats in `placem
 | `'kplan'` | `sub-XXX_placement_kplan/` | T1 and CT or pseudo-CT with the rotation removed from the header, the transducer position (`.kps`), and an entry sheet with the target and focal distance |
 
 Each export imports back into the Nexus with *Import trajectory*. For k-Plan, upload the exported images, not the originals: k-Plan counts its coordinates from their first voxel. The T1 must have (obliquely) R, A, S voxel axes. The entry sheet gives k-Plan's focal distance for the CTX-500 (exit plane 10.82 mm in front of the apex), and for other devices how to work it out.
+
+## Localite Planning Image
+
+Localite can misplace images whose header holds a rotation. With `placement.save_localite_t1: true` and `path.localite_export` set, PRESTUS writes, for any placement mode, to `<path.localite_export>/sub-XXX/`:
+
+| File | When | Contents |
+|---|---|---|
+| `sub-XXX_T1_forneuronav.nii(.gz)` | after segmentation | the SimNIBS m2m `T1.nii.gz`, stored RAS+ with a diagonal header that starts at the first voxel (`world = (voxel − 1) × voxel size`) |
+| `sub-XXX_placement_localite.tsv` | after placement | per transducer, the bowl apex (`transducer`) and the `focus`, in the planning image's mm, with T1 voxels and subject RAS mm |
+
+Load this image into Localite, both to steer to the planned positions and to record sessions that `placement.mode: 'localite'` reads back (set `path.localite_t1` to the `path.localite_export` folder). A segmentation-only run already writes the image. An existing image is kept, since Localite may already use it, unless `io.overwrite_files` is `always` or `force`; the position table is rewritten after each placement.
+
+!!! warning
+    The positions hold only in this image. Pose files from other tools, such as PlanTUS's `*_PositionMatrix_Localite.txt`, are in the coordinates of the original T1. The table gives points, not an instrument pose: the pose also depends on the offset from the tracker to the transducer ([tracker_to_bowl_mm](doc_placement_neuronav_coordinates.md)). Always check the positions visually in Localite.
 
 ## Placement Report
 
