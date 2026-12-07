@@ -25,6 +25,7 @@ from PyQt6.QtWidgets import QFrame, QHBoxLayout, QLabel, QToolButton, QVBoxLayou
 
 from .. import segmentation as sg
 from . import icons, style
+from .web_position import follow_position
 
 VIEW_HEIGHT = 720                       # px: the report's viewer and slice panels without scrolling
 STYLE_ID = "prestus-nexus-style"
@@ -164,6 +165,7 @@ class CharmReportCard(QFrame):
             self.web = QWebEngineView()
             self.web.setFixedHeight(VIEW_HEIGHT)
             self._body.addWidget(self.web)
+            follow_position(self.web)           # <select> popups open at the control after scrolling
             self._restyle()
         return self.web
 

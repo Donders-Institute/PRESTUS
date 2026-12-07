@@ -393,6 +393,8 @@ class ResultsPage(QWidget):
                 return None
             self.web = QWebEngineView()
             self._report_layout.addWidget(self.web, 1)
+            from .web_position import follow_position
+            follow_position(self.web)           # popups open at the control when the page moves
         return self.web
 
     def _export_pdf(self) -> None:
