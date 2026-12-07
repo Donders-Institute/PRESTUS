@@ -346,16 +346,54 @@ function parameters = run_localite_placement(parameters)
         fprintf('Localite pose for transducer %d (%s mode) from:\n  %s\n', ti, info.mode, info.source);
     end
 
-    % Load T1 header for voxel ↔ RAS coordinate transform
+    % Localite mm refer to the planning T1 (zero-origin affine), so convert with
+    % its header; the SimNIBS T1 has a world affine and would shift positions by
+    % tens of mm (doc_coordinate_systems.md). The voxel indices are valid for the
+    % simulation T1 only when both share the voxel grid.
     filename_t1 = fullfile(parameters.path.anat, ...
         sprintf(parameters.path.t1_pattern, parameters.subject_id));
-    t1_header = niftiinfo(filename_t1);
+    t1_header = localite_planning_header(parameters, filename_t1);
 
     for ti = 1:n_tr
         [trans_pos, focus_pos] = localite_matrix_to_positions(poses{ti}, t1_header, params_ti{ti});
         parameters.transducer(ti).trans_pos = trans_pos;
         parameters.transducer(ti).focus_pos = focus_pos;
     end
+end
+
+function t1_header = localite_planning_header(parameters, filename_t1)
+% Header of the Localite planning T1 (path.localite_t1 / localite_raw); the
+% simulation T1 when no planning T1 is configured or found (e.g. a single XML
+% with path.anat pointing at the planning T1 itself).
+    sim_header = niftiinfo(filename_t1);
+    t1_header = sim_header;
+    if isnumeric(parameters.subject_id)
+        sub_id = sprintf('sub-%03d', parameters.subject_id);
+    else
+        sub_id = char(parameters.subject_id);
+    end
+    try
+        plan_file = neuronav_find_planning_t1(sub_id, parameters);
+    catch err
+        if startsWith(err.identifier, 'neuronav_find_planning_t1:')
+            fprintf('Localite: no planning T1 found (%s); converting with %s\n', ...
+                err.identifier, filename_t1);
+            return
+        end
+        rethrow(err);
+    end
+    plan_header = niftiinfo(plan_file);
+    if ~isequal(plan_header.ImageSize(1:3), sim_header.ImageSize(1:3)) || ...
+            max(abs(plan_header.PixelDimensions(1:3) - sim_header.PixelDimensions(1:3))) > 1e-3
+        error('PRESTUS:localite:planningGridMismatch', ...
+            ['The Localite planning T1 %s (%s voxels, %s mm) and the simulation T1 %s ' ...
+             '(%s voxels, %s mm) do not share a voxel grid; register them first ' ...
+             '(see doc_coordinate_systems.md).'], plan_file, ...
+            mat2str(plan_header.ImageSize(1:3)), mat2str(plan_header.PixelDimensions(1:3), 4), ...
+            filename_t1, mat2str(sim_header.ImageSize(1:3)), mat2str(sim_header.PixelDimensions(1:3), 4));
+    end
+    fprintf('Localite: converting poses with the planning T1 %s\n', plan_file);
+    t1_header = plan_header;
 end
 
 function vals = per_transducer_list(lc, field, n_tr)
