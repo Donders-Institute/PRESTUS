@@ -84,6 +84,13 @@ function [trans_pos, focus_pos, trans_pos_ras, focus_pos_ras, target_ras] = ...
 %                             optimum (or the vertex picked in Workbench)
 %   skin_smoothing_iterations - Taubin passes on the skin surface (PlanTUS
 %                             >= 2.0; default 2, 0 = raw SimNIBS surface)
+%   hemisphere              - Side of the midline the transducer must sit on:
+%                             '' (default, no restriction), 'target' (the
+%                             target's side), 'left' or 'right'. Midline plane
+%                             from m2m_sub-XXX/eeg_positions/Fiducials.csv.
+%                             Also enforced for vertex and the Workbench pick.
+%   hemisphere_margin_mm    - Minimum distance of the transducer vertex from
+%                             the midline plane, on that side [mm] (default 0)
 %   connectome_wb_path      - Path to Connectome Workbench bin/ (default '')
 %   save_metrics            - Write per-vertex criteria, composite score and
 %                             selected vertex to <work_dir>/plantus_metrics.mat
@@ -473,6 +480,14 @@ function tx_yaml = build_plantus_yaml(parameters, focal_dist_list, flhm_list, ta
 
     skin_smoothing = get_weight(pt, 'skin_smoothing_iterations', 2);
 
+    % Side of the midline the transducer must sit on ('' = no restriction);
+    % validated by plantus_common.hemisphere_mode
+    hemisphere = '';
+    if isfield(pt, 'hemisphere') && ~isempty(pt.hemisphere)
+        hemisphere = char(lower(strtrim(string(pt.hemisphere))));
+    end
+    hemisphere_margin = get_weight(pt, 'hemisphere_margin_mm', 0);
+
     save_metrics = true;
     if isfield(pt, 'save_metrics') && ~isempty(pt.save_metrics)
         save_metrics = logical(pt.save_metrics);
@@ -530,6 +545,8 @@ function tx_yaml = build_plantus_yaml(parameters, focal_dist_list, flhm_list, ta
         'IDTarget',                        target_name, ...
         'connectome_wb_path',              connectome_wb_path, ...
         'skin_smoothing_iterations',       skin_smoothing, ...
+        'hemisphere',                      hemisphere, ...
+        'hemisphere_margin_mm',            hemisphere_margin, ...
         'weight_skin_target_distances',    weights.skin_target_distances, ...
         'weight_skin_target_angles',       weights.skin_target_angles, ...
         'weight_skin_target_intersections',weights.skin_target_intersections, ...

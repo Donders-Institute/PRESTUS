@@ -104,6 +104,8 @@ Headless or interactive selection is set by `interactive`, which defaults to `si
 | `max_angle_deg` | Maximum transducer tilt [deg]. | `10` | |
 | `mask_radius_mm` | Radius of the spherical target mask [mm]. | `2` | |
 | `skin_smoothing_iterations` | Taubin smoothing passes on the skin surface before the criteria are computed. | `2` | `0` = raw SimNIBS surface. |
+| `hemisphere` | Side of the midline the transducer must sit on. | `''` | `''` = no restriction, `'target'` = the target's side, `'left'` or `'right'` = that side. Applies to the maps, the composite score, `vertex` and the Workbench pick. See [hemisphere restriction](doc_placement_plantus_pipeline.md#hemisphere-restriction). |
+| `hemisphere_margin_mm` | Minimum distance of the transducer vertex from the midline plane [mm]. | `0` | Only with `hemisphere` set. |
 | `min_distance_mm` | Smallest eligible skin–target distance [mm]. | `[]` | `[]` = `min(focal_distance_list) − max(flhm_list)`. For a steerable array, set it and `max_distance_mm` to the steering range; the default margin otherwise admits spots the focus cannot reach. |
 | `max_distance_mm` | Largest eligible skin–target distance [mm]. | `[]` | `[]` = `max(focal_distance_list) + max(flhm_list)`. |
 | `optimal_distance_mm` | Optimum of the distance criterion [mm]. | `[]` | `[]` = `mean(focal_distance_list)`. |
