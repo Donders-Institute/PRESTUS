@@ -54,7 +54,7 @@ sections:
   compute:            {label: Compute device, icon: chip, sub: 'Where the solver runs: CPU, GPU, or compiled code.', virtual: true, doc: doc_kwave.md#solver-implementations-code_type}
   tx_geometry:        {label: Geometry, icon: elem_bowl, sub: 'Array type, frequency, and element layout.', virtual: true, doc: doc_transducer.md#transducer-fields}   # array type, frequency, element geometry (group: tx_geometry)
   tx_drive:           {label: Drive and steering, icon: steer_1d, sub: 'Target intensity, focal depth, element amplitudes and phases, and steering.', virtual: true, doc: doc_transducer.md#amplitude-and-phases}
-  coupling:           {label: Multi-transducer coupling, icon: coupling_coherent, sub: Whether several transducers add as pressure fields (coherent) or as intensities (async)., virtual: true, doc: doc_multitransducer.md#configuration}   # Sonication tab; only with several transducers (group: coupling)   # per-run drive: target ISPPA, amplitudes, phases, steering (group: tx_drive)   # the selected solvers' device fields (group: compute)
+  coupling:           {label: Stances and firing, icon: coupling_coherent, sub: Which transducer stances are on at the same time and whether they fire together or take turns; steps one after another., virtual: true, doc: doc_multitransducer.md#configuration}   # Sonication tab; only with several transducers (group: coupling)   # per-run drive: target ISPPA, amplitudes, phases, steering (group: tx_drive)   # the selected solvers' device fields (group: compute)
   path:               {label: Paths, icon: folder, sub: 'Where PRESTUS finds the anatomical images and segmentation, and where it writes results.', doc: doc_parameters_run.md#data-paths-path}
   startup:            {label: Environment, icon: wrench, sub: Locations of SimNIBS and the other external tools., doc: doc_parameters_run.md#environment-toolbox-paths-startup}
   io:                 {label: Input and output, icon: io, sub: 'Output naming, the optional outputs that are saved, and how existing outputs are reused.', doc: doc_outputs_reuse.md#overwrite-behaviour}
@@ -612,7 +612,7 @@ extra:
     default: []
     unit: s
     visible_if: [{key: __n_transducers, not_in: [0, 1]}, {key: simulation.transducer_coupling, in: [async]}, {key: timing.async_schedule, in: [custom]}]
-    help: "Async 'custom' schedule: delay of this transducer's first pulse [s]. Empty = 0."
+    help: "Async 'custom' schedule: delay of this transducer's first pulse [s]. Set by Sonication › Stances and firing. Left out of transducer 2 or later, it is transducer 1's delay (PRESTUS merge rule); empty ([]) = 0."
   transducer.timing.pd:
     kind: number
     default: []

@@ -387,37 +387,13 @@ font-family="Roboto, 'Helvetica Neue', Arial, 'DejaVu Sans', sans-serif" font-si
 <g fill="#0072b2" fill-opacity="1" stroke="none" transform="matrix(1,0,0,1,0,0)"
 font-family="Roboto, 'Helvetica Neue', Arial, 'DejaVu Sans', sans-serif" font-size="9" font-weight="400" font-style="normal" 
 >
-<rect x="123.563" y="372" width="4.30893" height="11"/>
+<rect x="123.563" y="372" width="22.6219" height="11"/>
 </g>
 
 <g fill="#0072b2" fill-opacity="1" stroke="none" transform="matrix(1,0,0,1,0,0)"
 font-family="Roboto, 'Helvetica Neue', Arial, 'DejaVu Sans', sans-serif" font-size="9" font-weight="400" font-style="normal" 
 >
-<rect x="166.652" y="372" width="4.30893" height="11"/>
-</g>
-
-<g fill="#0072b2" fill-opacity="1" stroke="none" transform="matrix(1,0,0,1,0,0)"
-font-family="Roboto, 'Helvetica Neue', Arial, 'DejaVu Sans', sans-serif" font-size="9" font-weight="400" font-style="normal" 
->
-<rect x="209.741" y="372" width="4.30893" height="11"/>
-</g>
-
-<g fill="#0072b2" fill-opacity="1" stroke="none" transform="matrix(1,0,0,1,0,0)"
-font-family="Roboto, 'Helvetica Neue', Arial, 'DejaVu Sans', sans-serif" font-size="9" font-weight="400" font-style="normal" 
->
-<rect x="252.83" y="372" width="4.30893" height="11"/>
-</g>
-
-<g fill="#0072b2" fill-opacity="1" stroke="none" transform="matrix(1,0,0,1,0,0)"
-font-family="Roboto, 'Helvetica Neue', Arial, 'DejaVu Sans', sans-serif" font-size="9" font-weight="400" font-style="normal" 
->
-<rect x="295.92" y="372" width="4.30893" height="11"/>
-</g>
-
-<g fill="#0072b2" fill-opacity="1" stroke="none" transform="matrix(1,0,0,1,0,0)"
-font-family="Roboto, 'Helvetica Neue', Arial, 'DejaVu Sans', sans-serif" font-size="9" font-weight="400" font-style="normal" 
->
-<rect x="554.455" y="372" width="4.30893" height="11"/>
+<rect x="349.781" y="372" width="22.6219" height="11"/>
 </g>
 
 <g fill="#1f6fb2" fill-opacity="1" stroke="#6b7886" stroke-opacity="1" stroke-width="1" stroke-linecap="square" stroke-linejoin="bevel" transform="matrix(1,0,0,1,0,0)"
@@ -436,31 +412,13 @@ font-family="Roboto, 'Helvetica Neue', Arial, 'DejaVu Sans', sans-serif" font-si
 <g fill="#d55e00" fill-opacity="1" stroke="none" transform="matrix(1,0,0,1,0,0)"
 font-family="Roboto, 'Helvetica Neue', Arial, 'DejaVu Sans', sans-serif" font-size="9" font-weight="400" font-style="normal" 
 >
-<rect x="145.107" y="388" width="4.30893" height="11"/>
+<rect x="236.672" y="388" width="22.6219" height="11"/>
 </g>
 
 <g fill="#d55e00" fill-opacity="1" stroke="none" transform="matrix(1,0,0,1,0,0)"
 font-family="Roboto, 'Helvetica Neue', Arial, 'DejaVu Sans', sans-serif" font-size="9" font-weight="400" font-style="normal" 
 >
-<rect x="188.196" y="388" width="4.30893" height="11"/>
-</g>
-
-<g fill="#d55e00" fill-opacity="1" stroke="none" transform="matrix(1,0,0,1,0,0)"
-font-family="Roboto, 'Helvetica Neue', Arial, 'DejaVu Sans', sans-serif" font-size="9" font-weight="400" font-style="normal" 
->
-<rect x="231.286" y="388" width="4.30893" height="11"/>
-</g>
-
-<g fill="#d55e00" fill-opacity="1" stroke="none" transform="matrix(1,0,0,1,0,0)"
-font-family="Roboto, 'Helvetica Neue', Arial, 'DejaVu Sans', sans-serif" font-size="9" font-weight="400" font-style="normal" 
->
-<rect x="274.375" y="388" width="4.30893" height="11"/>
-</g>
-
-<g fill="#d55e00" fill-opacity="1" stroke="none" transform="matrix(1,0,0,1,0,0)"
-font-family="Roboto, 'Helvetica Neue', Arial, 'DejaVu Sans', sans-serif" font-size="9" font-weight="400" font-style="normal" 
->
-<rect x="317.464" y="388" width="4.30893" height="11"/>
+<rect x="462.891" y="388" width="22.6219" height="11"/>
 </g>
 
 <g fill="#1f6fb2" fill-opacity="1" stroke="#6b7886" stroke-opacity="1" stroke-width="1" stroke-linecap="square" stroke-linejoin="bevel" transform="matrix(1,0,0,1,0,0)"
@@ -476,8 +434,8 @@ font-family="Roboto, 'Helvetica Neue', Arial, 'DejaVu Sans', sans-serif" font-si
 <g fill="#1f6fb2" fill-opacity="1" stroke="#3d4956" stroke-opacity="1" stroke-width="1" stroke-linecap="square" stroke-linejoin="bevel" transform="matrix(1,0,0,1,0,0)"
 font-family="Roboto, 'Helvetica Neue', Arial, 'DejaVu Sans', sans-serif" font-size="9" font-weight="400" font-style="normal" 
 >
-<text fill="#3d4956" fill-opacity="1" stroke="none" xml:space="preserve" x="253.188" y="418.688" font-family="Roboto, 'Helvetica Neue', Arial, 'DejaVu Sans', sans-serif" font-size="9" font-weight="400" font-style="normal" 
- >2.1 s:  custom offsets  ·  T1 0 · T2 +100 ms</text>
+<text fill="#3d4956" fill-opacity="1" stroke="none" xml:space="preserve" x="205.234" y="418.688" font-family="Roboto, 'Helvetica Neue', Arial, 'DejaVu Sans', sans-serif" font-size="9" font-weight="400" font-style="normal" 
+ >400 ms:  pulses take turns within each PRI  ·  T1 0 · T2 +100 ms</text>
 </g>
 </g>
 </svg>

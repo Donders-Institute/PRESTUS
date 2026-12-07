@@ -34,7 +34,7 @@ On this page:
 | Transducer | Device and driving system, geometry, drive and steering; *Calibration* and *Equipment* sub-tabs. |
 | Placement | Placement method and positions; *Viewer*, *Beam axis*, *3D*, and the method pages (Localite, PlanTUS, TUS entry). |
 | Medium | Medium type; head model, tissue properties, uncertainty, and skull CT sub-tabs. |
-| Sonication | Pulse timing, multi-transducer coupling, thermal model. |
+| Sonication | Pulse timing, stances and how they fire, thermal model. |
 | Solver | Acoustic and thermal solvers, their compute device, grid, time reversal. |
 | Study | The run table for several subjects or conditions. |
 | Run | Pipeline stages, where to run, the run plan, the YAML, launch, and jobs. |
@@ -226,7 +226,7 @@ The [TUS calculator](https://www.socsci.ru.nl/fusinitiative/tuscalculator/) (Rad
 
 Both use the same ramp convention: the ramp duration is the rise (= fall) time at each end of a pulse (`timing.pulse_ramp_dur`, `timing.pulse_ramp_shape`). PRESTUS models pulse ramps only, so the calculator's pulse-train and repetition ramps are exported as 0 and reported when an imported file sets them. A level disabled in the calculator sets the matching PRESTUS durations to 0.
 
-The *Sonication sequence* card below sets up stances fired one after another ([Planning a Sequence in the Nexus](doc_sequential.md#planning-a-sequence-in-the-nexus)).
+The *Stances and firing* card sets which stances are on at the same time, whether they fire together or take turns, and steps one after another ([Planning a Sequence in the Nexus](doc_sequential.md#planning-a-sequence-in-the-nexus)).
 
 ## MATLAB Session
 

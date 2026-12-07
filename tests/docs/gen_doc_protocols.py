@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Write the example-protocol figures of doc_multitransducer_async.md from the Nexus drawings.
 
-Each example protocol is built as a Nexus config (the same edits the Sonication sequence
+Each example protocol is built as a Nexus config (the same edits the Stances and firing
 card makes) and drawn by the Nexus itself: the card's step strip (SequenceStrip) or the
 timing diagram with its firing-schedule lanes (TimingDiagram). Both are painted widgets,
 so they render to text SVG (QSvgGenerator) without raster images. Fonts are set to the
@@ -94,22 +94,23 @@ def mixed(schema):
 
 
 def interleaved(schema):
-    """Two transducers in the same 1 s trains, T2's pulses 100 ms after T1's."""
+    """Two stances in the same 1 s trains taking turns pulse by pulse: T2's pulses PRI/2 =
+    100 ms after T1's."""
     m = base(schema)
     for k, v in {"timing.ptd": 1.0, "timing.ptri": 2.0}.items():
         m.set(k, v)
-    m.add_transducer()
-    m.set("simulation.transducer_coupling", "async")
-    m.set("timing.async_schedule", "custom")
-    place(m, 1, RIGHT)
-    m.set("transducer.timing_offset_s", 0.0, 0)
-    m.set("transducer.timing_offset_s", 0.1, 1)
+    ti = sq.add_to_step(m, 0)
+    place(m, ti, RIGHT)
+    sq.set_mode(m, 0, "pulses")
     return m
 
 
 def partial(schema):
-    """The interleaved pulses with T2 only 10 ms behind T1: the 20 ms pulses overlap by half."""
+    """The interleaved pulses with T2 only 10 ms behind T1 (start delays typed by hand): the
+    20 ms pulses overlap by half."""
     m = interleaved(schema)
+    m.set("timing.async_schedule", "custom")
+    m.set("transducer.timing_offset_s", 0.0, 0)
     m.set("transducer.timing_offset_s", 0.01, 1)
     return m
 

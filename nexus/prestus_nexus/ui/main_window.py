@@ -77,6 +77,12 @@ def study_header(path: Path) -> str:
 # Tabs whose settings change simulation time and memory: they show the expected load.
 LOAD_TABS = ("transducer", "medium", "sonication", "solver", "run")
 
+
+# keys the Sonication › Stances and firing card sets from its steps (sequence.write)
+STANCE_MANAGED = ("simulation.transducer_coupling", "timing.async_schedule",
+                  "transducer.timing_offset_s", "transducer.timing.pd", "transducer.timing.pri",
+                  "transducer.timing.ptd", "transducer.timing.ptri", "transducer.timing.ptrd")
+
 class ReviewPage(QWidget):
     def __init__(self, window: "MainWindow"):
         super().__init__()
@@ -453,7 +459,8 @@ class TabPage(QWidget):
                 n_hidden += 1
                 visible = False
             page.setVisible(visible and any(page._row_shown(r) for r in page.rows)   # also while collapsed
-                            or (visible and (page.section == TX or page.table is not None)))
+                            or (visible and (page.section == TX or page.table is not None
+                                             or page.keep_shown)))
             n_hidden += page.hidden_advanced() if visible else 0
         for card in [*self.cards, *self.headers]:
             if hasattr(card, "refresh"):
@@ -882,11 +889,12 @@ class MainWindow(QMainWindow):
                     page.add_extra(self.schematic_card)
                     # several transducers: how they fire is set with the protocol
                     self.coupling_link = QLabel(
-                        "Several transducers: set how they fire (coherent or async) under "
-                        "<a href='#coupling'>Sonication › Multi-transducer coupling</a>.")
+                        "Several transducers: set which stances are on at the same time, and "
+                        "whether they fire together or take turns, under "
+                        "<a href='#coupling'>Sonication › Stances and firing</a>.")
                     self.coupling_link.setObjectName("CardSub")
-                    self.coupling_link.linkActivated.connect(
-                        lambda _l: self.goto("simulation.transducer_coupling"))
+                    self.coupling_link.setWordWrap(True)
+                    self.coupling_link.linkActivated.connect(lambda _l: self.show_stances())
                     page.add_extra(self.coupling_link)
                 if section == "babelbrain":
                     # BabelBrain's HU mapping and internal air sit with the other CT settings
@@ -930,6 +938,18 @@ class MainWindow(QMainWindow):
                     self.medium_panel.goto.connect(self.goto)
                     page.set_table(self.medium_panel)
                 if section == "coupling":
+                    # stances, which fire at the same time, and how: the card sets the coupling
+                    # keys (sequence.write), so they get no rows of their own
+                    from .sequence_card import SequenceCard
+                    self.sequence_card = SequenceCard(self.model, lambda: (self.session, self.model.path),
+                                                      embedded=True)
+                    self.sequence_card.changed.connect(self._changed)
+                    self.sequence_card.edit_in_viewer.connect(self._place_stance)
+                    self.sequence_card.step_selected.connect(
+                        lambda k: getattr(self, "timing_panel", None) is not None
+                        and self.timing_panel.show_step(k))
+                    page.add_extra(self.sequence_card)
+                    page.manage(STANCE_MANAGED)
                     from .coupling_view import CouplingPrediction
                     self.coupling_view = CouplingPrediction(self.model, lambda: self.pages.get(VIEWER))
                     self.coupling_view.open_placement_requested.connect(lambda: self.show_special(VIEWER))
@@ -943,12 +963,13 @@ class MainWindow(QMainWindow):
                                   open_=self.timing_panel.fold_button.isChecked())
                     self.timing_panel.fold_toggled.connect(
                         lambda shown, pg=page: (setattr(pg, "fold_open", shown), pg.refresh()))
-                    from .sequence_card import SequenceCard
-                    self.sequence_card = SequenceCard(self.model, lambda: (self.session, self.model.path))
-                    self.sequence_card.changed.connect(self._changed)
-                    self.sequence_card.edit_in_viewer.connect(self._place_stance)
-                    self.sequence_card.step_selected.connect(self.timing_panel.show_step)
-                    page.add_extra(self.sequence_card)
+                if section == "grid":
+                    # Whole head / Partial FOV: the key choice of the grid card; the same selector
+                    # sits in the Placement Viewer's View menu (both write the two FOV keys)
+                    from .fov_selector import FovSelector
+                    self.fov_selector = FovSelector(self.model)
+                    self.fov_selector.changed.connect(self._changed)
+                    page.add_extra(self.fov_selector)
                 if section == "hpc":
                     from .run_profile import RunProfilePanel
                     self.run_profile_panel = RunProfilePanel(self)
@@ -1068,7 +1089,7 @@ class MainWindow(QMainWindow):
                 self.heating_off_note.setText(
                     "Thermal simulation is off: only the pulse duration and repetition interval are "
                     "used (intensity maps, ISPTA). <a href='#on'>Turn it on</a> for the thermal model "
-                    "and the sonication sequence.")
+                    "and the heating of a sequence of steps.")
                 self.heating_off_note.linkActivated.connect(
                     lambda _l: (self.model.set("modules.run_heating_sims", 1), self._changed()))
                 tab.add_header(self.heating_off_note)
@@ -1427,12 +1448,13 @@ class MainWindow(QMainWindow):
         bar.set_bold({index} if index >= 0 else set())
 
     def _refresh_sonication_tab(self, tab: TabPage) -> None:
-        """Without the thermal stage: no thermal model card and no sequence card, one line why."""
+        """Without the thermal stage: no thermal model card, one line why. The stances card
+        stays: whether stances fire together or take turns changes the acoustic result too."""
         heating = self.model.get("modules.run_heating_sims") in (1, True)
         self.heating_off_note.setVisible(not heating)
-        for widget in (self.pages.get("thermal"), getattr(self, "sequence_card", None)):
-            if widget is not None:
-                widget.setVisible(heating)
+        widget = self.pages.get("thermal")
+        if widget is not None:
+            widget.setVisible(heating)
 
     def _refresh_medium_tab(self, tab: TabPage) -> None:
         """Water uses no head model and no skull CT; a phantom uses tissue layers but no skull CT."""
@@ -1558,6 +1580,19 @@ class MainWindow(QMainWindow):
                 overview.select(ti)
         finally:
             self._syncing_tx = False
+
+    def show_stances(self) -> None:
+        """Open Sonication › Stances and firing."""
+        def show():
+            page = self.pages.get("coupling")
+            tab = self._select_tab(self._section_tab.get("coupling", ""))
+            if page is None or tab is None:
+                return
+            if tab.subtabs is not None:
+                tab.subtabs.setCurrentWidget(tab.subtab_of(page) or tab.settings_page)
+            tab.refresh()
+            page.focus_key("")
+        self._jump(show)
 
     def _place_stance(self, ti: int) -> None:
         """Sequence card: show transducer ti in the placement viewer."""

@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from PyQt6.QtCore import Qt, pyqtSignal
-from PyQt6.QtWidgets import (QComboBox, QFrame, QGridLayout, QHBoxLayout, QLabel, QMessageBox, QPushButton,
+from PyQt6.QtWidgets import (QCheckBox, QComboBox, QFrame, QGridLayout, QHBoxLayout, QLabel, QMessageBox, QPushButton,
                              QScrollArea, QSizePolicy, QToolButton, QVBoxLayout, QWidget)
 
 from .. import docs, labels
@@ -114,6 +114,8 @@ class SectionPage(QFrame):
         self.lockable = locked
         self.lock_note = ""                  # overlay 'lock_note': why the card is locked
         self.table = None                   # set_table: the section's own keys edited in one widget
+        self.managed: set[str] = set()      # manage: keys a card on this page sets (no rows of their own)
+        self.keep_shown = False             # manage: the page shows its card even without rows
         self.leader: "SectionPage | None" = None    # follow_transducer: card whose selector this follows
         self.collapse_if = None             # set_auto_collapse: callable -> start collapsed when True
         self.collapse_note = ""
@@ -354,7 +356,18 @@ class SectionPage(QFrame):
         self.refresh()
 
     def _tabulated(self, node: Node) -> bool:
-        return self.table is not None and node.section == self.section
+        return (self.table is not None and node.section == self.section) or \
+            (node.path in self.managed and not self.show_advanced)
+
+    def manage(self, paths) -> None:
+        """Keys that a card on this page sets (sequence.write): their rows, and the transducer
+        selector when only they are per transducer, show only with the advanced settings (to
+        type them by hand). The page stays shown for the card."""
+        self.managed = set(paths)
+        self.keep_shown = True
+        self.tx_managed = self.has_tx and self.section != TX and all(
+            r.node.path in self.managed for r in self.rows if r.node.path.startswith(TX + "."))
+        self.refresh()
 
     def follow_transducer(self, leader: "SectionPage") -> None:
         """Edit the transducer `leader` selects, without a selector of its own (cards on one
@@ -415,11 +428,17 @@ class SectionPage(QFrame):
         self.tx_remove.clicked.connect(self._remove_transducer)
         self.tx_note = QLabel()
         self.tx_note.setObjectName("CardSub")
+        self.tx_note.setWordWrap(True)
+        self.tx_repeats = QCheckBox()
+        self.tx_repeats.setToolTip("Edits on this card also go to the transducers that repeat "
+                                   "this stance (same settings apart from timing, name, and "
+                                   "target ISPPA)")
         bar.addWidget(QLabel("Editing:"))
         bar.addWidget(self.tx_combo)
         bar.addWidget(add)
         bar.addWidget(self.tx_remove)
         bar.addWidget(self.tx_note, 1)
+        bar.addWidget(self.tx_repeats)
         return bar
 
     # ── transducer handling ─────────────────────────────────────────────
@@ -434,8 +453,16 @@ class SectionPage(QFrame):
         self.tx_combo.setToolTip(self.model.transducer_tooltip(self.ti))
         self.tx_combo.blockSignals(False)
         self.tx_remove.setEnabled(self.model.n_transducers > 1)
-        self.tx_note.setText("Unset values fall back to transducer 1 (PRESTUS merge rule)"
+        self.tx_note.setText("Fields you leave unchanged take transducer 1's value, not the default"
                              if self.ti > 0 else "")
+        from .. import sequence as sq
+        mates = sq.stance_mates(self.model, self.ti) if self.model.n_transducers > 1 else []
+        self.tx_repeats.setVisible(bool(mates))
+        if mates:
+            self.tx_repeats.setText(f"Also edit {', '.join(f'T{j + 1}' for j in mates)} "
+                                    f"(stance {sq.stance_label(self.model, self.ti)})")
+        else:
+            self.tx_repeats.setChecked(False)
 
     def _select_transducer(self, index: int) -> None:
         if index >= 0:
@@ -468,13 +495,33 @@ class SectionPage(QFrame):
         self.changed.emit()
 
     # ── editing ─────────────────────────────────────────────────────────
+    def _repeats(self, path: str) -> list[int]:
+        """Transducers that take the edit too: this stance's repeats, when the user asked."""
+        bar = self.leader if self.leader is not None else self     # the selector this card follows
+        box = getattr(bar, "tx_repeats", None)
+        if not (path.startswith(TX + ".") and box is not None and not box.isHidden()
+                and box.isChecked()):
+            return []
+        from .. import sequence as sq
+        if path.split(".")[1] in sq.STANCE_IGNORE:
+            return []
+        return sq.stance_mates(self.model, self.ti)
+
     def _edited(self, row: _Row, value) -> None:
-        self.model.set(row.node.path, value, self.ti)
+        mates = self._repeats(row.node.path)
+        with self.model.edit(f"Change {row.node.path}"):
+            self.model.set(row.node.path, value, self.ti)
+            for j in mates:
+                self.model.set(row.node.path, value, j)
         self.refresh()
         self.changed.emit()
 
     def _reset(self, row: _Row) -> None:
-        self.model.reset(row.node.path, self.ti)
+        mates = self._repeats(row.node.path)
+        with self.model.edit(f"Reset {row.node.path}"):
+            self.model.reset(row.node.path, self.ti)
+            for j in mates:
+                self.model.reset(row.node.path, j)
         self.refresh()
         self.changed.emit()
 
@@ -598,6 +645,8 @@ class SectionPage(QFrame):
             self.ti = min(self.leader.ti, self.model.n_transducers - 1)
         if self.has_tx:
             self._update_tx_combo()
+            if getattr(self, "tx_managed", False):
+                self.tx_bar.setVisible(self.show_advanced)
             if self.device_panel is not None:
                 self.device_panel.refresh(self.ti)
 
@@ -671,6 +720,16 @@ class SectionPage(QFrame):
                 w = w.parentWidget()
             if isinstance(w, QScrollArea):
                 w.ensureWidgetVisible(self.table)
+            return
+        if self.keep_shown and (path in self.managed or not path) and self.extras.count():
+            if self.body.isHidden():                 # a managed key: show the card that sets it
+                self._set_body(True)
+            w = self.parentWidget()
+            while w is not None and not isinstance(w, QScrollArea):
+                w = w.parentWidget()
+            card = self.extras.itemAt(0).widget()
+            if isinstance(w, QScrollArea) and card is not None:
+                w.ensureWidgetVisible(card)
             return
         if self.device_panel is not None and path in PANEL_KEYS:
             if self.body.isHidden():

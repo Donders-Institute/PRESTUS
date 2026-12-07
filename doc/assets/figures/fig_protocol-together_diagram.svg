@@ -45,11 +45,11 @@ font-family="Roboto, 'Helvetica Neue', Arial, 'DejaVu Sans', sans-serif" font-si
 <g fill="none" stroke="#ffffff" stroke-opacity="1" stroke-width="1" stroke-linecap="square" stroke-linejoin="bevel" transform="matrix(1,0,0,1,0,0)"
 font-family="Roboto, 'Helvetica Neue', Arial, 'DejaVu Sans', sans-serif" font-size="9" font-weight="400" font-style="normal" 
 >
-<text fill="#ffffff" fill-opacity="1" stroke="none" xml:space="preserve" x="29.7969" y="21.5313" font-family="Roboto, 'Helvetica Neue', Arial, 'DejaVu Sans', sans-serif" font-size="9" font-weight="400" font-style="normal" 
- >1 · T1, T2</text>
+<text fill="#ffffff" fill-opacity="1" stroke="none" xml:space="preserve" x="31.8125" y="21.5313" font-family="Roboto, 'Helvetica Neue', Arial, 'DejaVu Sans', sans-serif" font-size="9" font-weight="400" font-style="normal" 
+ >1 · A + B</text>
 </g>
 
-<g fill="#009e73" fill-opacity="1" stroke="none" transform="matrix(1,0,0,1,0,0)"
+<g fill="#0072b2" fill-opacity="1" stroke="none" transform="matrix(1,0,0,1,0,0)"
 font-family="Roboto, 'Helvetica Neue', Arial, 'DejaVu Sans', sans-serif" font-size="9" font-weight="400" font-style="normal" 
 >
 <rect x="255.333" y="4" width="199.467" height="26"/>
@@ -58,8 +58,8 @@ font-family="Roboto, 'Helvetica Neue', Arial, 'DejaVu Sans', sans-serif" font-si
 <g fill="none" stroke="#ffffff" stroke-opacity="1" stroke-width="1" stroke-linecap="square" stroke-linejoin="bevel" transform="matrix(1,0,0,1,0,0)"
 font-family="Roboto, 'Helvetica Neue', Arial, 'DejaVu Sans', sans-serif" font-size="9" font-weight="400" font-style="normal" 
 >
-<text fill="#ffffff" fill-opacity="1" stroke="none" xml:space="preserve" x="338.078" y="21.5313" font-family="Roboto, 'Helvetica Neue', Arial, 'DejaVu Sans', sans-serif" font-size="9" font-weight="400" font-style="normal" 
- >2 · T3</text>
+<text fill="#ffffff" fill-opacity="1" stroke="none" xml:space="preserve" x="341.703" y="21.5313" font-family="Roboto, 'Helvetica Neue', Arial, 'DejaVu Sans', sans-serif" font-size="9" font-weight="400" font-style="normal" 
+ >2 · A</text>
 </g>
 
 <g fill="#1f6fb2" fill-opacity="0.235294" stroke="none" transform="matrix(1,0,0,1,0,0)"

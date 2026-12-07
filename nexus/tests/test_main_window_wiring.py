@@ -185,14 +185,16 @@ def test_units_follow_the_labels(window):
 
 
 def test_sonication_without_thermal_stage(window):
-    """Thermal stage off: the thermal model and sequence cards are hidden and one line says
-    why, with a link that turns heating on; the pulse protocol stays."""
+    """Thermal stage off: the thermal model card is hidden and one line says why, with a link
+    that turns heating on; the pulse protocol and the stances card stay (whether stances fire
+    together or take turns changes the acoustic result too)."""
     window.goto("timing.pd")
+    window.show_stances()
     tab = window.tab_pages["sonication"]
     window.model.set("modules.run_heating_sims", 0)
     tab.refresh()
     assert not window.heating_off_note.isHidden()
-    assert window.pages["thermal"].isHidden() and window.sequence_card.isHidden()
+    assert window.pages["thermal"].isHidden() and not window.sequence_card.isHidden()
     assert not window.timing_panel.isHidden()
     window.heating_off_note.linkActivated.emit("#on")
     tab.refresh()

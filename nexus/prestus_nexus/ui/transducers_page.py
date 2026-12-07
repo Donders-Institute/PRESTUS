@@ -42,13 +42,11 @@ COLUMN_TIPS = ("Transducer number and colour (as on the head sketch)",
 UNIT = {"voxel": "vox", "ras": "mm RAS", "mni": "mm MNI"}
 
 TIMING_NOTE = (
-    "Coherent coupling fires all transducers together with the <b>timing</b> block. Async "
-    "coupling switches each transducer's heat source on its own schedule "
-    "(<b>timing.async_schedule</b>, thermal_schedule.m): by default each uses the timing "
-    "block and they take turns within each PRI ('pulses'); 'trains' alternates pulse trains; "
-    "'custom' takes a start delay and timing overrides per transducer. The diagram under "
-    "Sonication › Timing shows who fires when; its Sonication sequence card sets up stances "
-    "fired one after another.")
+    "Which stances are on at the same time, and how, is set under <b>Sonication › Stances and "
+    "firing</b>: the stances of a step fire together (their fields interfere, one coherent run) "
+    "or take turns pulse by pulse or train by train (only their heat adds, one async run), and "
+    "steps follow one another with a pause. The Nexus writes simulation.transducer_coupling, "
+    "timing.async_schedule, and the per-transducer start delays from that.")
 
 
 def _fmt_vec(v, nd: int = 1) -> str:

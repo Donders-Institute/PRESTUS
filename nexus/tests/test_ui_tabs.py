@@ -423,7 +423,9 @@ def test_coupling_on_sonication_tab(window):
     assert not any(r.node.path == "simulation.transducer_coupling" for r in window.pages["simulation"].rows)
     assert any(r.node.path == "simulation.debug" for r in window.pages["modules"].rows)   # Run tab
     tab.refresh()
-    assert not page.isVisibleTo(tab)                           # one transducer: nothing to couple
+    assert page.isVisibleTo(tab)                               # one stance: the card adds more
+    assert not any(r.block.isVisibleTo(page) for r in page.rows
+                   if r.node.path == "simulation.transducer_coupling")   # set by the card
     window.pages["transducer"]._add_transducer()
     window._changed()
     tab.refresh()

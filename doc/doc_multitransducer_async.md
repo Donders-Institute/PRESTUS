@@ -126,9 +126,9 @@ As in the ITRUSST definition, the pulse is the continuous sonication: from the f
 
 # Example Protocols
 
-Each example below is one config and one async run, so [uncertainty mode](doc_uncertainty.md#combining-with-multi-isppa-or-async-modes) can wrap any of them. Build them on the Nexus's *Sonication* tab: the *Sonication sequence* card places the steps, and the timing diagram above it shows each transducer's firing lane. The figures are the Nexus's own drawings. Positions are given in MNI mm, so the same config fits any head.
+Each example below is one config and one async run, so [uncertainty mode](doc_uncertainty.md#combining-with-multi-isppa-or-async-modes) can wrap any of them. Build them on the Nexus's *Sonication* tab: the *Stances and firing* card places the steps, and the timing diagram shows each transducer's firing lane. The figures are the Nexus's own drawings. Positions are given in MNI mm, so the same config fits any head.
 
-**Stances one after another.** The left stance sonicates for 20 s, then the right stance for 20 s, then the left stance again for 40 s, with 30 s pauses between them. In the card, **Add a later sonication** (then **Add step**) adds a step, **Place in Viewer** sets its stance, and **Pulse timing…** sets the 40 s duration. Each stance gets one acoustic simulation, and step 3 reuses step 1's field because it returns to the same stance. One thermal simulation covers the whole 3.3 min, so each step starts in tissue that the earlier steps warmed.
+**Stances one after another.** The left stance sonicates for 20 s, then the right stance for 20 s, then the left stance again for 40 s, with 30 s pauses between them. In the card, **Add step › New stance** adds a step, **Place in Viewer** sets its stance, **Add step › Stance A** returns to the first stance, and **Pulse timing…** sets the 40 s duration. Each stance gets one acoustic simulation, and step 3 reuses step 1's field because it returns to the same stance. One thermal simulation covers the whole 3.3 min, so each step starts in tissue that the earlier steps warmed.
 
 ![Sonication sequence strip: step 1 T1 left 20 s, step 2 T2 right 20 s, step 3 T3 left again 40 s, then 60 s steady-state](assets/figures/fig_protocol-sequence_diagram.svg)
 
@@ -136,7 +136,7 @@ Each example below is one config and one async run, so [uncertainty mode](doc_un
 
 ![Sonication sequence strip: step 1 fires T1 and T2 together, step 2 T3 alone](assets/figures/fig_protocol-together_diagram.svg)
 
-**Interleaved pulses in one train.** Two transducers share the same 1 s pulse trains, and T2's pulses come 100 ms after T1's, so the pulses alternate and never overlap. Set T2's *Start delay* (Transducers tab, advanced coupling fields) to 0.1 s; the *Firing schedule* lanes of the timing diagram show the alternating pulses. The fields never meet in time, so heating adds each field during its own pulses and the peak pressure is the larger of the two.
+**Interleaved pulses in one train.** Two transducers share the same 1 s pulse trains, and T2's pulses come 100 ms after T1's, so the pulses alternate and never overlap. Select step 1, **Add stance to step**, and set *How they fire* to **Take turns, pulse by pulse**: T2 starts PRI/2 = 100 ms after T1. The *Firing schedule* lanes of the timing diagram show the alternating pulses. The fields never meet in time, so heating adds each field during its own pulses and the peak pressure is the larger of the two.
 
 ![Timing diagram: 20 ms pulses every 200 ms in 1 s trains; firing schedule lanes T1 at 0 and T2 at +100 ms alternate](assets/figures/fig_protocol-interleaved_diagram.svg)
 
@@ -144,7 +144,7 @@ Each example below is one config and one async run, so [uncertainty mode](doc_un
 
 ![Sonication sequence strip: step 1 T1, step 2 T2 and T3 together, step 3 T4 at T1's stance for 40 s](assets/figures/fig_protocol-mixed_diagram.svg)
 
-**Partly overlapping pulses.** As above, but T2's pulses come only 10 ms after T1's, so each 20 ms pulse overlaps the other by half. While both are on, the two fields interfere: PRESTUS adds their interference heat in those 10 ms of every pulse, takes the peak pressure of the summed field, and averages the intensity over the combined 30 ms pulse for I<sub>SPPA</sub>. Set `timing.overlap_phase` to `burst` if your driver starts each pulse's carrier at its onset rather than on a shared clock.
+**Partly overlapping pulses.** As above, but T2's pulses come only 10 ms after T1's (*How they fire*: **Take turns, own start delays…**, T2 at 10 ms), so each 20 ms pulse overlaps the other by half. While both are on, the two fields interfere: PRESTUS adds their interference heat in those 10 ms of every pulse, takes the peak pressure of the summed field, and averages the intensity over the combined 30 ms pulse for I<sub>SPPA</sub>. Set `timing.overlap_phase` to `burst` if your driver starts each pulse's carrier at its onset rather than on a shared clock.
 
 ![Timing diagram: 20 ms pulses every 200 ms in 1 s trains; firing schedule lanes T1 at 0 and T2 at +10 ms overlap by half a pulse](assets/figures/fig_protocol-partial_diagram.svg)
 

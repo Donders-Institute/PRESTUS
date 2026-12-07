@@ -177,7 +177,7 @@ Results from v0.6.x change if your runs used any of the following. Fixes to feat
 
     - Equipment listings (Nexus device lists, `load_equipment_config`) show each device model before its units.
 
-    - Nexus: the *Sonication sequence* card (Sonication tab) sets up stances sonicated one after another, each with its own duration, pulse timing, and pause, and runs them as one joint async run or as a chain of sequential runs.
+    - Nexus: the *Stances and firing* card (Sonication tab) sets which transducer stances are on at the same time, whether the stances of each step fire together or take turns (pulse by pulse, train by train, or after start delays you type, drawn per step), and steps one after another, each with its own duration, pulse timing, and pause. A stance can repeat in later steps. The card writes the coupling keys, and runs a sequence as one joint async run or as a chain of sequential runs.
     - Async `custom` schedule: `transducer(i).timing.ptrd` sets each transducer's sonication duration.
     - ⚠️ Async `custom` schedule: the sonication ends at each transducer's start plus its PTRD, not at its last pulse train, so when PTRI is longer than PTD the end-of-run maps (`*_end`) are taken later. Re-run `custom` async runs whose end-of-run thermal results you report.
 
