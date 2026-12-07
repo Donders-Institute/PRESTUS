@@ -9,11 +9,12 @@ The calculator below shows the expected time of each stage of a typical run, fro
 On this page:
 
 - [Predicted Load](#predicted-load): how the time of each stage and the GPU memory are predicted, before any run.
+- [Energy and CO₂](#energy-and-co2): the predicted energy use and emissions of a run.
 - [From Earlier Runs](#from-earlier-runs): time and memory of this project's finished runs.
 
 !!! note "At a glance"
     - **When you need it:** Before a study or a change of resolution, solver, or device; when setting job resources on a cluster.
-    - **Where:** In the Nexus at the bottom of the Transducer, Medium, Sonication, Solver, and Run tabs; without the Nexus with `python -m prestus_nexus.workload` and `python -m prestus_nexus.estimate`.
+    - **Where:** In the Nexus at the bottom of the Transducer, Medium, Sonication, Solver, and Run tabs; without the Nexus with `python -m prestus_nexus.workload`, `python -m prestus_nexus.carbon`, and `python -m prestus_nexus.estimate`.
 
 ## Predicted Load
 
@@ -39,6 +40,23 @@ Runs on any computer record their times in `run_stats.jsonl` and, with consent, 
 
 ??? developer "Refitting `throughput.yaml`"
     `python -m prestus_nexus.workload fit [--update] <records> ...` fits the table from `run_stats.jsonl` files or telemetry exports (`run_end` events as JSON lines or a JSON array; `sim_stats` holds the sizes and stage times). A fitted entry replaces the entry with the same device and solver (or stage and medium), and other entries stay. The `bandwidth` list (GPU memory bandwidth from NVIDIA specifications, and the generation) is entered by hand and kept. Acoustic entries hold `t0_s` and `ns`, fitted on relative error; a fixed start-up time is fitted only from 6 or more runs spanning a 3-fold range of work, else 5 s. Runs more than 2.5 times off the fit are dropped. On a CPU, when a solver's runs span at least a 4-fold range of cores, one entry per solver holds `ns_serial` and `ns_parallel` (ns = `ns_serial` + `ns_parallel` / cores) and replaces that solver's entries for fixed core counts. Grid points count the PML per axis (`acoustic_pml_axes`); for older records, which hold only the largest PML, the axes are rebuilt from the PML sizing rule that reproduces it. After a change that speeds up a stage, fit only the runs of the new code: `--version v0.7.0` keeps runs whose `prestus_ver` starts with that prefix (both record sources; a development checkout reports the last tag and its distance, as `v0.6.1-502-g90e36650`), and `--since YYYY-MM-DD` keeps runs of code committed on or after that date (`run_stats.jsonl` only; telemetry events carry no commit date). Stage entries hold `s_1mm` and `exponent`: seconds = `s_1mm` × (1 mm / resolution)^(3 × `exponent`). `workload.validate` checks the acoustic model leave-one-study-out. After a refit, `python tests/docs/gen_load_data.py` updates the calculator data; CI checks that it matches the table.
+
+## Energy and CO2
+
+With the time, the Nexus predicts the run's energy use and CO₂e (CO₂-equivalent emissions), with the same range. The footer shows the CO₂e; the Run tab's *Plan* adds the energy and what the estimate assumes. Without the Nexus: `python -m prestus_nexus.carbon path/to/study.yaml`.
+
+The estimate uses the [Green Algorithms](https://doi.org/10.1002/advs.202100707) model and the constants of the [post-job resource report](doc_hpc.md#post-job-resource-report), so the prediction and the report of the finished job agree:
+
+- **Energy** = PUE × run time × (GPU power + cores × 12 W + memory × 0.37 W per GB). PUE (power usage effectiveness, 1.67) adds the data centre's cooling and power losses.
+- **GPU power**: the rated power of the GPU in `hpc.gpu` (for example 250 W for an A100 PCIe 40GB; a MIG slice its share of the card), counted for the whole run, as the job holds it. Without `hpc.gpu`, 300 W. GPUs rarely draw their rated power during a simulation, so this term is an upper bound.
+- **Cores and memory**: `hpc.cores` (1 when empty) and `hpc.memorylimit`.
+- **CO₂e** = energy × 270 g per kWh, the average of the Dutch electricity grid. At another site, pass `--carbon` (g CO₂e per kWh) and `--pue`.
+- **Not counted**: stages without timing data (the footer then says *plus untimed stages*), queue wait, storage, and the emissions of building the hardware.
+
+As an example, one head simulation with heating on an A100 PCIe 40GB emits about 50 g CO₂e at 0.75 mm and about 180 g at 0.5 mm.
+
+??? developer "Constants and finished runs"
+    The constants and their sources are in `throughput.yaml` (`energy`), and the rated power of each GPU is `watts` in its `bandwidth` entry. Refits keep both. A test checks that the constants equal those of `hpc_job_report.m`. `python -m prestus_nexus.carbon records <run_stats.jsonl> ... [--csv out.csv]` applies the model to finished runs, using each run's total time, GPU, cores, and peak RAM.
 
 ## From Earlier Runs
 

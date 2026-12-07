@@ -10,7 +10,10 @@
 #   (head, water, phantom): seconds = s_1mm x (1 mm / resolution)^(3 x exponent); ratio: p10/p90.
 # factors: a solver without its own entry = the reference solver (cpp_gpu / cpp_cpu, single) x.
 # bandwidth: GPU name, memory bandwidth [GB/s, NVIDIA spec], and generation, to scale a
-#   measured entry to a GPU without one (k-Wave is memory-bound). Entered by hand; kept by refits.
+#   measured entry to a GPU without one (k-Wave is memory-bound); watts: rated board power [W,
+#   NVIDIA spec] for the CO2 estimate, a MIG slice its share of the card. Entered by hand; kept by refits.
+# energy: constants of the CO2 estimate (carbon.py, Green Algorithms model), with their sources.
+#   Entered by hand; kept by refits.
 # match: lower-case substrings of hpc.gpu / hpc.partition; the longest match wins.
 #
 # Refit (records: run_stats.jsonl lines or telemetry run_end events, JSONL or JSON):
@@ -402,78 +405,97 @@ bandwidth:
     match: ['p100']
     gbs: 732
     arch: 'pascal'
+    watts: 250
   - name: 'Tesla V100'
     match: ['v100']
     gbs: 900
     arch: 'volta'
+    watts: 250
   - name: 'Tesla T4'
     match: ['t4']
     gbs: 320
     arch: 'turing'
+    watts: 70
   - name: 'GeForce RTX 2080 Ti'
     match: ['rtx-2080-ti']
     gbs: 616
     arch: 'turing'
+    watts: 250
   - name: 'A100 PCIe 40GB'
     match: ['a100-pcie-40gb', 'a100-40gb']
     gbs: 1555
     arch: 'ampere'
+    watts: 250
   - name: 'A100 SXM4 40GB'
     match: ['a100-sxm4-40gb']
     gbs: 1555
     arch: 'ampere'
+    watts: 400
   - name: 'A100 PCIe 80GB'
     match: ['a100-80gb-pcie', 'a100-pcie-80gb']
     gbs: 1935
     arch: 'ampere'
+    watts: 300
   - name: 'A100 SXM4 80GB'
     match: ['a100-sxm4-80gb', 'a100-80gb-sxm']
     gbs: 2039
     arch: 'ampere'
+    watts: 400
   - name: 'A100 80GB MIG 3g.40gb'
     match: ['a100-80gb-pcie-3g', 'a100-80gb-pcie-mig-3g']
     gbs: 968
     arch: 'ampere'
+    watts: 129
   - name: 'A30'
     match: ['a30']
     gbs: 933
     arch: 'ampere'
+    watts: 165
   - name: 'A40'
     match: ['a40']
     gbs: 696
     arch: 'ampere'
+    watts: 300
   - name: 'RTX A6000'
     match: ['rtx-a6000']
     gbs: 768
     arch: 'ampere'
+    watts: 300
   - name: 'GeForce RTX 3090'
     match: ['rtx-3090']
     gbs: 936
     arch: 'ampere'
+    watts: 350
   - name: 'L40S / L40'
     match: ['l40s', 'l40']
     gbs: 864
     arch: 'ada'
+    watts: 350
   - name: 'L4'
     match: ['l4']
     gbs: 300
     arch: 'ada'
+    watts: 72
   - name: 'RTX 6000 Ada'
     match: ['rtx-6000-ada']
     gbs: 960
     arch: 'ada'
+    watts: 300
   - name: 'GeForce RTX 4090'
     match: ['rtx-4090']
     gbs: 1008
     arch: 'ada'
+    watts: 450
   - name: 'H100 PCIe'
     match: ['h100-pcie']
     gbs: 2000
     arch: 'hopper'
+    watts: 350
   - name: 'H100 SXM'
     match: ['h100-sxm', 'h100-80gb-hbm3']
     gbs: 3350
     arch: 'hopper'
+    watts: 700
 stages:
   - stage: 'preproc'
     medium: 'phantom'
@@ -679,3 +701,16 @@ factors:
     double:
       x: 2.17
       n: 1
+energy:
+  region: 'Netherlands'
+  carbon_g_per_kwh: 270
+  pue: 1.67
+  core_w: 12
+  mem_w_per_gb: 0.3725
+  gpu_w_unknown: 300
+  sources:
+    carbon_g_per_kwh: 'Netherlands grid, as in functions/hpc/hpc_job_report.m; Ember 2023: 268.5, Electricity Maps 2024 (consumption-based, life-cycle): 263'
+    pue: 'Green Algorithms default (Lannelongue et al. 2021): worldwide average 2019, Uptime Institute (Lawrence 2019); as in hpc_job_report.m; the DCCN value is unknown; Uptime Institute 2024 global average: 1.56'
+    core_w: 'As in hpc_job_report.m: rated power per core, AMD EPYC / Intel Xeon class'
+    mem_w_per_gb: 'Green Algorithms (Lannelongue et al. 2021, Adv. Sci. 8:2100707); reported as high in green-algorithms-tool issue 14'
+    gpu_w_unknown: 'As in hpc_job_report.m, for a GPU that hpc.gpu does not name'

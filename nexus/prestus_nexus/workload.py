@@ -345,6 +345,7 @@ class Prediction:
     untimed: list[str] = field(default_factory=list)      # stages that run but have no timing data
     gpu_mem_gb: float | None = None
     notes: list[str] = field(default_factory=list)
+    footprint: object | None = None                        # carbon.Footprint: energy and CO2
 
     def total(self) -> tuple[float, float, float] | None:
         """Sum over simulations and stages; None while a simulation is untimed."""
@@ -385,6 +386,8 @@ class Prediction:
             mem = self.gpu_mem_gb
             out.append(f"GPU memory (acoustic): ~{mem:.0f} GB" if mem >= 10 else
                        f"GPU memory (acoustic): ~{mem:.1f} GB" if mem >= 0.1 else "GPU memory (acoustic): <0.1 GB")
+        if self.footprint is not None:
+            out.append(self.footprint.line())
         return out + self.notes
 
     def summary(self) -> str:
@@ -408,6 +411,8 @@ class Prediction:
             mem = self.gpu_mem_gb
             bits.append(f"GPU ~{mem:.0f} GB" if mem >= 10 else f"GPU ~{mem:.1f} GB" if mem >= 0.1
                         else "GPU <0.1 GB")
+        if self.footprint is not None:
+            bits.append(self.footprint.short())
         return " · ".join(bits)
 
 # Prediction parts -> the log_timer label their simulations run under
@@ -947,6 +952,9 @@ def predict(model: ConfigModel, records: list[dict] | None = None,
     if no_local_gpu(model):
         pred.notes.append(f"{NO_LOCAL_GPU} found on this computer: a GPU code type cannot run here. "
                           "Submit to a cluster, or choose a CPU code type (simulation.code_type).")
+    else:
+        from .carbon import predict as predict_footprint
+        pred.footprint = predict_footprint(model, pred, table)
     return pred
 
 
@@ -1252,7 +1260,10 @@ stages: stages that do not simulate (CPU work, outputs; the same on any GPU), by
   (head, water, phantom): seconds = s_1mm x (1 mm / resolution)^(3 x exponent); ratio: p10/p90.
 factors: a solver without its own entry = the reference solver (cpp_gpu / cpp_cpu, single) x.
 bandwidth: GPU name, memory bandwidth [GB/s, NVIDIA spec], and generation, to scale a
-  measured entry to a GPU without one (k-Wave is memory-bound). Entered by hand; kept by refits.
+  measured entry to a GPU without one (k-Wave is memory-bound); watts: rated board power [W,
+  NVIDIA spec] for the CO2 estimate, a MIG slice its share of the card. Entered by hand; kept by refits.
+energy: constants of the CO2 estimate (carbon.py, Green Algorithms model), with their sources.
+  Entered by hand; kept by refits.
 match: lower-case substrings of hpc.gpu / hpc.partition; the longest match wins.
 
 Refit (records: run_stats.jsonl lines or telemetry run_end events, JSONL or JSON):
