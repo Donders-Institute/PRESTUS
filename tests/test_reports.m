@@ -76,7 +76,7 @@ classdef (SharedTestFixtures = {prestus_paths}, TestTags = {'unit'}) test_report
             % (ITRUSST), not the whole-period duty 0.2 * 20/40
             p.timing.ptd = 20; p.timing.ptri = 40;
             [~, info3] = compute_tic(p, tr, 20);
-            tc.verifyEqual(info3.duty_cycle, 0.1, 'AbsTol', 1e-12);
+            tc.verifyEqual(info3.duty_cycle, 0.2 * 20/30, 'AbsTol', 1e-12);
         end
 
         function test_compute_tic_ramp_only_on_source_power(tc)
