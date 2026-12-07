@@ -266,10 +266,12 @@ On this page:
 | `skull_fill_holes`                      | Expand skull mask and fill gaps to maintain continuity |
 | `skull_from_hu`                         | Define the skull layer by a Hounsfield threshold on the simulation grid |
 | `skull_reconcile`                       | Make a bone mask the skull layer, reconciled with the segmentation |
+| `skull_reconciled_sources`              | The pct.bone_source values whose skull SKULL_RECONCILE builds |
 | `skull_rubber_wrap`                     | Fill skull holes where brain meets skin, as a rubber sheet around the skull would |
 | `skull_rubber_wrap_visualize`           | 3-D visualisation of skull balloon expansion |
 | `smooth_img`                            | Smooth an image with a Gaussian or box kernel defined by FWHM |
-| `tissue_from_hu`                        | Soft tissue against water by a CT threshold on the simulation grid |
+| `tissue_from_hu`                        | Soft tissue against water by a CT threshold, and enclosed water as tissue |
+| `voxel_scale`                           | Per-axis factor from an image's voxel size to the grid resolution |
 | `write_placement_positions`             | Write the resolved transducer positions as a JSON sidecar |
 | `write_placement_record`                | Write the run record (placement_run.json) of a placement run |
 

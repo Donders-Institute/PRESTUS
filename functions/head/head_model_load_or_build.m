@@ -87,8 +87,8 @@ end
             error('PRESTUS:headModel:pctGrid', ...
                 'The pseudo-CT and the segmentation must share a voxel grid for the shared head model.');
         end
-        pseudoCT = affine_resample_3d(pseudoCT_image, M, newdims, ...
-            char(get_field(parameters, {'pct', 'interpolation'}, 'linear')), 0);
+        pseudoCT = affine_resample_3d(single(pseudoCT_image), M, newdims, ...
+            char(get_field(parameters, {'pct', 'interpolation'}, 'linear')), NaN);   % NaN: outside the CT's field of view
         pseudoCT = pct_apply_limits(parameters, 'hu', pseudoCT);   % cubic and spline overshoot at bone edges
     end
 
@@ -102,15 +102,23 @@ end
     switch skull_bone_source(parameters)
         case 'hu'
             [medium_masks, bone_mask, pseudoCT] = skull_from_hu(parameters, medium_masks, pseudoCT);
-        case 'mask'
-            [medium_masks, bone_mask, pseudoCT] = skull_reconcile(parameters, medium_masks, bone_mask, pseudoCT, 'mask');
+        case {'mask', 'segmentation_bone'}
+            [medium_masks, bone_mask, pseudoCT] = skull_reconcile(parameters, medium_masks, bone_mask, pseudoCT, ...
+                skull_bone_source(parameters));
     end
     if strcmp(skull_bone_source(parameters), 'segmentation') && any(contains(fieldnames(parameters.layers), 'skull'))
         medium_masks = skull_fill_holes(parameters, medium_masks, centre, segmentation, qc_grid);
     end
-    % Soft tissue against water from the CT (pct.soft_hu_threshold; off by default)
-    if ~isempty(get_field(parameters, {'pct', 'soft_hu_threshold'}, []))
+    % Soft tissue against water from the CT (pct.soft_hu_threshold) and enclosed
+    % water as tissue (headmodel.fill_enclosed_water); both off by default
+    if ~isempty(get_field(parameters, {'pct', 'soft_hu_threshold'}, [])) || ...
+            logical(get_field(parameters, {'headmodel', 'fill_enclosed_water'}, 0))
         medium_masks = tissue_from_hu(parameters, medium_masks, pseudoCT);
+    end
+    % Outside the CT's field of view (NaN) the HU rules keep the segmentation;
+    % later stages get 0 HU there (the medium reads HU in the skull only)
+    if ~isempty(pseudoCT)
+        pseudoCT(isnan(pseudoCT)) = 0;
     end
 
     hm = struct('medium_masks', medium_masks, 'segmentation', segmentation, 'bone_mask', bone_mask, ...

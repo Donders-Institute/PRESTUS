@@ -295,8 +295,8 @@ function [medium_masks, segmentation_crop, bone_mask_crop, pseudoCT_crop, trans_
         
         %% [bone mask and pseudoCT]
 
-        % Binary skull mask: the segmentation's skull labels, or a bone mask
-        % file with pct.bone_source 'mask' (PCT_LOAD_BONE_MASK)
+        % Binary skull mask: the segmentation's skull labels, its own bone labels
+        % (pct.bone_source 'segmentation_bone') or a bone mask file ('mask'; PCT_LOAD_BONE_MASK)
         bone_img = pct_load_bone_mask(parameters, tissues_mask_image, tissues_mask_header);
         [bone_mask_img_rr, ~, ~, ~, ~, ~, ~, bone_mask_montage] = ...
             preproc_fn(...

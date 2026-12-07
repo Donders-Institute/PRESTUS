@@ -607,6 +607,7 @@ headmodel:
   skull_fill_method: 'rubberwrap' # Method for filling holes in the skull ['rubberwrap'(default)/'imclose'/'off']
   skull_wrap_radius_mm: 5 # Rubber-wrap radius [mm]; the wrap bridges skull holes up to about twice this width
   skull_wrap_visualize: 0 # Visualize rubber-wrap result? (Currently causes issues on HPC)
+  fill_enclosed_water: 0 # Water enclosed by the head (not connected to the grid edge) takes the nearest soft tissue, e.g. sinus air [0/1]
   reuse_across_placements: false # Build the smoothed head model once per subject (unrotated, at grid.resolution_mm; <dir_cache>/sub-XXX_<medium>_headmodel_<res>mm.mat) and only rotate and crop it for each transducer placement
   # Internal air cavities (sinuses, mastoid air cells): a beam-path check, layered medium only. The cavities keep the
   # properties of their layer (water unless layers assigns them); the run reports how much of the beam enters them.
@@ -666,14 +667,18 @@ pct:
   hu_reference_percentile: 99.9 # Percentile for hu_reference_layers (100 = the largest HU; below 100 keeps metal or artefacts from setting the scale)
   hu_reference_resolution_mm: [] # [] = take the reference on the segmentation grid; a spacing [mm] = after resampling the whole-head CT onto
                                 #   that grid with pct.interpolation, as BabelBrain (spline overshoot raises it; for tool comparisons only)
-  bone_source: 'segmentation'   # Where the skull is: 'segmentation' (the segmentation's skull labels), 'hu' (HU above bone_hu_threshold
-                                #   on the simulation grid, as BabelBrain's CT path) or 'mask' (path.bone_mask_pattern); with 'hu' and 'mask'
-                                #   segmentation skull outside the bone joins bone_soft_layer
-  bone_hu_threshold: 300        # bone_source 'hu': bone = HU above this value. 'hu' and 'mask': bone HU below it are raised to it [HU]
-  bone_median_mm: 0             # bone_source 'hu'/'mask': width of the median filter of the bone mask [mm]; 0 = off (BabelBrain: 7 voxels, 2.6 mm at 6 PPW, 500 kHz)
-  bone_open_mm: 0               # bone_source 'hu'/'mask': edge of the cube that opens the bone mask (removes specks and spurs) before the closing [mm]; 0 = off
-  bone_close_mm: 0              # bone_source 'hu'/'mask': edge of the cube that closes holes in the bone mask [mm]; 0 = off (BabelBrain: 5)
-  bone_soft_layer: 'nearest'    # bone_source 'hu'/'mask': medium that segmentation skull voxels outside the bone join: 'nearest' (that of the
+  bone_source: 'segmentation'   # Where the skull is: 'segmentation' (the segmentation's skull labels; with a CT, dilated by one voxel),
+                                #   'segmentation_bone' (the segmentation's own bone labels, not dilated; needs a CT), 'hu' (HU above
+                                #   bone_hu_threshold on the simulation grid, as BabelBrain's CT path) or 'mask' (path.bone_mask_pattern);
+                                #   with 'segmentation_bone', 'hu' and 'mask' segmentation skull outside the bone joins bone_soft_layer
+  bone_hu_threshold: 300        # bone_source 'hu': bone = HU above this value. 'segmentation_bone', 'hu' and 'mask': bone HU below it are raised to it [HU]
+  bone_low_hu: 'floor'          # bone_source 'segmentation_bone'/'mask': bone at or below bone_hu_threshold: 'floor' (stays bone, HU raised to the
+                                #   threshold) or 'soft' (leaves the bone and joins bone_soft_layer; enclosed pockets return with bone_fill_cavity_ml)
+  bone_median_mm: 0             # bone_source other than 'segmentation': width of the median filter of the bone mask [mm]; 0 = off (BabelBrain: 7 voxels, 2.6 mm at 6 PPW, 500 kHz)
+  bone_open_mm: 0               # bone_source other than 'segmentation': edge of the cube that opens the bone mask (removes specks and spurs) before the closing [mm]; 0 = off
+  bone_close_mm: 0              # bone_source other than 'segmentation': edge of the cube that closes holes in the bone mask [mm]; 0 = off (BabelBrain: 5)
+  bone_fill_cavity_ml: 0        # bone_source other than 'segmentation': enclosed non-bone cavities up to this volume become bone [mL]; 0 = off (larger air cavities stay open)
+  bone_soft_layer: 'nearest'    # bone_source other than 'segmentation': medium that segmentation skull voxels outside the bone join: 'nearest' (that of the
                                 #   nearest voxel outside both skull definitions: skin on the outer side, brain or CSF on the inner) or a layer name
   soft_hu_threshold: []         # Soft tissue against water from the CT on the simulation grid: outside the skull, tissue below this HU becomes
                                 #   water and water at or above it takes the nearest soft tissue [HU]; [] = off (the segmentation decides)

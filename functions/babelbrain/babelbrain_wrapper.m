@@ -1359,12 +1359,12 @@ function flag = bb_ctmapping_flag(ct_mapping)
 end
 
 function flag = bb_ct_hu_flags(parameters, bb)
-    % CT path: the bone HU floor of a skull from a bone mask (pct.bone_source
-    % 'hu' or 'mask', SKULL_RECONCILE) and the whole-head HU reference
+    % CT path: the bone HU floor of a skull from a bone mask (pct.bone_source in
+    % SKULL_RECONCILED_SOURCES, SKULL_RECONCILE) and the whole-head HU reference
     % (PCT_HU_REFERENCE), applied on BabelBrain's grid by run_babelbrain_case.py
     flag = {};
     if isempty(bb.ct_mapping), return; end
-    if any(strcmp(skull_bone_source(parameters), {'hu', 'mask'}))
+    if any(strcmp(skull_bone_source(parameters), skull_reconciled_sources()))
         flag = [flag, {'--ct_bone_hu_floor', sprintf('%g', get_field(parameters, {'pct', 'bone_hu_threshold'}, 300))}];
     end
     if isequal(get_field(parameters, {'pct', 'enabled'}, 0), 1)

@@ -71,24 +71,31 @@ function [medium_masks, segmentation_crop, bone_mask_crop, pseudoCT_crop, trans_
         seg_qc('grid_note', parameters, 'placement'));
 
     % Skull: from the segmentation (gaps filled), by an HU threshold on the
-    % pseudo-CT (pct.bone_source 'hu', SKULL_FROM_HU), or from a bone mask file
-    % ('mask'); both reconciled with the segmentation by SKULL_RECONCILE, which
+    % pseudo-CT (pct.bone_source 'hu', SKULL_FROM_HU), from the segmentation's own
+    % bone labels ('segmentation_bone') or from a bone mask file ('mask'); all reconciled with the segmentation by SKULL_RECONCILE, which
     % closes holes itself
     requested_layers = fieldnames(parameters.layers);
     switch skull_bone_source(parameters)
         case 'hu'
             [medium_masks, bone_mask_img, pseudoCT_img] = skull_from_hu(parameters, medium_masks, pseudoCT_img);
-        case 'mask'
+        case {'mask', 'segmentation_bone'}
             [medium_masks, bone_mask_img, pseudoCT_img] = skull_reconcile(parameters, medium_masks, ...
-                bone_mask_img, pseudoCT_img, 'mask');
+                bone_mask_img, pseudoCT_img, skull_bone_source(parameters));
     end
     if strcmp(skull_bone_source(parameters), 'segmentation') && any(contains(requested_layers, 'skull'))
         [medium_masks, ~] = skull_fill_holes(parameters, ...
             medium_masks, focus_pos_grid, segmentation);
     end
-    % Soft tissue against water from the CT (pct.soft_hu_threshold; off by default)
-    if ~isempty(get_field(parameters, {'pct', 'soft_hu_threshold'}, []))
+    % Soft tissue against water from the CT (pct.soft_hu_threshold) and enclosed
+    % water as tissue (headmodel.fill_enclosed_water); both off by default
+    if ~isempty(get_field(parameters, {'pct', 'soft_hu_threshold'}, [])) || ...
+            logical(get_field(parameters, {'headmodel', 'fill_enclosed_water'}, 0))
         medium_masks = tissue_from_hu(parameters, medium_masks, pseudoCT_img);
+    end
+    % Outside the CT's field of view (NaN) the HU rules keep the segmentation;
+    % later stages get 0 HU there (the medium reads HU in the skull only)
+    if ~isempty(pseudoCT_img)
+        pseudoCT_img(isnan(pseudoCT_img)) = 0;
     end
 
     % [DEBUG] Plot segmentation and smoothed medium mask

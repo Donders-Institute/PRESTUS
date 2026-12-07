@@ -4,8 +4,10 @@ classdef (SharedTestFixtures = {prestus_paths}, TestTags = {'unit'}) test_skull_
 % A spherical shell of bone (HU 1000) with a small hole and a thin low-HU
 % rim stands in for the skull; the segmentation's skull is a thicker shell.
 % Checks the threshold, the hole closing, the largest-component rule, the HU
-% floor and cap, the relabelling of segmentation skull (nearest medium or a
-% fixed layer), that every bone source (HU threshold, mask) is reconciled
+% floor and cap, enclosed-cavity filling, enclosed water as tissue, the
+% relabelling of segmentation skull (nearest medium or a
+% fixed layer), that every bone source (HU threshold, mask, the segmentation's
+% own bone labels) is reconciled
 % alike, the bone mask file, the cache signature rules, the HU reference in
 % the max-normalised mappings and on a resampled grid, the common limits
 % scheme, and the CT interpolation.
@@ -170,6 +172,87 @@ classdef (SharedTestFixtures = {prestus_paths}, TestTags = {'unit'}) test_skull_
             tc.verifyEqual(s2.pct.soft_hu_threshold, -100);
         end
 
+        function test_fill_enclosed_cavities(tc)
+            % pct.bone_fill_cavity_ml: an enclosed pocket up to the volume
+            % becomes bone (HU floored), a larger one stays open, and so does
+            % the head interior, which reaches the grid edge through the hole
+            c = 31; h = tc.hu;
+            h(c+20:c+21, c:c+1, c:c+1) = 40;              % 8 voxels (0.001 mL) inside the shell
+            h(c+20:c+21, c-5:c-3, c-1:c+1) = 40;          % 18 voxels (0.00225 mL), also enclosed
+            [~, bone0] = skull_from_hu(tc.p, tc.masks, h);
+            tc.verifyFalse(bone0(c+20, c, c), 'negative control: off by default, the pocket stays open');
+            p = tc.p; p.pct.bone_fill_cavity_ml = 0.002;  % 16 voxels at 0.5 mm
+            [m, bone, hf, info] = skull_from_hu(p, tc.masks, h);
+            tc.verifyTrue(all(bone(c+20:c+21, c:c+1, c:c+1), 'all'), 'the small pocket is filled');
+            tc.verifyTrue(all(m(c+20:c+21, c:c+1, c:c+1) == tc.idx.skull, 'all'), 'and is skull');
+            tc.verifyEqual(hf(c+20, c, c), single(300), 'filled voxels get the threshold HU');
+            tc.verifyFalse(any(bone(c+20:c+21, c-5:c-3, c-1:c+1), 'all'), 'the larger pocket stays open');
+            tc.verifyEqual(info.n_cavity, 8);
+            p.pct.bone_fill_cavity_ml = 1e3;              % larger than the head
+            [~, bone2] = skull_from_hu(p, tc.masks, h);
+            tc.verifyTrue(all(bone2(c+20:c+21, c-5:c-3, c-1:c+1), 'all'), 'positive control: the larger pocket is enclosed');
+            tc.verifyFalse(bone2(c, c, c), 'the interior reaches the grid edge through the hole: not enclosed');
+        end
+
+        function test_fill_enclosed_water(tc)
+            % headmodel.fill_enclosed_water: water enclosed by the head takes the
+            % nearest soft tissue, water open to the grid edge stays, no CT needed
+            c = 31; n = size(tc.masks, 1);
+            [x, y, z] = ndgrid(1:n, 1:n, 1:n);
+            r = sqrt((x - c).^2 + (y - c).^2 + (z - c).^2);
+            m0 = tc.masks;
+            m0(r < 3) = tc.idx.water;                      % water pocket inside the brain
+            p = tc.p; p.pct.soft_hu_threshold = [];
+            tc.verifyEqual(tissue_from_hu(p, m0, []), m0, 'negative control: off by default');
+            p.headmodel.fill_enclosed_water = 1;
+            [m, info] = tissue_from_hu(p, m0, []);
+            tc.verifyTrue(all(m(r < 3) == tc.idx.brain), 'the enclosed pocket becomes brain');
+            tc.verifyTrue(all(m(r >= 27) == tc.idx.water), 'water outside the head stays water');
+            tc.verifyEqual(info.n_holes, nnz(r < 3));
+        end
+
+        function test_ct_outside_fov_keeps_segmentation(tc)
+            % the CT covers the grid except a one-voxel shell at the faces (NaN, as
+            % resampled); air around the head. Neither the soft-tissue threshold nor
+            % the enclosed-water fill may turn that shell, or the water it encloses,
+            % into tissue. Negative control: the same shell at 0 HU closes a box of
+            % tissue around the head, and all water inside it is filled.
+            n = size(tc.masks, 1); c = (n + 1) / 2;
+            [x, y, z] = ndgrid(1:n, 1:n, 1:n);
+            r = sqrt((x - c).^2 + (y - c).^2 + (z - c).^2);
+            face = false(n, n, n); face([1 n], :, :) = true; face(:, [1 n], :) = true; face(:, :, [1 n]) = true;
+            h = tc.hu; h(r >= 26) = -1000;                 % air outside the head
+            p = tc.p; p.pct.soft_hu_threshold = -99; p.headmodel.fill_enclosed_water = 1;
+            outside = r >= 27 & ~face;
+            h_nan = h; h_nan(face) = NaN;
+            [m, info] = tissue_from_hu(p, tc.masks, h_nan);
+            tc.verifyTrue(all(m(face | outside) == tc.idx.water), 'water outside the head and the CT stays water');
+            tc.verifyEqual(info.n_holes, 0, 'no enclosed water');
+            [~, bone_nan, h_out] = skull_from_hu(tc.p, tc.masks, h_nan);
+            bone_ref = skull_from_hu_bone(tc.p, tc.masks, h);
+            tc.verifyEqual(bone_nan, bone_ref, 'the skull is unchanged by a NaN shell');
+            tc.verifyTrue(all(isnan(h_out(face))), 'the skull step leaves NaN for the soft-tissue rule');
+            h0 = h; h0(face) = 0;                          % negative control: shell at 0 HU
+            m0 = tissue_from_hu(p, tc.masks, h0);
+            tc.verifyTrue(all(m0(outside) ~= tc.idx.water), 'a 0 HU shell encloses the water around the head');
+        end
+
+        function test_signature_cavity_and_enclosed_water_keys(tc)
+            % bone_fill_cavity_ml 0 and fill_enclosed_water 0 keep existing
+            % signatures (grid and head model); other values count
+            p = load_parameters(); p.pct.enabled = 1; p.simulation.medium = 'water';
+            p.pct.bone_source = 'hu';
+            p.pct = rmfield(p.pct, intersect(fieldnames(p.pct), {'bone_fill_cavity_ml'}));
+            p.headmodel = rmfield(p.headmodel, intersect(fieldnames(p.headmodel), {'fill_enclosed_water'}));
+            s0 = cache_signature(p, 'grid');
+            p.pct.bone_fill_cavity_ml = 0; p.headmodel.fill_enclosed_water = 0;
+            tc.verifyEqual(cache_signature(p, 'grid'), s0);
+            p.pct.bone_fill_cavity_ml = 0.6; p.headmodel.fill_enclosed_water = 1;
+            s2 = cache_signature(p, 'grid');
+            tc.verifyEqual(s2.pct.bone_fill_cavity_ml, 0.6);
+            tc.verifyEqual(s2.headmodel.fill_enclosed_water, 1);
+        end
+
         function test_every_bone_source_reconciles_alike(tc)
             % a mask equal to the HU bone gives the HU path's result, for every
             % soft-layer rule and with or without closing
@@ -228,11 +311,102 @@ classdef (SharedTestFixtures = {prestus_paths}, TestTags = {'unit'}) test_skull_
             tc.verifyError(@() pct_load_bone_mask(p, seg, hdr), 'PRESTUS:pct:boneMaskNotFound');
         end
 
+        function test_segmentation_bone_undilated_and_floored(tc)
+            % 'segmentation_bone' reads charm's own bone labels (7, 8) from
+            % path.seg, not the dilated skull label (4) of the CT tissue mask, for
+            % a pseudo-CT and a measured CT alike; low-HU bone keeps its label at
+            % the floor HU, the dilated shell joins the nearest soft tissue
+            tmp = tc.applyFixture(matlab.unittest.fixtures.TemporaryFolderFixture).Folder;
+            n = 20; charm = zeros(n, n, n, 'uint8');
+            charm(:, :, 1:4) = 5;                               % scalp
+            charm(:, :, 6:8) = 7; charm(:, :, 9) = 8;           % compact, spongy
+            charm(:, :, 11:end) = 2;                            % brain
+            mkdir(fullfile(tmp, 'm2m_sub-001'));
+            write_nii(fullfile(tmp, 'm2m_sub-001', 'final_tissues'), charm, eye(4));
+            tm = pct_tissues_mask(charm);                       % dilated: skull label 4 at z 5-10
+            hdr = niftiinfo(fullfile(tmp, 'm2m_sub-001', 'final_tissues.nii.gz'));
+            p = tc.p; p.subject_id = 1; p.path.seg = tmp; p.pct.bone_source = 'segmentation_bone';
+            [bone, f] = pct_load_bone_mask(p, tm, hdr);
+            tc.verifyEqual(f, fullfile(tmp, 'm2m_sub-001', 'final_tissues.nii.gz'));
+            tc.verifyEqual(bone, ismember(charm, [7 8]), 'charm bone, not the dilated label');
+            tc.verifyTrue(any(tm(:, :, [5 10]) == 4, 'all'), 'negative control: the tissue mask is dilated');
+            % reconciled as the other sources: floor, shell to the nearest soft tissue
+            labels = fieldnames(p.medium_properties);
+            id = @(s) find(strcmp(labels, s));
+            m = repmat(id('skin'), n, n, n); m(:, :, 5:10) = id('skull'); m(:, :, 11:end) = id('brain');
+            h = repmat(single(40), n, n, n); h(:, :, 6:9) = 800; h(:, :, 9) = 150;   % low-HU spongy layer
+            p.pct.bone_soft_layer = 'nearest';
+            [m2, b2, h2, info] = skull_reconcile(p, m, bone, h, skull_bone_source(p));
+            tc.verifyTrue(all(m2(:, :, 6:9) == id('skull'), 'all'));
+            tc.verifyEqual(unique(h2(:, :, 9)), single(300), 'low-HU bone raised to the threshold');
+            tc.verifyTrue(all(m2(:, :, 5) == id('skin'), 'all'), 'outer shell joins the skin');
+            tc.verifyTrue(all(m2(:, :, 10) == id('brain'), 'all'), 'inner shell joins the brain');
+            tc.verifyEqual(info.n_floor, nnz(b2 & h < 300));
+            % without a CT the source falls back to the segmentation
+            p.pct.enabled = 0;
+            tc.verifyEqual(skull_bone_source(p), 'segmentation');
+            tc.verifyEqual(pct_load_bone_mask(p, tm, hdr), ismember(tm, charm_seg_labels().bonemask));
+            % the pct.bone_* keys count in the cache signature for every reconciled source
+            q = load_parameters(); q.pct.enabled = 1; q.simulation.medium = 'water';
+            for s = skull_reconciled_sources()
+                q.pct.bone_source = s{1};
+                sig = cache_signature(q, 'grid');
+                tc.verifyTrue(isfield(sig.pct, 'bone_hu_threshold'), s{1});
+            end
+            q.pct.bone_source = 'segmentation';
+            tc.verifyFalse(isfield(cache_signature(q, 'grid').pct, 'bone_hu_threshold'), 'negative control');
+        end
+
+        function test_low_hu_bone_soft_or_floor(tc)
+            % pct.bone_low_hu: 'soft' moves low-HU bone at the bone surface to the
+            % nearest soft tissue and keeps enclosed low-HU pockets as bone (cavity
+            % filling, floored); 'floor' keeps all of it as bone (negative control).
+            % Voxels outside the CT (NaN) stay bone.
+            n = 20;
+            p = tc.p; p.pct.bone_source = 'segmentation_bone'; p.pct.bone_soft_layer = 'nearest';
+            labels = fieldnames(p.medium_properties);
+            id = @(s) find(strcmp(labels, s));
+            m = repmat(id('skin'), n, n, n); m(:, :, 6:9) = id('skull'); m(:, :, 10:end) = id('brain');
+            bone = false(n, n, n); bone(:, :, 6:9) = true;
+            h = repmat(single(40), n, n, n); h(:, :, 6:8) = 800;
+            h(:, :, 9) = 150;                                   % low-HU inner surface layer
+            h(10, 10, 7) = 100;                                 % enclosed low-HU pocket
+            h(3, 3, 8) = NaN;                                   % outside the CT's field of view
+            p.pct.bone_fill_cavity_ml = 0.001;                  % pocket of one voxel (0.5 mm grid)
+            p.pct.bone_low_hu = 'soft';
+            [ms, bs, hs, is] = skull_reconcile(p, m, bone, h, 'segmentation_bone');
+            tc.verifyTrue(all(ms(:, :, 9) == id('brain'), 'all'), 'low-HU surface layer joins the brain');
+            tc.verifyEqual(ms(10, 10, 7), id('skull'), 'enclosed pocket stays bone');
+            tc.verifyEqual(hs(10, 10, 7), single(300), 'pocket raised to the threshold');
+            tc.verifyTrue(bs(3, 3, 8), 'NaN voxel stays bone');
+            tc.verifyEqual(is.n_low_soft, nnz(bone & h <= 300));
+            % negative control: 'floor' keeps the layer as bone at the threshold
+            p.pct.bone_low_hu = 'floor';
+            [mf, ~, hf, iflo] = skull_reconcile(p, m, bone, h, 'segmentation_bone');
+            tc.verifyTrue(all(mf(:, :, 9) == id('skull'), 'all'));
+            tc.verifyEqual(unique(hf(:, :, 9)), single(300));
+            tc.verifyEqual(iflo.n_low_soft, 0);
+            % without a CT 'soft' changes nothing
+            p.pct.bone_low_hu = 'soft';
+            [m0, ~, ~, i0] = skull_reconcile(p, m, bone, [], 'segmentation_bone');
+            tc.verifyEqual(i0.n_low_soft, 0); tc.verifyTrue(all(m0(:, :, 9) == id('skull'), 'all'));
+            p.pct.bone_low_hu = 'bogus';
+            tc.verifyError(@() skull_reconcile(p, m, bone, h, 'segmentation_bone'), 'skull_reconcile:badLowHu');
+            % cache signature: 'floor' keeps existing signatures, 'soft' counts
+            q = load_parameters(); q.pct.enabled = 1; q.simulation.medium = 'water'; q.pct.bone_source = 'segmentation_bone';
+            q.pct.bone_low_hu = 'floor'; tc.verifyFalse(isfield(cache_signature(q, 'grid').pct, 'bone_low_hu'));
+            q.pct.bone_low_hu = 'soft'; tc.verifyEqual(cache_signature(q, 'grid').pct.bone_low_hu, 'soft');
+        end
+
         function test_bone_source_rules(tc)
             p = tc.p; p.pct.enabled = 0;
             tc.verifyEqual(skull_bone_source(p), 'segmentation', '''hu'' needs the CT');
             p.pct.bone_source = 'mask';
             tc.verifyEqual(skull_bone_source(p), 'mask', 'a mask works without a CT');
+            p.pct.bone_source = 'segmentation_bone';
+            tc.verifyEqual(skull_bone_source(p), 'segmentation', '''segmentation_bone'' needs the CT');
+            p.pct.enabled = 1;
+            tc.verifyEqual(skull_bone_source(p), 'segmentation_bone');
             p.pct.bone_source = 'bogus';
             tc.verifyError(@() skull_bone_source(p), 'skull_bone_source:badSource');
             % cache signature: bone keys and the file count for 'mask' only
@@ -382,4 +556,9 @@ function file = write_nii(base, img, T)
     info.PixelDimensions = abs(diag(T(1:3, 1:3)))';
     niftiwrite(img, base, info, 'Compressed', true);
     assert(max(abs(niftiinfo(file).Transform.T - T), [], 'all') < 1e-6, 'write_nii: affine not stored');
+end
+
+function bone = skull_from_hu_bone(p, masks, hu)
+% bone mask of SKULL_FROM_HU (second output)
+    [~, bone] = skull_from_hu(p, masks, hu);
 end

@@ -6,6 +6,12 @@ function [bone, bone_file] = pct_load_bone_mask(parameters, tissues_mask_image, 
 %   - 'segmentation' and 'hu': the segmentation's skull labels
 %     (charm_seg_labels().bonemask); with 'hu', SKULL_FROM_HU replaces it on
 %     the simulation grid
+%   - 'segmentation_bone': the segmentation's own bone labels (charm compact
+%     and spongy bone, read from path.seg/m2m_sub-*/final_tissues.nii.gz),
+%     without the one-voxel dilation of the (pseudo-)CT tissue mask
+%     (PCT_TISSUES_MASK, pct_create_pseudoCT.sh). The same for a pseudo-CT and
+%     a measured CT; SKULL_RECONCILE makes it the skull layer and raises its
+%     HU below pct.bone_hu_threshold to it
 %   - 'mask': a bone mask from a file (path.bone_mask_pattern), for instance
 %     the bone of another planning tool. Nonzero voxels are bone. It is
 %     resampled (nearest neighbour) onto the segmentation grid through both
@@ -24,7 +30,7 @@ function [bone, bone_file] = pct_load_bone_mask(parameters, tissues_mask_image, 
 %
 % Output:
 %   bone      - logical bone mask on the segmentation grid
-%   bone_file - the file read ('' for the segmentation's skull)
+%   bone_file - the file read ('' for the skull label of the tissue mask)
 %
 % See also: PCT_BONE_MASK_FILE, SKULL_RECONCILE, PCT_LOAD_CT
 
@@ -35,14 +41,26 @@ arguments
 end
 
     bone_file = '';
-    if ~strcmp(char(get_field(parameters, {'pct', 'bone_source'}, 'segmentation')), 'mask')
-        bone = ismember(tissues_mask_image, charm_seg_labels().bonemask);
-        return
+    source = skull_bone_source(parameters);
+    switch source
+        case 'mask'
+            bone_file = pct_bone_mask_file(parameters);
+            hdr = niftiinfo(bone_file);
+            [img, hdr] = ensure_ras_plus(niftiread(bone_file), hdr);
+        case 'segmentation_bone'
+            bone_file = fullfile(char(parameters.path.seg), sprintf('m2m_sub-%03d', parameters.subject_id), ...
+                'final_tissues.nii.gz');
+            if ~isfile(bone_file)
+                error('PRESTUS:pct:noSegmentation', 'pct.bone_source ''segmentation_bone'' needs the segmentation: %s not found.', bone_file);
+            end
+            hdr = niftiinfo(bone_file);
+            [img, hdr] = ensure_ras_plus(niftiread(bone_file), hdr);
+            lab = charm_seg_labels();
+            img = ismember(img, [lab.skull, lab.skull_cortical, lab.skull_trabecular]);
+        otherwise
+            bone = ismember(tissues_mask_image, charm_seg_labels().bonemask);
+            return
     end
-
-    bone_file = pct_bone_mask_file(parameters);
-    hdr = niftiinfo(bone_file);
-    [img, hdr] = ensure_ras_plus(niftiread(bone_file), hdr);
     % 1-based mask voxel -> world -> 1-based segmentation voxel, row-vector
     % convention ([vox0 1] * T = [ras 1]) as AFFINE_RESAMPLE_3D expects
     to0 = eye(4); to0(4, 1:3) = -1;

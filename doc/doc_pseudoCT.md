@@ -98,13 +98,26 @@ pct:
 
 - **Units.** The CT must hold Hounsfield units (NIfTI scaling is applied).
 - **Registration.** The CT must be co-registered to the T1w: PRESTUS resamples it onto the segmentation grid through both images' world coordinates and does not register it. Voxels outside the CT are set to air (-1000 HU). The run logs the median HU of the skull voxels and warns (`PRESTUS:pct:ctMisregistered`) when it is below 300 HU.
-- **Skull voxels.** The skull layer comes from the SimNIBS segmentation, built as for the pseudo-CT, unless `pct.bone_source` is `hu` or `mask` ([Skull from the CT](#skull-from-the-ct)). No files are written to the pseudo-CT folder.
+- **Skull voxels.** The skull layer comes from the SimNIBS segmentation, built as for the pseudo-CT, unless `pct.bone_source` is `segmentation_bone`, `hu`, or `mask` ([Skull from the CT](#skull-from-the-ct)). No files are written to the pseudo-CT folder.
 - **Calibration.** HU depend on scanner, kVp, and kernel. Set `pct.density_calibration` to this CT's HU-to-density table when you have one; with the k-Plan default, PRESTUS warns (`prestus:pct:ctDefaultCalibration`).
 - **Reuse.** Grid and medium caches record the CT's name, size, and date, so replacing the CT rebuilds them.
 
 ## Skull from the CT
 
-By default the skull layer is the segmentation's skull, and the (pseudo-)CT only sets its properties. With `pct.bone_source: hu`, the skull is instead where the HU exceed `pct.bone_hu_threshold` on the simulation grid. This reproduces how [BabelBrain](doc_babelbrain.md) defines bone on its CT path, so a PRESTUS run can use the same skull as a BabelBrain plan.
+By default the skull layer is the segmentation's skull, and the (pseudo-)CT only sets its properties. With a pseudo-CT or a measured CT, this skull is the segmentation's bone dilated by one voxel, so it includes a shell of soft-tissue HU on both sides of the bone, which is mapped with bone properties.
+
+With `pct.bone_source: segmentation_bone`, the skull is the segmentation's own bone labels (compact and spongy bone), without that dilation. Bone HU below `pct.bone_hu_threshold` are raised to it, so low-density bone inside the segmentation stays bone with the properties of the threshold, and the shell takes the medium of the nearest soft tissue. It works the same for a pseudo-CT and a measured CT, and needs both a CT and the SimNIBS segmentation.
+
+Low-HU voxels in the segmentation's bone sit mostly at its surface, where a voxel holds bone and soft tissue together. With `pct.bone_low_hu: soft`, bone at or below the threshold leaves the skull instead and joins the nearest soft tissue, so the segmentation limits where bone can be and the CT decides within it. Enclosed low-HU pockets, such as marrow, stay bone when `bone_fill_cavity_ml` covers their volume.
+
+```yaml
+pct:
+  enabled: 1
+  bone_source: 'segmentation_bone'
+  bone_hu_threshold: 300   # floor for bone HU
+```
+
+With `pct.bone_source: hu`, the skull is instead where the HU exceed `pct.bone_hu_threshold` on the simulation grid. This reproduces how [BabelBrain](doc_babelbrain.md) defines bone on its CT path, so a PRESTUS run can use the same skull as a BabelBrain plan.
 
 ```yaml
 pct:
@@ -117,7 +130,7 @@ pct:
     hu_max: 2100
 ```
 
-The steps run after the pseudo-CT is resampled onto the simulation grid and limited to `limits.hu_*` ([Limits and Interpolation](doc_pseudoCT_property-mappings.md#limits-and-interpolation)): threshold, median-filter the bone mask, open it with a cube of `bone_open_mm` edge (removing specks and spurs), close holes with a cube of `bone_close_mm` edge, and keep the largest connected component. Bone voxels below the threshold, which the closing added, are raised to it. Bone outside the segmentation's skull becomes skull. Segmentation skull voxels outside this bone take the medium of the nearest voxel outside both skull definitions, so the outer side joins the skin and the inner side the brain or CSF (`bone_soft_layer: nearest`); a layer name assigns one layer to all of them. `headmodel.skull_fill_method` is not used.
+The steps run after the pseudo-CT is resampled onto the simulation grid and limited to `limits.hu_*` ([Limits and Interpolation](doc_pseudoCT_property-mappings.md#limits-and-interpolation)): threshold, median-filter the bone mask, open it with a cube of `bone_open_mm` edge (removing specks and spurs), close holes with a cube of `bone_close_mm` edge, keep the largest connected component, and fill enclosed cavities up to `bone_fill_cavity_ml`. Bone voxels below the threshold, which the closing or the cavity filling added, are raised to it. Bone outside the segmentation's skull becomes skull. Segmentation skull voxels outside this bone take the medium of the nearest voxel outside both skull definitions, so the outer side joins the skin and the inner side the brain or CSF (`bone_soft_layer: nearest`); a layer name assigns one layer to all of them. `headmodel.skull_fill_method` is not used.
 
 With `pct.bone_source: mask`, the bone comes from a file instead, for example the bone of another planning tool (`path.bone_mask_pattern`; nonzero voxels are bone, co-registered to the T1w). It is carried onto the simulation grid with the segmentation and then treated as the HU bone above: the same filter, closing and largest component, the same HU floor at `bone_hu_threshold`, and the same handling of segmentation skull outside it. Without a CT, the skull keeps the homogeneous properties of its layer.
 
@@ -126,7 +139,7 @@ With `pct.bone_source: mask`, the bone comes from a file instead, for example th
 
 ## Soft Tissue from the CT
 
-By default the segmentation decides where tissue ends and water begins. With `pct.soft_hu_threshold`, the CT decides instead, on the simulation grid and outside the skull: tissue below the threshold becomes water (for example air spaces), and water at or above it takes the medium of the nearest soft tissue. This includes tissue that the CSF-based crop (`headmodel.csf_expansion`) turned into water, such as the face and neck. Combined with `bone_source: hu`, the whole head model then follows CT thresholds, as in planning tools that segment the CT by density.
+By default the segmentation decides where tissue ends and water begins. With `pct.soft_hu_threshold`, the CT decides instead, on the simulation grid and outside the skull: tissue below the threshold becomes water (for example air spaces), and water at or above it takes the medium of the nearest soft tissue. This includes tissue that the CSF-based crop (`headmodel.csf_expansion`) turned into water, such as the face and neck. Outside the CT's field of view the segmentation decides. Combined with `bone_source: hu`, the whole head model then follows CT thresholds, as in planning tools that segment the CT by density. `headmodel.fill_enclosed_water: 1` also gives water enclosed by the head, such as sinus air, the medium of the nearest soft tissue.
 
 ```yaml
 pct:
@@ -134,6 +147,7 @@ pct:
   bone_source: 'hu'
   bone_hu_threshold: 240     # 1150 kg/m3 with the k-Plan calibration
   soft_hu_threshold: -99     # 900 kg/m3 with the k-Plan calibration
-  bone_open_mm: 1           # example; k-Plan does not publish its opening and closing sizes
-  bone_close_mm: 1
+  bone_fill_cavity_ml: 0.6   # estimated on one k-Plan case (0.50-0.74 mL); k-Plan does not publish it
+headmodel:
+  fill_enclosed_water: 1
 ```

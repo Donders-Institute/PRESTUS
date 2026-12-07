@@ -76,7 +76,7 @@ Set by `pct.mapping_density`.
 | `marsac` | linear between `HU_min = 300` and `HU_max = 2000`, [Marsac et al. (2017)](https://doi.org/10.1080/02656736.2017.1295322) |
 | `marsac-babelbrain` | BabelBrain's form of `marsac`: scaled by the largest skull HU; to emulate BabelBrain's CT path |
 | `aubry` | porosity-based mixture of bone and water, [Aubry et al. (2003)](https://doi.org/10.1121/1.1529663) |
-| `air-tissue` | linear air-to-bone calibration ([BabelBrain](https://github.com/ProteusMRIgHIFU/BabelBrain)-compatible); **use with `pichardo` or `mcdannold` sound speed or attenuation** |
+| `air-tissue` | linear through air and soft tissue, extrapolated into bone ([BabelBrain](https://github.com/ProteusMRIgHIFU/BabelBrain)-compatible); **use with `pichardo` or `mcdannold` sound speed or attenuation** |
 
 ??? note "Density equations"
     Several mappings use the porosity of Aubry et al. (2003), with the max. skull HU denominator from [Guo et al. (2019)](https://doi.org/10.1088/1361-6560/ab12f7):
@@ -118,7 +118,7 @@ Set by `pct.mapping_density`.
 
     $$ \rho_\text{skull} = \rho_\text{water} \cdot \phi_\text{skull} + \rho_\text{bone} \cdot (1 - \phi_\text{skull}) $$
 
-    **`air-tissue`.** Linear HU→density between air (HU ≈ −1000) and cortical bone (HU ≈ 1000), as `HUtoDensityAirTissue` in BabelBrain's Pichardo and McDannold workflows:
+    **`air-tissue`.** Linear HU→density through air (−1000 HU, 1.293 kg/m³) and soft tissue (27 HU, 1041 kg/m³), as `HUtoDensityAirTissue` in BabelBrain's Pichardo and McDannold workflows. Bone densities extrapolate this line beyond soft tissue; it has no bone calibration point and gives higher bone densities than the `k-plan` table (about 1720 against 1380 kg/m³ at 700 HU):
 
     $$ \rho_\text{skull} = 1.01237293 \cdot \text{HU} + 1013.67 $$
 
@@ -138,6 +138,8 @@ Set by `pct.mapping_soundspeed`.
 | `mcdannold` | polynomial ρ→c, [McDannold et al.](https://doi.org/10.1227/01.NEU.0000360379.95800.2F); needs density first (`air-tissue` or `marsac`) |
 
 For `k-plan`, `webb`, `pichardo`, and `mcdannold`, the minimum sound speed is regularised to water sound speed.
+
+Check the mapped sound speed against measured skull values. With the default density table, the `k-plan` chain reaches 2190 m/s, the low end of the ITRUSST skull range, only above about 980 HU, and `webb` with its defaults only above 1160 HU. Pseudo-CT bone often lies below these values, so most skull voxels can get speeds below those measured through whole skulls, even when their densities fall inside the measured range. The density-to-speed line itself gives about 2530 m/s at the reference skull density of 1775 kg/m³; the shortfall comes from the HU, through partial volume at the skull surface and the HU scale of the pseudo-CT. The run's skull property statistics (`medium_stats` in the cache folder) show the mapped values.
 
 ??? note "Sound speed equations"
     **`k-plan`.**
