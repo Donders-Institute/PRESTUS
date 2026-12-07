@@ -69,10 +69,55 @@ classdef (SharedTestFixtures = {prestus_paths}, TestTags = {'unit'}) test_therma
 
     methods (Test, TestTags = {'validation'})
 
-        function test_non_integer_pulses_per_train_errors(tc)
+        function test_non_integer_protocol_counts_error(tc)
+            % pulses per train and trains per PTRD define the protocol: still errors
             p = tc.base;
-            p.timing.ptd = 0.15;  % 0.15 / 0.1 = 1.5 → not integer
-            tc.verifyError(@() thermal_parameters(p, true), '');
+            p.timing.ptd = 0.15;  % 0.15 / 0.1 = 1.5 pulses
+            tc.verifyError(@() thermal_parameters(p, true), 'PRESTUS:thermal:timing');
+            p = tc.base;
+            p.timing.ptrd = 9.0;  % 9 / 2 = 4.5 trains
+            tc.verifyError(@() thermal_parameters(p, true), 'PRESTUS:thermal:timing');
+        end
+
+        function test_non_integer_steps_are_fitted(tc)
+            % every stepped period (pulse on/off, gap between trains, post-PTRD) that is
+            % not a whole number of steps gets the nearest count, stretched to keep its length
+            p = tc.base;                              % MR-ARFI protocol: 3 pulses, 30 trains
+            p.timing.pd = 0.0255; p.timing.pri = 1.6; p.timing.ptd = 4.8;
+            p.timing.ptri = 9.6;  p.timing.ptrd = 288;
+            p.timing.post_ptri_dur = 2.5;             % 2.5 / 1 s -> 3 steps (MATLAB rounds half up)
+            p.timing.equal_step_duration = 1;         % 25.5 ms / 20 ms -> 1 step
+            pt = thermal_parameters(p, true);
+            tc.verifyEqual([pt.n_pulses_per_pt, pt.n_ptri_reps], [3, 30]);
+            tc.verifyEqual(pt.ptri_off_steps_n, 5);   % 4.8 s / 1 s
+            tc.verifyEqual(pt.ptri_off_steps_n * pt.ptri_off_step_dur, 4.8, 'AbsTol', 1e-12);
+            tc.verifyEqual(pt.post_ptri_steps_n, 3);
+            tc.verifyEqual(pt.post_ptri_steps_n * pt.post_ptri_step_dur, 2.5, 'AbsTol', 1e-12);
+            tc.verifyEqual(pt.pt_on_steps_n, 1);
+            tc.verifyEqual(pt.pt_on_steps_n * pt.pt_on_steps_dur, 0.0255, 'AbsTol', 1e-12);
+            tc.verifyEqual(pt.pt_off_steps_n * pt.pt_off_steps_dur, 1.6 - 0.0255, 'AbsTol', 1e-12);
+            % a period shorter than half a step still gets one step
+            p.timing.post_ptri_dur = 0.2;
+            pt = thermal_parameters(p, true);
+            tc.verifyEqual([pt.post_ptri_steps_n, pt.post_ptri_step_dur], [1, 0.2], 'AbsTol', 1e-12);
+            % whole multiples keep the requested step (no change for existing protocols)
+            pt = thermal_parameters(tc.base, true);
+            tc.verifyEqual([pt.ptri_off_steps_n, pt.ptri_off_step_dur], [1, 1.0], 'AbsTol', 1e-12);
+        end
+
+        function test_fitted_steps_match_schedule(tc)
+            % thermal_parameters and thermal_schedule split a period into the same steps
+            p = tc.base;
+            p.timing.pd = 0.0255; p.timing.pri = 1.6; p.timing.ptd = 4.8;
+            p.timing.ptri = 9.6;  p.timing.ptrd = 19.2; p.timing.post_ptri_dur = 2.5;
+            p.thermal.pulse_model = 'pulse_resolved';
+            p.transducer = struct('freq_hz', 5e5, 'timing_offset_s', 0, 'timing', struct());
+            pt = thermal_parameters(p, true);
+            s = thermal_schedule(p, 1);
+            tc.verifyEqual(sum(s.dur), pt.ptrd + pt.post_ptri_dur, 'AbsTol', 1e-9);
+            gap = ~s.fine & s.t0 < pt.ptri - 1e-9;          % coarse steps of the first gap
+            tc.verifyEqual(nnz(gap), pt.ptri_off_steps_n);
+            tc.verifyEqual(s.dur(gap), repmat(pt.ptri_off_step_dur, nnz(gap), 1), 'AbsTol', 1e-12);
         end
 
     end

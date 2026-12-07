@@ -84,6 +84,20 @@ def test_thermal_equal_steps(schema, tmp_path):
     assert thermal_steps(m) == 100
 
 
+def test_thermal_fitted_steps(schema, tmp_path):
+    """Periods off the step grid count as thermal_parameters.m fits them: the nearest
+    whole number (halves up, as MATLAB), at least 1."""
+    m = _model(schema, tmp_path)
+    for k, v in {"pd": 0.0255, "pri": 1.6, "ptd": 4.8, "ptri": 9.6, "ptrd": 288,
+                 "post_ptri_dur": 2.5, "post_pt_timestep": 1, "pt_timestep": 0.02,
+                 "equal_step_duration": 0}.items():
+        m.set(f"timing.{k}", v)
+    # 30 reps x (3 pulses x 2 + 5 gap steps for 4.8 s) + 3 post steps for 2.5 s
+    assert thermal_steps(m) == 30 * (3 * 2 + 5) + 3
+    m.set("timing.post_ptri_dur", 0.2)                     # shorter than half a step: 1
+    assert thermal_steps(m) == 30 * (3 * 2 + 5) + 1
+
+
 def test_bad_lines_skipped(tmp_path):
     p = tmp_path / "run_stats.jsonl"
     p.write_text('{"acoustic_s": 1}\nnot json\n[1, 2]\n{"acoustic_s": NaN}\n')

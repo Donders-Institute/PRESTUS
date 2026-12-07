@@ -1010,15 +1010,22 @@ def heating_issues(model: ConfigModel) -> list[Issue]:
     issues: list[Issue] = []
     g = model.get
     if _on(g("modules.run_heating_sims")):
-        # thermal_parameters.m:76 / :81: ptd/pri and ptrd/ptri must be integers; with pri
-        # or ptri 0 (the defaults) both are 0/0 = NaN and round_if_integer.m stops the run
-        for key, msg in (("timing.pri", "Pulses per PT must be integer"),
-                         ("timing.ptri", "PTRI reps in PTRD must be integer")):
-            v = g(key)
+        # thermal_parameters.m (whole_count): ptd/pri (pulses per train) and ptrd/ptri
+        # (trains) must be whole numbers, and pri, ptri > 0 (the defaults are 0). Time
+        # steps need no such check: periods are fitted to whole numbers of steps
+        for total, interval, what in (("timing.ptd", "timing.pri", "pulses per pulse train"),
+                                      ("timing.ptrd", "timing.ptri", "pulse trains")):
+            v, t = g(interval), g(total)
             if not _is_num(v) or v <= 0:
-                issues.append(Issue("error", key,
-                                    f"Heating is on but {key} is not set (> 0): PRESTUS stops "
-                                    f"with '{msg}'. Set the timing protocol (Timing tab)"))
+                issues.append(Issue("error", interval,
+                                    f"Heating is on but {interval} is not set (> 0): PRESTUS stops. "
+                                    "Set the timing protocol (Timing tab)"))
+            elif _is_num(t) and abs(t / v - round(t / v)) > 1e-6:
+                lo = math.floor(t / v)
+                near = f"{lo * v:g} or {(lo + 1) * v:g} s" if lo >= 1 else f"{v:g} s"
+                issues.append(Issue("error", total,
+                                    f"{total} / {interval} = {t:g} / {v:g} = {t / v:.3g} {what}; "
+                                    f"PRESTUS needs a whole number. Nearest: {near}"))
         # thermal_parameters.m:64/:76/:81: pd, ptd or ptrd 0 leaves no sonication time
         zero = [k for k in ("timing.pd", "timing.ptd", "timing.ptrd") if _is_num(g(k)) and g(k) == 0]
         if zero:

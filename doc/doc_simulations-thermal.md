@@ -57,11 +57,13 @@ timing:
 
 **Post-stimulation period.** Heat dissipation continues after the final pulse. Run the simulation until a steady state is reached by setting `timing.post_ptri_dur`; its time step is `timing.post_pt_timestep`, separate from `pt_timestep`. For a continuous pulse train, a steady-state phase can also be part of an extended PTR interval; `post_ptri_dur` also gives protocols with repetitions a steady-state phase. For long intervals between pulse trains, a coarser `post_pt_timestep` may be sufficient.
 
+**Whole numbers.** PTD must be a whole multiple of PRI (the pulses per train), and PTRD a whole multiple of PTRI (the trains); otherwise the run stops. The gap between trains (PTRI − PTD) and `post_ptri_dur` need not be multiples of `post_pt_timestep`: each gets the nearest whole number of steps, lengthened or shortened to keep its duration, and the log notes the step used. For example, a 4.8 s gap with `post_pt_timestep: 1` runs as 5 steps of 0.96 s.
+
 ## Step, Temperature, and Sensor Settings
 
 | Parameter | Role |
 |---|---|
-| `timing.pt_timestep` | Step size for the on and off periods of each pulse within a pulse train. Used only with `equal_step_duration: 1`; PD and PRI − PD must be integer multiples of it. Only with `thermal.pulse_model: 'pulse_resolved'`; with the default `'train_averaged'` the in-train step follows from the grid (see [Pulse Model](#pulse-model)). |
+| `timing.pt_timestep` | Step size for the on and off periods of each pulse within a pulse train. Used only with `equal_step_duration: 1`; PD and PRI − PD each get the nearest whole number of steps, lengthened or shortened to fill them. Only with `thermal.pulse_model: 'pulse_resolved'`; with the default `'train_averaged'` the in-train step follows from the grid (see [Pulse Model](#pulse-model)). |
 | `timing.equal_step_duration` | `1`: every on and off period is split into steps of `pt_timestep`. In the first example above (PD 20 ms, PRI 200 ms, PTD 20 s, `pt_timestep` 20 ms), each of the 100 pulses takes 1 step with stimulation and 9 without (10 × 100 = 1,000 steps). `0` (default): every on and off period is one simulation step (2 × 100 = 200 steps), which reduces the computational load. Only with `thermal.pulse_model: 'pulse_resolved'`; with the default `'train_averaged'` the in-train step follows from the grid (see [Pulse Model](#pulse-model)). |
 | `timing.post_ptri_dur` | Duration of the post-stimulation period after the PTRD. |
 | `thermal.temp_0` | Starting temperature in degrees, per tissue. |
