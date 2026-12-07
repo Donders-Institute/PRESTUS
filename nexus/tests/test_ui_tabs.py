@@ -701,3 +701,38 @@ def test_settings_subtab_only_while_it_shows_something(window):
     assert checked
     results = window.tab_pages["results"]
     assert not results.subtabs.isTabVisible(results.subtabs.indexOf(results.settings_page))
+
+
+def test_changed_dot_not_bold_and_has_own_tooltip(window, monkeypatch):
+    """Every changed field (rows of every card, the header selectors): the name stays plain, the
+    ● is an inline link whose hover shows 'Changed from the default (...)'; elsewhere on the
+    label its own help tooltip stays."""
+    from PyQt6.QtCore import QEvent, QPoint
+    from PyQt6.QtGui import QHelpEvent
+    from PyQt6.QtWidgets import QToolTip
+
+    from prestus_nexus.ui import changed_dot
+    from prestus_nexus.ui.section import SectionPage
+
+    monkeypatch.setattr(type(window.model), "is_modified", lambda self, path, ti=0: True)
+    labels = []
+    for page in window.findChildren(SectionPage):
+        page.refresh()
+        labels += [r.label for r in page.rows if r.block.isVisibleTo(page)]
+    for sel in (window.medium_selector, getattr(window, "placement_selector", None)):
+        if sel is not None:
+            sel.refresh()
+            labels.append(sel.label)
+    assert len(labels) > 20
+    for label in labels:
+        text = label.text()
+        assert "<b>" not in text, text
+        assert changed_dot.HREF in text, text
+        flt = label._dot_filter
+        assert label._dot_tip.startswith("Changed from the default (")
+        help_event = QHelpEvent(QEvent.Type.ToolTip, QPoint(1, 1), label.mapToGlobal(QPoint(1, 1)))
+        flt.hovered = ""                                     # negative control: not on the dot
+        assert flt.eventFilter(label, help_event) is False
+        flt.hovered = changed_dot.HREF                       # on the dot: its own tooltip
+        assert flt.eventFilter(label, help_event) is True
+    assert changed_dot.dot_tip("x" * 200).endswith("…)") and changed_dot.dot_tip("").endswith("(empty)")

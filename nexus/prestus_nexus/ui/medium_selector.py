@@ -9,7 +9,7 @@ from PyQt6.QtCore import Qt, pyqtSignal
 from PyQt6.QtWidgets import QComboBox, QFrame, QHBoxLayout, QLabel, QToolButton
 
 from .. import labels
-from . import icons, style
+from . import changed_dot, icons, style
 from .tooltip import choice_tip
 
 KEY = "simulation.medium"
@@ -112,8 +112,9 @@ class MediumSelector(QFrame):
         self.combo.setCurrentIndex(max(i, 0))
         self.combo.blockSignals(False)
         modified = self.model.is_modified(self.key)
-        self.label.setText(f"{self.title} <span style='color:{style.active()['accent']}'>●</span>"
-                           if modified else self.title)
+        self.label.setText(f"{self.title} {changed_dot.dot_html()}" if modified else self.title)
+        if modified:
+            changed_dot.set_dot_tip(self.label, str(self.model.baseline(self.key) or ""))
         self.reset.setVisible(self.model.is_overridden(self.key))
         # what the choice means: on hover over the drop-down; only its status is shown
         desc = self.notes.get(str(value), "")

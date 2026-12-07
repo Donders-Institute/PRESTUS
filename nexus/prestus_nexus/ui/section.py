@@ -10,7 +10,7 @@ from .. import docs, labels
 from ..checks import check_value, placement_mode_status
 from ..model import TX, ConfigModel, is_empty
 from ..schema import Node
-from . import icons, style
+from . import changed_dot, icons, style
 from .fields import CheckEditor, FieldEditor, display_text, make_editor
 from .transducer_panel import DevicePanel
 
@@ -669,7 +669,9 @@ class SectionPage(QFrame):
                 name = _label_html(row.node)
                 tags = self._tune_tags(row.node)
                 if self.model.is_modified(path, ti):
-                    row.label.setText(f"<b>{name}</b> <span style='color:{style.active()['accent']}'>●</span>{tags}")
+                    row.label.setText(f"{name} {changed_dot.dot_html()}{tags}")
+                    base = self.model.baseline(path, ti)
+                    changed_dot.set_dot_tip(row.label, "" if is_empty(base) else display_text(base))
                 elif self.model.from_library(path, ti):
                     row.label.setText(f"{name} <span style='color:{style.active()['ink4']}'>· from library</span>{tags}")
                 else:
