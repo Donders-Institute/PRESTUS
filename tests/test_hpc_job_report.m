@@ -171,6 +171,76 @@ classdef (SharedTestFixtures = {prestus_paths}) test_hpc_job_report < matlab.uni
             tc.verifyEqual(r2.co2e_g, 2 * r1.co2e_g, 'AbsTol', 1e-6);
         end
 
+        function test_gpu_power_from_gres_type(tc)
+            % Typed gres names the GPU: A100 PCIe 40GB at its rated 250 W, for the whole job
+            tc.write_mock_sacct( ...
+                'COMPLETED|0:0|3600|3600|1|cpu=1,gres/gpu:nvidia_a100-pcie-40gb=1,gres/gpu=1,mem=20G', ...
+                '1048576K');
+            report = hpc_job_report(78, 'slurm', tc.Parameters, []);
+            tc.verifyEqual(report.gpu_model, 'nvidia_a100-pcie-40gb');
+            tc.verifyEqual(report.gpu_power_w, 250);
+            tc.verifyEqual(report.energy_gpu_kwh, 0.250, 'AbsTol', 1e-9);
+            tc.verifySubstring(report.gpu_power_source, 'rated');
+        end
+
+        function test_gpu_power_from_hpc_gpu_mig_slice(tc)
+            % Untyped gres: hpc.gpu names a MIG slice, which beats its full card (300 W)
+            tc.write_mock_sacct('COMPLETED|0:0|3600|3600|1|cpu=1,gres/gpu=1,mem=20G', '1048576K');
+            p = tc.Parameters;
+            p.hpc.gpu = 'nvidia_a100_80gb_pcie_3g.39gb';
+            report = hpc_job_report(79, 'slurm', p, []);
+            tc.verifyEqual(report.gpu_power_w, 129);
+        end
+
+        function test_gpu_power_from_log_gpudevice_name(tc)
+            % No gres type, no hpc.gpu: the gpuDevice name in the pipeline log identifies the GPU
+            tc.write_mock_sacct('COMPLETED|0:0|3600|3600|1|cpu=1,gres/gpu=1,mem=20G', '1048576K');
+            p = tc.Parameters;
+            p.io.log_file = fullfile(tc.TmpDir, 'pipeline.log');
+            fid = fopen(p.io.log_file, 'w');
+            fprintf(fid, '  CUDADevice with properties:\n\n                      Name: ''NVIDIA H100 80GB HBM3''\n');
+            fclose(fid);
+            report = hpc_job_report(80, 'slurm', p, []);
+            tc.verifyEqual(report.gpu_model, 'NVIDIA H100 80GB HBM3');
+            tc.verifyEqual(report.gpu_power_w, 700);
+        end
+
+        function test_gpu_power_unknown_gpu_falls_back(tc)
+            % Negative control: an unidentified GPU counts as cp.tdp_per_gpu_w (300 W)
+            tc.write_mock_sacct('COMPLETED|0:0|3600|3600|1|cpu=1,gres/gpu=1,mem=20G', '1048576K');
+            report = hpc_job_report(81, 'slurm', tc.Parameters, []);
+            tc.verifyEqual(report.gpu_power_w, 300);
+            tc.verifySubstring(report.gpu_power_source, 'assumed');
+        end
+
+        function test_gpu_power_carbon_params_override(tc)
+            % carbon_params.tdp_per_gpu_w replaces the rated power of an identified GPU
+            tc.write_mock_sacct( ...
+                'COMPLETED|0:0|3600|3600|1|cpu=1,gres/gpu:nvidia_a100-pcie-40gb=1,gres/gpu=1,mem=20G', ...
+                '1048576K');
+            cp.tdp_per_gpu_w = 100;
+            report = hpc_job_report(82, 'slurm', tc.Parameters, [], cp);
+            tc.verifyEqual(report.gpu_power_w, 100);
+            tc.verifyEqual(report.gpu_power_source, 'carbon_params.tdp_per_gpu_w');
+        end
+
+        function test_gpu_rated_power_matches_every_table_entry(tc)
+            % Every GPU in throughput.yaml resolves to its own watts from its own match keys
+            % (the table the Nexus CO2 prediction uses).
+            f = fullfile(fileparts(fileparts(mfilename('fullpath'))), 'nexus', 'prestus_nexus', 'throughput.yaml');
+            t = yaml.loadFile(f);
+            b = t.bandwidth;
+            if isstruct(b), b = num2cell(b); end
+            tc.verifyNotEmpty(b);
+            for i = 1:numel(b)
+                keys = string(b{i}.match);
+                tc.verifyTrue(isfield(b{i}, 'watts'), sprintf('no watts: %s', string(b{i}.name)));
+                tc.verifyEqual(gpu_rated_power(keys(1)), double(b{i}.watts), string(b{i}.name));
+            end
+            tc.verifyEqual(gpu_rated_power(''), 300);
+            tc.verifyEqual(gpu_rated_power('some-new-card', 123), 123);
+        end
+
     end
 
     % ------------------------------------------------------------------ %

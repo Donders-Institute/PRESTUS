@@ -385,6 +385,7 @@ On this page:
 
 | **Function Name**                       | **Description**                                                                                 |
 |-----------------------------------------|-------------------------------------------------------------------------------------------------|
+| `gpu_rated_power`                       | Rated board power of a GPU, for the CO2e estimate |
 | `hpc_add_dependency`                    | Add scheduler job IDs to the jobs a submission waits for |
 | `hpc_classify_job`                      | Classify one scheduler job from its state and log text |
 | `hpc_detect_system`                     | Detect the available HPC job scheduler |

@@ -100,6 +100,9 @@ After a SLURM job finishes, `hpc_job_report` writes `log_hpc/sub-XXX_job<ID>_rep
     For local runs, each BabelBrain run also prints one summary line to the pipeline log, e.g.
     `[memory_summary] BabelBrain: BabelBrain peak=7.2 GB | MATLAB peak=3.1 GB | cgroup peak=10.5 GB, limit=64.0 GB`.
 
+??? note "How the CO₂e estimate is computed"
+    The estimate follows [Green Algorithms](https://doi.org/10.1002/advs.202100707), with the same model and constants as the Nexus [prediction](doc_run-time.md#energy-and-co2): energy = PUE (1.67) × wall time × (GPUs × GPU power + cores × 12 W + peak memory × 0.37 W per GB), and CO₂e = energy × 270 g per kWh. Each GPU counts with its rated power for the whole job (`gpu_power_w`; for example 250 W for an A100 PCIe 40GB). The report identifies the GPU (`gpu_model`) from the SLURM allocation, else from the GPU name in the job log, else from `hpc.gpu`; an unidentified GPU counts as 300 W. Passing `tdp_per_gpu_w` in `carbon_params` replaces the rated power, and other `carbon_params` fields replace the other constants for another site.
+
 ## Why a Job Failed
 
 Before a job is submitted, `prestus_pipeline_start` checks the tools the enabled stages need and the settings that only a late stage reads, so that a run with an invalid value stops in seconds instead of after its acoustic simulation. The settings check stops with `prestus:invalidRunSettings` and lists every problem:

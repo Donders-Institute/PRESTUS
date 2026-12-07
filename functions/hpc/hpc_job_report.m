@@ -26,7 +26,9 @@ function report = hpc_job_report(job_id, hpc_type, parameters, log_dir, carbon_p
 %                     .pue                  — Power Usage Effectiveness (default 1.67)
 %                     .carbon_intensity     — gCO2e/kWh (default 270, Netherlands)
 %                     .tdp_per_core_w       — CPU TDP per core in W (default 12)
-%                     .tdp_per_gpu_w        — GPU TDP in W (default 300)
+%                     .tdp_per_gpu_w        — GPU power in W; set, it replaces the
+%                                             rated power of the job's GPU (default:
+%                                             GPU_RATED_POWER; 300 when not identified)
 %                     .mem_power_w_per_gb   — W per GB RAM (default 0.3725)
 %   cost_params   - (optional) struct overriding billing rates:
 %                     .cpu_sbu_per_core_hour — SBUs per CPU core-hour (default 1)
@@ -52,6 +54,10 @@ function report = hpc_job_report(job_id, hpc_type, parameters, log_dir, carbon_p
 %       .alloc_cpus      — number of allocated CPU cores
 %       .max_rss_gb      — peak memory in GB (from MaxRSS across all steps)
 %       .n_gpus          — number of GPUs allocated (0 if none)
+%       .gpu_model       — GPU name: SLURM gres type, else the gpuDevice name in
+%                          the job logs, else hpc.gpu ('' if none)
+%       .gpu_power_w     — power per GPU used for the carbon estimate [W]
+%       .gpu_power_source — where gpu_power_w comes from
 %     Memory from job logs ([memory] / [memory_bb] lines, see parse_memory_tags):
 %       .log_cgroup_peak_gb — peak of the job's memory cgroup (MATLAB + children)
 %       .bb_peak_gb         — peak RSS of the BabelBrain Python process
@@ -91,13 +97,15 @@ function report = hpc_job_report(job_id, hpc_type, parameters, log_dir, carbon_p
 %     The log lines exist on Linux runs with BabelBrain; the pipeline log is
 %     read for any scheduler, the SLURM output log only when log_dir is given.
 %   - Carbon defaults match the Donders/DCCN cluster (Netherlands grid, 2026).
-%     Override via carbon_params for other sites.
+%     Override via carbon_params for other sites. Each GPU counts with its rated
+%     board power (GPU_RATED_POWER, the table the Nexus CO2 prediction uses), for
+%     the whole job; rated power is an upper bound for a memory-bound solver.
 %   - Snellius billing rates (SURF 2025): CPU 1 SBU/core-hour, A100 128 SBU/GPU-hour,
 %     H100 192 SBU/GPU-hour, EUR 16 per 1000 SBU.
 %     Source: https://servicedesk.surf.nl/wiki/spaces/WIKI/pages/30660209
 %   - Cite: Lannelongue et al. 2021 https://doi.org/10.1002/advs.202100707
 %
-% See also: HPC_WAIT_FOR_COMPLETION, HPC_SUBMIT_JOB, HPC_JOB_INFO
+% See also: HPC_WAIT_FOR_COMPLETION, HPC_SUBMIT_JOB, HPC_JOB_INFO, GPU_RATED_POWER
 
 arguments
     job_id
@@ -109,17 +117,19 @@ arguments
 end
 
 % ---- Carbon constants (Green Algorithms framework defaults for Donders) ----
-cp.pue                = 1.67;   % implied from cluster report: 40% overhead
+cp.pue                = 1.67;   % Green Algorithms default: worldwide average 2019 (Lawrence, Uptime Institute 2019); DCCN value unknown
 cp.carbon_intensity   = 270;    % gCO2e/kWh, Netherlands electricity 2026
 cp.tdp_per_core_w     = 12;     % W per CPU core (AMD EPYC / Intel Xeon class)
-cp.tdp_per_gpu_w      = 300;    % W per GPU (A100 / V100 nominal)
+cp.tdp_per_gpu_w      = 300;    % W per GPU when the GPU is not identified (GPU_RATED_POWER)
 cp.mem_power_w_per_gb = 0.3725; % W/GB RAM (Green Algorithms default)
+cp.gpu_w_fixed        = false;  % true: carbon_params set tdp_per_gpu_w, which then replaces the rated power
 
 if nargin >= 5 && ~isempty(carbon_params)
     fields = fieldnames(carbon_params);
     for i = 1:numel(fields)
         cp.(fields{i}) = carbon_params.(fields{i});
     end
+    cp.gpu_w_fixed = isfield(carbon_params, 'tdp_per_gpu_w');
 end
 
 % ---- Billing rates ----
@@ -176,6 +186,9 @@ report.cpu_core_s       = NaN;
 report.alloc_cpus       = NaN;
 report.max_rss_gb       = NaN;
 report.n_gpus           = 0;
+report.gpu_model        = '';
+report.gpu_power_w      = NaN;
+report.gpu_power_source = '';
 report.requested_mem_gb = NaN;
 report.requested_timelimit = '';
 report.energy_cpu_kwh   = NaN;
@@ -207,6 +220,16 @@ if isfield(parameters, 'hpc')
     end
 end
 
+% ---- Job logs: memory tags and the GPU name ----
+if nargin < 4, log_dir = ''; end
+log_text = read_job_logs(parameters, log_dir, job_id_str);
+gpu_tok = regexp(log_text, 'Name: ''([^'']+)''', 'tokens', 'once');    % gpuDevice display
+if ~isempty(gpu_tok)
+    report.gpu_model = strtrim(gpu_tok{1});
+elseif isfield(parameters, 'hpc') && isfield(parameters.hpc, 'gpu') && ~isempty(parameters.hpc.gpu)
+    report.gpu_model = char(parameters.hpc.gpu);
+end
+
 % ---- Query scheduler ----
 switch lower(hpc_type)
     case 'slurm'
@@ -217,8 +240,7 @@ switch lower(hpc_type)
 end
 
 % ---- Memory from job logs, combined with sacct ----
-if nargin < 4, log_dir = ''; end
-mem = parse_memory_tags(read_job_logs(parameters, log_dir, job_id_str));
+mem = parse_memory_tags(log_text);
 report.log_cgroup_peak_gb = mem.cgroup_peak_gb;
 report.bb_peak_gb         = mem.bb_peak_gb;
 report.matlab_peak_gb     = mem.matlab_peak_gb;
@@ -279,6 +301,8 @@ if status == 0 && ~isempty(strtrim(out))
         end
         if numel(parts) >= 6
             report.n_gpus = parse_gpu_count(strtrim(parts{6}));
+            gres_type = parse_gpu_type(strtrim(parts{6}));
+            if ~isempty(gres_type), report.gpu_model = gres_type; end
         end
     end
 end
@@ -306,9 +330,21 @@ if ~isnan(report.elapsed_s) && ~isnan(report.alloc_cpus)
     n_gpus    = report.n_gpus;
     mem_gb    = report.max_rss_gb;
     if isnan(mem_gb), mem_gb = 0; end
+    if n_gpus > 0
+        if cp.gpu_w_fixed
+            report.gpu_power_w      = cp.tdp_per_gpu_w;
+            report.gpu_power_source = 'carbon_params.tdp_per_gpu_w';
+        else
+            [report.gpu_power_w, report.gpu_power_source] = gpu_rated_power(report.gpu_model, cp.tdp_per_gpu_w);
+        end
+    end
 
     report.energy_cpu_kwh = elapsed_h * n_cpus * cp.tdp_per_core_w / 1000;
-    report.energy_gpu_kwh = elapsed_h * n_gpus * cp.tdp_per_gpu_w  / 1000;
+    if n_gpus > 0
+        report.energy_gpu_kwh = elapsed_h * n_gpus * report.gpu_power_w / 1000;
+    else
+        report.energy_gpu_kwh = 0;
+    end
     report.energy_mem_kwh = elapsed_h * mem_gb  * cp.mem_power_w_per_gb / 1000;
 
     energy_compute        = report.energy_cpu_kwh + report.energy_gpu_kwh + report.energy_mem_kwh;
@@ -355,6 +391,17 @@ for i = 1:numel(files)
             % An unreadable log only costs the log-based memory fields.
         end
     end
+end
+end
+
+% --------------------------------------------------------------------------
+function t = parse_gpu_type(tres_str)
+% GPU type from AllocTRES, e.g. 'nvidia_a100-pcie-40gb' from
+% "cpu=1,gres/gpu:nvidia_a100-pcie-40gb=1,gres/gpu=1,mem=20G"; '' when untyped.
+t = '';
+tok = regexp(tres_str, 'gres/gpu:([^,=]+)=', 'tokens', 'once');
+if ~isempty(tok)
+    t = strtrim(tok{1});
 end
 end
 
@@ -437,7 +484,9 @@ if ~isnan(r.alloc_cpus)
     fprintf('  CPUs allocated: %.0f\n', r.alloc_cpus);
 end
 if r.n_gpus > 0
-    fprintf('  GPUs allocated: %.0f\n', r.n_gpus);
+    fprintf('  GPUs allocated: %.0f', r.n_gpus);
+    if ~isempty(r.gpu_model), fprintf('  (%s)', r.gpu_model); end
+    fprintf('\n');
 end
 
 % Memory
@@ -466,7 +515,7 @@ if ~isnan(r.co2e_kg)
     fprintf('  Energy (total): %.4f kWh\n', r.energy_total_kwh);
     fprintf('    CPUs:         %.4f kWh\n', r.energy_cpu_kwh);
     if r.n_gpus > 0
-        fprintf('    GPUs:         %.4f kWh\n', r.energy_gpu_kwh);
+        fprintf('    GPUs:         %.4f kWh  (%s)\n', r.energy_gpu_kwh, r.gpu_power_source);
     end
     if ~isnan(r.max_rss_gb) && r.max_rss_gb > 0
         fprintf('    Memory:       %.4f kWh\n', r.energy_mem_kwh);
@@ -524,6 +573,7 @@ fprintf(fid, 'elapsed_hms: %s\n',    seconds_to_hms(report.elapsed_s));
 fprintf(fid, 'cpu_core_s: %.0f\n',   report.cpu_core_s);
 fprintf(fid, 'alloc_cpus: %.0f\n',   report.alloc_cpus);
 fprintf(fid, 'n_gpus: %.0f\n',       report.n_gpus);
+fprintf(fid, 'gpu_model: %s\n',      report.gpu_model);
 fprintf(fid, 'max_rss_gb: %.4f\n',   report.max_rss_gb);
 fprintf(fid, 'log_cgroup_peak_gb: %.4f\n', report.log_cgroup_peak_gb);
 fprintf(fid, 'bb_peak_gb: %.4f\n',   report.bb_peak_gb);
@@ -544,7 +594,8 @@ fprintf(fid, '# cite: https://doi.org/10.1002/advs.202100707\n');
 fprintf(fid, 'carbon_intensity_g_per_kwh: %.0f\n', cp.carbon_intensity);
 fprintf(fid, 'pue: %.2f\n',                        cp.pue);
 fprintf(fid, 'tdp_per_core_w: %.1f\n',             cp.tdp_per_core_w);
-fprintf(fid, 'tdp_per_gpu_w: %.1f\n',              cp.tdp_per_gpu_w);
+fprintf(fid, 'gpu_power_w: %.1f\n',                report.gpu_power_w);
+fprintf(fid, 'gpu_power_source: %s\n',             report.gpu_power_source);
 fprintf(fid, 'mem_power_w_per_gb: %.4f\n',         cp.mem_power_w_per_gb);
 fprintf(fid, 'energy_cpu_kwh: %.6f\n',     report.energy_cpu_kwh);
 fprintf(fid, 'energy_gpu_kwh: %.6f\n',     report.energy_gpu_kwh);

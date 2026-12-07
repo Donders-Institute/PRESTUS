@@ -104,7 +104,7 @@ Results from v0.6.x change if your runs used any of the following. Fixes to feat
 
 **Interface**
 
-- **PRESTUS Nexus** (`prestus_nexus`; see [doc_nexus.md](doc_nexus.md)): a standalone app to build, check, and run configs locally or on a cluster, also over SSH. It covers a free-water demo, a QuickStart from a T1 and an MNI target, transducers and calibration, placement with a 3D viewer, medium and pseudo-CT settings, sonication sequences, run-time and memory prediction, study manifests, results with an ITRUSST reporting overview, and follow-up runs. `calibration_gui` and `neuronav_gui` remain
+- **PRESTUS Nexus** (`prestus_nexus`; see [doc_nexus.md](doc_nexus.md)): a standalone app to build, check, and run configs locally or on a cluster, also over SSH. It covers a free-water demo, a QuickStart from a T1 and an MNI target, transducers and calibration, placement with a 3D viewer, medium and pseudo-CT settings, sonication sequences, run-time, memory, and CO₂e prediction, study manifests, results with an ITRUSST reporting overview, and follow-up runs. `calibration_gui` and `neuronav_gui` remain
 - Updating: *Help ▸ Check for updates…* in the Nexus and `prestus-nexus --update` (no window needed) move a PRESTUS clone to the latest release; see [doc_nexus.md](doc_nexus.md#updating-prestus)
 - Installation: `prestus_setup` puts PRESTUS on the path and fetches submodules; `prestus_check_install` reports the installation, including the optional BabelBrain, jwave, PlanTUS, and TUS_entry environments; `nexus/install.sh` and `nexus/install.bat` set up the Nexus environment
 - Runs check the external tools their stages need before starting (`prestus:missingTools`); `predict_outputs` lists what a run will write
@@ -154,7 +154,7 @@ Results from v0.6.x change if your runs used any of the following. Fixes to feat
 - Transducer model NIfTI in T1 space for placement checks, written after medium setup (`io.save_transducer_nii`, layered media, annular transducers)
 - Acoustic NIfTI maps can be left out one by one: `io.save_Itp`, `io.save_MI`, and `io.save_pressure` join `io.save_Ipa` and `io.save_Ita` (all default on)
 - Provenance: version, commit, and uncommitted-change state in parameters, logs, sidecars, and reports; JSON sidecars for stage outputs
-- HPC: resource report with a CO₂e estimate, `hpc.exclude`, node-local disk for the k-Wave files (`hpc.tmp_gb`, `hpc.scratch_dir`), GPU requests that follow the solvers, and run statistics that refine run-time predictions
+- HPC: resource report with a CO₂e estimate from the GPU's rated power, `hpc.exclude`, node-local disk for the k-Wave files (`hpc.tmp_gb`, `hpc.scratch_dir`), GPU requests that follow the solvers, and run statistics that refine run-time predictions
 
 ??? note "Full list of changes in v0.7"
 
