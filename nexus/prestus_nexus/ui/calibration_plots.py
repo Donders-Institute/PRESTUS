@@ -276,7 +276,9 @@ def _segmented_css(c: dict) -> str:
     return (f"QToolButton {{ border: 1px solid {c['line2']}; padding: 2px 10px; border-radius: 0; "
             f"background: {c['surface']}; color: {c['ink2']}; }}"
             f"QToolButton:checked {{ background: {c['brand']}; color: white; border-color: {c['brand']}; }}"
-            f"QToolButton:hover:!checked {{ background: {c['surface3']}; }}")
+            f"QToolButton:hover:!checked {{ background: {c['surface3']}; }}"
+            # a disabled segment must look disabled (else it reads as a dead button)
+            f"QToolButton:disabled {{ color: {c['ink4']}; background: {c['surface']}; }}")
 
 
 class CalibrationCoverage(QWidget):

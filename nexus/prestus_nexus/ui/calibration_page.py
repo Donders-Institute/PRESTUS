@@ -13,7 +13,7 @@ import math
 from pathlib import Path
 
 from PyQt6.QtCore import QSize, Qt, QTimer, QUrl
-from PyQt6.QtGui import QDesktopServices, QFontDatabase
+from PyQt6.QtGui import QDesktopServices, QFont, QFontDatabase
 from PyQt6.QtWidgets import (QCheckBox, QComboBox, QDialog, QDialogButtonBox, QDoubleSpinBox,
                              QFileDialog, QFormLayout, QFrame, QHBoxLayout, QLabel, QLineEdit,
                              QListWidget, QListWidgetItem, QMenu, QMessageBox, QPlainTextEdit,
@@ -27,6 +27,7 @@ from ..model import TX, is_empty
 from . import calibration_plots as cplots
 from . import icons, style
 from .errors import log_current
+from .empty_state import EmptyState
 from .file_badge import FileBadge, fit_combo_to_items
 from .matlab_status import MatlabStatus
 
@@ -423,6 +424,11 @@ class CalibrationPage(QWidget):
         self._record_from: tuple[str, str] | None = None   # device whose meta.fit settings are applied
         self.auto_csv: str | None = None       # CSV path this page filled in itself
         self.entry: dict | None = None         # parsed library entry of the selected device
+        # the config's transducers the selectors were last set from (cal.config_devices):
+        # a new set (another study, a changed serial) selects its current transducer again,
+        # otherwise the user's own pick on this tab stays
+        self._tx_applied: tuple | None = None
+        self._lib_applied: tuple | None = None
 
         outer = QVBoxLayout(self)
         outer.setContentsMargins(12, 8, 12, 8)
@@ -807,6 +813,10 @@ class CalibrationPage(QWidget):
         self.table.setMinimumHeight(120)
         v.addWidget(self.table, 1)
         self.views.addWidget(page)
+        # Profiles before MATLAB has answered: what the view shows and the one action that
+        # fills it (the button stays clickable, so it never reads as a dead control)
+        self.profiles_empty = EmptyState()
+        self.views.addWidget(self.profiles_empty)
         self._restyle_views()
         self._show_view("entry")
         return w
@@ -821,14 +831,30 @@ class CalibrationPage(QWidget):
 
     def _show_view(self, key: str) -> None:
         if key == "profiles" and self.view is None:
-            key = "entry"
-        self.views.setCurrentIndex(0 if key == "entry" else 1)
+            self._fill_profiles_empty()
+            self.views.setCurrentIndex(2)
+        else:
+            self.views.setCurrentIndex(0 if key == "entry" else 1)
         for k, b in self.view_btns.items():
             b.setChecked(k == key)
-        self.view_btns["profiles"].setEnabled(self.view is not None)
         self.view_btns["profiles"].setToolTip(
             "Models against the hydrophone profiles" if self.view is not None else
-            "Available after Predict, Evaluate, or Fit (they start MATLAB)")
+            "Models against the hydrophone profiles: computed by Evaluate, Predict, or Fit "
+            "(they start MATLAB)")
+
+    def _fill_profiles_empty(self) -> None:
+        """The Profiles view without a MATLAB answer: why it is empty and what fills it."""
+        body = "Models against the hydrophone profiles, computed in MATLAB (it starts on the first click)."
+        if self.current() is None:
+            self.profiles_empty.set("No profiles yet", "Choose a transducer from the equipment library first.")
+        elif self.csv.text().strip():
+            self.profiles_empty.set("No profiles yet", body, "Evaluate", self.evaluate_measured,
+                                    "Load the hydrophone profiles and compare the models with them")
+        elif cal.parse_depths(self.depths.text()):
+            self.profiles_empty.set("No profiles yet", body, "Predict", self.predict,
+                                    "Predict the profiles at the desired depths")
+        else:
+            self.profiles_empty.set("No profiles yet", body + " Choose a profile CSV or desired depths below first.")
 
     def _depth_changed(self) -> None:
         sel = self.show_depth.currentText()
@@ -897,15 +923,22 @@ class CalibrationPage(QWidget):
             self._say(msg)
 
     def _transducers(self) -> list[tuple[int, str, str]]:
-        m = self.model
-        out = []
-        for ti in range(m.n_transducers):
-            serial = m.get(f"{TX}.serial", ti)
-            if is_empty(serial):
-                continue
-            ds = m.get(f"{TX}.combo.ds_serial", ti)
-            out.append((ti, str(serial), "" if is_empty(ds) else str(ds)))
-        return out
+        return cal.config_devices(self.model)
+
+    def _window_ti(self) -> int | None:
+        """The window's current transducer (MainWindow.set_current_transducer keeps the
+        Transducer card, the Placement card and the Viewer on one)."""
+        for key in (TX, "__viewer__"):
+            ti = getattr(self.window.pages.get(key), "ti", None) if hasattr(self.window, "pages") else None
+            if isinstance(ti, int):
+                return ti
+        return None
+
+    def _combos_for(self, serial: str):
+        dev = self.model.library.get(serial) if self.model.library else None
+        if dev is None or dev.type != "annular" or dev.excluded:
+            return None                      # not in the library list of this tab
+        return list(dev.combos)
 
     def library_mode(self) -> bool:
         """Any library transducer (not the study's): ti is -1 and nothing reads the config."""
@@ -931,17 +964,7 @@ class CalibrationPage(QWidget):
 
     def _library_serial_changed(self) -> None:
         """The driving systems of the chosen library transducer (and none)."""
-        serial = self.lib_serial.currentData()
-        dev = self.model.library.get(serial) if (self.model.library and serial) else None
-        keep = self.lib_ds.currentData()
-        self.lib_ds.blockSignals(True)
-        self.lib_ds.clear()
-        self.lib_ds.addItem("(no driving system)", "")
-        for ds in (dev.combos if dev is not None else {}):
-            self.lib_ds.addItem(ds, ds)
-        idx = self.lib_ds.findData(keep)
-        self.lib_ds.setCurrentIndex(idx if idx >= 0 else (1 if self.lib_ds.count() > 1 else 0))
-        self.lib_ds.blockSignals(False)
+        self._fill_ds()
         self.refresh()
 
     def _view_geometry(self) -> None:
@@ -967,26 +990,59 @@ class CalibrationPage(QWidget):
             self.refresh()
 
     def _fill_library_lists(self) -> None:
+        """All annular library devices; the config's devices (and their driving systems) in
+        bold. The first fill, and a changed set of config transducers, start on the window's
+        current transducer (cal.initial_device); otherwise the user's pick stays."""
         lib = self.model.library
-        keep = self.lib_serial.currentData()
+        entries = self._transducers()
+        sig = tuple(entries)
+        start = None
+        if sig != self._lib_applied:
+            start = cal.initial_device(entries, self._window_ti(), self._combos_for)
+            self._lib_applied = sig
+        used = cal.used_devices(entries)
+        keep = start[0] if start else self.lib_serial.currentData()
         self.lib_serial.blockSignals(True)
         self.lib_serial.clear()
         for s, d in (lib.devices.items() if lib else []):
             if d.type == "annular" and not d.excluded:
                 self.lib_serial.addItem(s, s)
+                if s in used:
+                    self._embolden(self.lib_serial, self.lib_serial.count() - 1, "Used by this config")
         fit_combo_to_items(self.lib_serial, 200)
         idx = self.lib_serial.findData(keep)
         self.lib_serial.setCurrentIndex(max(idx, 0))
         self.lib_serial.blockSignals(False)
-        if self.lib_ds.count() == 0 or keep != self.lib_serial.currentData():
-            self.lib_ds.blockSignals(True)
-            self.lib_ds.clear()
-            dev = lib.get(self.lib_serial.currentData()) if lib else None
-            self.lib_ds.addItem("(no driving system)", "")
-            for ds in (dev.combos if dev is not None else {}):
-                self.lib_ds.addItem(ds, ds)
-            self.lib_ds.setCurrentIndex(1 if self.lib_ds.count() > 1 else 0)
-            self.lib_ds.blockSignals(False)
+        if start is not None or self.lib_ds.count() == 0 or keep != self.lib_ds.property("serial"):
+            self._fill_ds(start[1] if start else None)
+
+    def _fill_ds(self, want: str | None = None) -> None:
+        """The driving systems of the chosen library device: want, else the one shown, else
+        the device's first; the config's ones for this device in bold."""
+        serial = self.lib_serial.currentData()
+        dev = self.model.library.get(serial) if (self.model.library and serial) else None
+        used = cal.used_devices(self._transducers()).get(serial, set())
+        keep = want if want is not None else self.lib_ds.currentData()
+        self.lib_ds.blockSignals(True)
+        self.lib_ds.clear()
+        self.lib_ds.addItem("(no driving system)", "")
+        if "" in used:
+            self._embolden(self.lib_ds, 0, "Used by this config")
+        for ds in (dev.combos if dev is not None else {}):
+            self.lib_ds.addItem(ds, ds)
+            if ds in used:
+                self._embolden(self.lib_ds, self.lib_ds.count() - 1, "Used by this config")
+        idx = self.lib_ds.findData(keep) if keep is not None else -1
+        self.lib_ds.setCurrentIndex(idx if idx >= 0 else (1 if self.lib_ds.count() > 1 else 0))
+        self.lib_ds.setProperty("serial", serial)
+        self.lib_ds.blockSignals(False)
+
+    @staticmethod
+    def _embolden(combo: QComboBox, index: int, tip: str) -> None:
+        font = QFont(combo.font())
+        font.setBold(True)
+        combo.setItemData(index, font, Qt.ItemDataRole.FontRole)
+        combo.setItemData(index, tip, Qt.ItemDataRole.ToolTipRole)
 
     def refresh(self) -> None:
         """Called when the sub-tab is shown: follow the config's transducers and show the
@@ -1001,6 +1057,11 @@ class CalibrationPage(QWidget):
         items = self._transducers() if not lib_mode else (
             [self.current()] if self.current() is not None else [])
         keep = self.current() if not lib_mode else None
+        if not lib_mode and tuple(items) != self._tx_applied:
+            # first fill or another set of transducers: start on the window's current one
+            self._tx_applied = tuple(items)
+            ti = self._window_ti()
+            keep = next((e for e in items if e[0] == ti), items[0] if items else None)
         self.tx.blockSignals(True)
         self.tx.clear()
         for ti, serial, ds in (items if not lib_mode else []):
@@ -1287,6 +1348,12 @@ class CalibrationPage(QWidget):
             return False
         depths, source = self._study_depths()
         new = cal.format_depths(depths or fallback or [])
+        if not new and text and text == self.auto_depths:
+            # depths this page filled in that no longer apply (e.g. the same device chosen
+            # as a library transducer, which has no study depths)
+            self.depths.clear()
+            self.auto_depths = None
+            return True
         if not new or new == text:
             return False
         self.depths.setText(new)
