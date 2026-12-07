@@ -610,6 +610,11 @@ extra:
     kind: bool
     default: []
     help: BabelBrain narrow-beam domain (saves compute; the pre-focal field is not emitted). Ignored when grid.acoustic_fov_length_mm is set.
+  fit_alpha_power:
+    kind: number
+    default: []
+    advanced: true
+    help: "k-Wave attenuation law: [] or 1 refits every tissue's attenuation to alpha_power 2 at the drive frequency (medium_setup); 0 keeps each tissue's own alpha_power (e.g. one power law for all tissues in a tool emulation)."
   transducer.timing_offset_s:
     kind: number
     default: []

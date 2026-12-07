@@ -30,6 +30,8 @@ def check_value(node: Node, value: Any) -> str | None:
     kind = node.kind
     if kind in ("yaml",) or node.derived:
         return None
+    if node.choices and any(value == c and type(value) is type(c) for c in node.choices):
+        return None                     # one of the node's own choices, whatever its kind
     if kind == "int":
         if is_empty(value):
             return None

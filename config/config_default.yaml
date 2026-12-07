@@ -460,7 +460,7 @@ placement:
     weight_skull_thickness: 0.2           # Penalise skull thickness at entry
     # --- Outputs (optional) ---
     save_metrics: true        # Write per-vertex criteria, composite score and the placed vertex
-                              # to <path.seg>/PlanTUS/sub-XXX/<target_name>/plantus_metrics.mat
+                              # to plantus_metrics.mat in the placement run folder (path.placement)
                               # (headless and interactive; used by offline re-scoring/figures)
     evaluate: true            # Evaluate the placement from plantus_metrics.mat: criterion values
                               # and percentiles at the placed spot, a weight sweep, diagnostics and
