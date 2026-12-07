@@ -7,6 +7,7 @@ classdef (SharedTestFixtures = {prestus_paths}, TestTags = {'unit'}) test_acoust
 
     properties (TestParameter)
         pml_size = {'auto', 12}
+        auto_value = struct('char', 'auto', 'string', "auto")
     end
 
     methods (Test)
@@ -30,6 +31,25 @@ classdef (SharedTestFixtures = {prestus_paths}, TestTags = {'unit'}) test_acoust
             p_out = acoustic_fov_crop(p, med, masks, [], tp, fp);
             tc.verifyEqual(p_out.grid.acoustic_fov_diameter_mm, p.grid.acoustic_fov_diameter_mm);
             tc.verifyEqual(p_out.grid.acoustic_fov_length_mm,   p.grid.acoustic_fov_length_mm);
+        end
+
+        function test_auto_resolves_as_char_and_string(tc, auto_value)
+            % 'auto' set in code (char) and read from YAML (string) resolve alike
+            [p, ~, ~, tp, fp] = tc.setup_grid('kwave', 12);
+            p.grid.acoustic_fov_length_mm   = auto_value;
+            p.grid.acoustic_fov_diameter_mm = auto_value;
+            [p_out, has_fov] = resolve_acoustic_fov_params(p, tp, fp);
+            tc.verifyTrue(has_fov);
+            tc.verifyEqual(p_out.grid.acoustic_fov_length_mm, norm(fp - tp) * 1 + 40, 'AbsTol', 1e-9);
+            tc.verifyEqual(p_out.grid.acoustic_fov_diameter_mm, 30 + 2 * 4 * 1, 'AbsTol', 1e-9);
+        end
+
+        function test_unset_fov_stays_off(tc)
+            % negative control: no FOV keys, no crop
+            [p, ~, ~, tp, fp] = tc.setup_grid('kwave', 12);
+            p.grid = rmfield(p.grid, {'acoustic_fov_length_mm', 'acoustic_fov_diameter_mm'});
+            [~, has_fov] = resolve_acoustic_fov_params(p, tp, fp);
+            tc.verifyFalse(has_fov);
         end
 
     end

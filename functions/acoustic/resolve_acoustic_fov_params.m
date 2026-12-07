@@ -23,6 +23,13 @@ arguments
     focus_pos  (1,:) {mustBeNumeric}
 end
 
+% 'auto' from a YAML file arrives as a string: compare it as char, like a value set in code
+for key = {'acoustic_fov_length_mm', 'acoustic_fov_diameter_mm'}
+    if isfield(parameters.grid, key{1}) && isstring(parameters.grid.(key{1})) && isscalar(parameters.grid.(key{1}))
+        parameters.grid.(key{1}) = char(parameters.grid.(key{1}));
+    end
+end
+
 is_auto = @(key) isfield(parameters.grid, key) && ischar(parameters.grid.(key)) && ...
     strcmpi(parameters.grid.(key), 'auto');
 length_auto   = is_auto('acoustic_fov_length_mm');
