@@ -1015,10 +1015,12 @@ class MainWindow(QMainWindow):
                 self.beam_page = BeamPage(viewer)
                 self.beam_page.bridge_getter = self.bridge  # free-water prediction (MATLAB)
                 self.beam_page.navigate.connect(self.goto)
+                self.beam_page.transducer_selected.connect(self.set_current_transducer)
                 tab.add_subtab(self.beam_page, "Beam axis")
                 from .view3d import Placement3DPage
                 self.view3d_page = Placement3DPage(viewer)
                 viewer.changed.connect(self.view3d_page.refresh)    # drawn when shown
+                self.view3d_page.transducer_selected.connect(self.set_current_transducer)
                 tab.add_subtab(self.view3d_page, "3D")
                 # several transducers: the overview sits on the Placement card (Settings), its
                 # table selecting the transducer the card's fields edit; shown with 2+ transducers
