@@ -104,7 +104,7 @@ Results from v0.6.x change if your runs used any of the following. Fixes to feat
 
 - **PRESTUS Nexus** (`prestus_nexus`; see [doc_nexus.md](doc_nexus.md)): a standalone app to build, check, and run configs locally or on a cluster, also over SSH. It covers a free-water demo, a QuickStart from a T1 and an MNI target, transducers and calibration, placement with a 3D viewer, medium and pseudo-CT settings, sonication sequences, run-time and memory prediction, study manifests, results with an ITRUSST reporting overview, and follow-up runs. `calibration_gui` and `neuronav_gui` remain
 - Updating: *Help ▸ Check for updates…* in the Nexus and `prestus-nexus --update` (no window needed) move a PRESTUS clone to the latest release; see [doc_nexus.md](doc_nexus.md#updating-prestus)
-- Installation: `prestus_setup` puts PRESTUS on the path and fetches submodules; `prestus_check_install` reports the installation; `nexus/install.sh` and `nexus/install.bat` set up the Nexus environment
+- Installation: `prestus_setup` puts PRESTUS on the path and fetches submodules; `prestus_check_install` reports the installation, including the optional BabelBrain, jwave, PlanTUS, and TUS_entry environments; `nexus/install.sh` and `nexus/install.bat` set up the Nexus environment
 - Runs check the external tools their stages need before starting (`prestus:missingTools`); `predict_outputs` lists what a run will write
 - Run progress (stage, solver progress, time left) in the Nexus for local runs and cluster jobs; `simulation.live_view` plots the evolving pressure and temperature fields without the MATLAB desktop and saves them for the Nexus
 
@@ -163,7 +163,7 @@ Results from v0.6.x change if your runs used any of the following. Fixes to feat
 - Pseudo-CT: new `marsac-babelbrain` density mapping (`pct.mapping_density`), BabelBrain's CT-path density, for emulating BabelBrain with another backend.
     - Nexus: the page scrolls under plots; tabs share the window width with their full labels (in a window too narrow for them, the main tabs other than QuickStart show icons), and the label column of the cards follows the window width.
     - Nexus: Edit ▸ Undo / Redo cover the whole window in one history: config edits on every tab, placement viewer actions (whose arrows now use the same history instead of a separate one) and Study tab runs-table edits.
-    - Installation: `prestus_setup` puts PRESTUS on the MATLAB path from any folder, fetches missing required submodules, and reports the installation; `prestus_check_install` prints that report on its own.
+    - Installation: `prestus_setup` puts PRESTUS on the MATLAB path from any folder, fetches missing required submodules, and reports the installation; `prestus_check_install` prints that report on its own, including the optional BabelBrain, jwave, PlanTUS, and TUS_entry environments.
     - Nexus: `nexus/install.sh` (macOS, Linux) and `nexus/install.bat` (Windows) create or update the `prestus-nexus` environment, installing Miniforge if conda is missing; `prestus_nexus` finds and remembers the environment's Python instead of defaulting to `python3`.
     - Dependencies: export_fig v3.46 → v3.58 (bug fixes); the PlanTUS submodule moves to v2.0.0 with later fixes (5b69f66), and the PlanTUS setup also installs `pyyaml`, `PyQt5`, and `potpourri3d`.
     - `examples/setup_PRESTUS_env.sh` stops on macOS and Windows with a pointer to the SimNIBS installer, and downloads with `curl` when `wget` is missing.

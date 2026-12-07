@@ -30,7 +30,7 @@ end
     addpath(fullfile(root, 'functions', 'helper'));
     add_paths(root);
 
-    checks = prestus_check_install(Quiet=true, Nexus=false);
+    checks = prestus_check_install(Quiet=true, Nexus=false, Environments=false);
     missing = {checks(~cellfun(@isempty, {checks.submodule})).submodule};
     if options.Fetch && ~isempty(missing)
         fetch_submodules(root, missing);

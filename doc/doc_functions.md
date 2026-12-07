@@ -484,9 +484,11 @@ On this page:
 | `neuronav_series_qc_flag`               | Tracking problem of one detected series, as text |
 | `neuronav_suggest_target_names`         | Heuristic target names for ingested series. |
 | `neuronav_summary_to_mni`               | Add MNI coordinates to a neuronav ingest summary. |
+| `plantus_python_candidates`             | Python interpreters PlanTUS may run in, in order of preference |
 | `position_transducer_localite`          | Determine transducer/focus positions from a Localite XML file. |
 | `position_transducer_plantus`           | Optimise transducer placement using PlanTUS. |
 | `position_transducer_tus_entry`         | Determine transducer placement using TUS_entry. |
+| `tus_entry_rscript_candidates`          | Where Rscript sits in the TUS_entry conda environment |
 
 #### NIFTI
 

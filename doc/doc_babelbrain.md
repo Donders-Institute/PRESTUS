@@ -108,11 +108,10 @@ conda env create -f external/BabelBrain/environment_mac_x64-314.yml
 # Linux (CUDA)
 conda env create -f external/BabelBrain/environment_linux.yml
 # Windows
-conda env create -f external/BabelBrain/environment_win-314.yml
-
-conda activate BabelBrain
-which python   # e.g. /opt/conda/envs/BabelBrain/bin/python
+conda env create -f external/BabelBrain/environment_win-314-NoHash.yml
 ```
+
+Each file names its environment (`BabelP314` on macOS, `BabelBrainLinux` on Linux, `BabelBrain` on Windows); set `babelbrain.python_env` to that environment's folder. `prestus_check_install` finds it and prints the line to set.
 
 Put the environment directory (the one containing `bin/python`), or the Python executable itself, into `babelbrain.python_env`. For GPU backend choice per platform, see [GPU backend selection](doc_babelbrain_internals.md#gpu-backend-selection-and-platform-support).
 

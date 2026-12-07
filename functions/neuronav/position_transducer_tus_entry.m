@@ -448,12 +448,8 @@ function head = write_head_mask(source_path, mask_path, t1_header)
 end
 
 function rscript_bin = find_rscript(env_path)
-% Probe standard conda env layouts for Rscript binary.
-    candidates = { ...
-        fullfile(env_path, 'bin', 'Rscript'), ...
-        fullfile(env_path, 'Scripts', 'Rscript.exe'), ...
-        fullfile(env_path, 'Rscript') ...
-    };
+% Probe standard conda env layouts for Rscript binary (TUS_ENTRY_RSCRIPT_CANDIDATES).
+    candidates = tus_entry_rscript_candidates(env_path);
     rscript_bin = '';
     for i = 1:numel(candidates)
         if isfile(candidates{i})

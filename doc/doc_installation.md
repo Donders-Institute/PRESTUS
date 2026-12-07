@@ -161,7 +161,7 @@ PRESTUS itself is MATLAB, but several optional parts run in their own Python (or
 | `tus_entry` | TUS_entry placement (R) | `examples/environment_tus_entry.yml` ([Placement](doc_placement.md)) | `placement.tus_entry.env_path` |
 | `prestus-nexus` | PRESTUS Nexus (config builder GUI) | `nexus/install.sh` or `nexus/install.bat` ([Nexus](doc_nexus.md#installation)) | found by `prestus_nexus`; override with `Python='<env>/bin/python'` |
 
-The Nexus runs where you edit configs and needs a display; the others run where the pipeline runs (typically the cluster). After setting up or updating a BabelBrain or jwave environment, run `smoke_test_backends` (in `tests/`).
+The Nexus runs where you edit configs and needs a display; the others run where the pipeline runs (typically the cluster). `prestus_check_install` reports each of these environments: it looks for them under the names their environment files use, checks that the packages a run imports are installed, and prints the config lines that select a found one. `prestus_check_install(Config=parameters)` checks the environments a loaded config sets instead. After setting up or updating a BabelBrain or jwave environment, run `smoke_test_backends` (in `tests/`).
 
 ### k-Wave C++ Binaries
 
