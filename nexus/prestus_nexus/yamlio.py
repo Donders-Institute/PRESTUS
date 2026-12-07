@@ -127,10 +127,21 @@ def _is_scalar(value: Any) -> bool:
 
 
 def _flow(value: Any) -> str:
-    """Flow-style text for a scalar or a (nested) list of scalars."""
+    """Flow-style text for a scalar, or (nested) lists and mappings of them
+    (e.g. neuronav.coil_map: [{coil: 0, target: 'L_MD'}])."""
     if isinstance(value, list):
         return "[" + ", ".join(_flow(v) for v in value) + "]"
+    if isinstance(value, dict):
+        return "{" + ", ".join(f"{_flow_key(k)}: {_flow(v)}" for k, v in value.items()) + "}"
     return format_scalar(value)
+
+
+def _flow_key(key: Any) -> str:
+    """A mapping key: plain when it is an identifier, else quoted like a scalar."""
+    if isinstance(key, str) and re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", key) and \
+            key.lower() not in ("true", "false", "yes", "no", "on", "off", "null", "y", "n"):
+        return key
+    return format_scalar(key)
 
 
 def _is_flow_list(value: Any) -> bool:
