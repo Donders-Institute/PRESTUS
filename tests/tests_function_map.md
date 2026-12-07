@@ -30,7 +30,7 @@ Levels are attributed per `methods (Test, TestTags = ...)` block (its own plus t
 | [gui](#gui) | 10 | 5 | 3 | 0 | 0 | 2 |
 | [head](#head) | 40 | 31 | 9 | 0 | 0 | 0 |
 | [helper](#helper) | 101 | 64 | 33 | 0 | 0 | 4 |
-| [hpc](#hpc) | 16 | 9 | 7 | 0 | 0 | 0 |
+| [hpc](#hpc) | 17 | 10 | 7 | 0 | 0 | 0 |
 | [jwave](#jwave) | 1 | 0 | 1 | 0 | 0 | 0 |
 | [legacy](#legacy) | 9 | 6 | 3 | 0 | 0 | 0 |
 | [medium](#medium) | 14 | 11 | 3 | 0 | 0 | 0 |
@@ -46,9 +46,9 @@ Levels are attributed per `methods (Test, TestTags = ...)` block (its own plus t
 | [transform](#transform) | 23 | 16 | 5 | 0 | 0 | 2 |
 | [uncertainty](#uncertainty) | 7 | 6 | 1 | 0 | 0 | 0 |
 | [(top level)](#top-level) | 1 | 1 | 0 | 0 | 0 | 0 |
-| **all** | **602** | **382** | **181** | **0** | **1** | **38** |
+| **all** | **603** | **383** | **181** | **0** | **1** | **38** |
 
-Nexus modules (129): direct 107, indirect only 21, MATLAB-marked tests only 0, none 1.
+Nexus modules (130): direct 108, indirect only 21, MATLAB-marked tests only 0, none 1.
 
 ## acoustic
 
@@ -416,7 +416,7 @@ direct-unit: 64 | indirect-unit only: 33 | none: 4
 | `helper/resolve_pml_size.m` | indirect-unit only | - | 17: `test_babelbrain_modes`, `test_handoff_guards`, `test_integration_demo` +14 more<br>via `test_water_baseline_jwave_window` → `water_baseline` → `resolve_pml_size` | acoustic, demo_acoustic, demo_thermal, physics_axisym, standalone, thermal, unit, water |
 | `helper/resolve_python_env.m` | direct-unit | `test_helper` | 19: `test_babelbrain`, `test_babelbrain_modes`, `test_handoff_guards` +16 more | acoustic, demo_acoustic, demo_thermal, standalone, thermal, unit, water |
 | `helper/reuse_upstream_cache.m` | indirect-unit only | - | 16: `test_axisymmetric_phantom`, `test_babelbrain_modes`, `test_handoff_guards` +13 more<br>via `test_axisymmetric_phantom` → `grid_tissue_setup` → `preproc_head` → `reuse_upstream_cache` | acoustic, demo_acoustic, demo_head, demo_thermal, head, standalone, thermal, unit, water |
-| `helper/round_if_integer.m` | direct-unit | `test_helper` | 49: `test_acoustic_nifti_types`, `test_air_cavity`, `test_air_pressure_off` +46 more | acoustic, demo_acoustic, demo_config, demo_head, demo_inputs, demo_localite, demo_pct, demo_thermal, head, itrusst, physics_3d, physics_axisym, standalone, thermal, unit, water |
+| `helper/round_if_integer.m` | direct-unit | `test_helper` | - | unit |
 | `helper/run_command.m` | direct-unit | `test_hpc_submit`, `test_pct_paths`, `test_run_command` | 47: `test_axisymmetric_phantom`, `test_babelbrain`, `test_babelbrain_modes` +44 more | acoustic, demo_acoustic, demo_head, demo_thermal, head, physics_axisym, slurm_live, standalone, telemetry_live, thermal, unit, water |
 | `helper/run_shell_script.m` | direct-unit | `test_run_command` | 15: `test_babelbrain_modes`, `test_handoff_guards`, `test_integration_demo` +12 more | acoustic, demo_acoustic, demo_thermal, standalone, thermal, unit, water |
 | `helper/run_stats.m` | direct-unit | `test_run_stats` | 23: `test_axisymmetric_phantom`, `test_babelbrain_modes`, `test_handoff_guards` +20 more | acoustic, demo_acoustic, demo_head, demo_thermal, head, standalone, thermal, unit, water |
@@ -444,10 +444,11 @@ direct-unit: 64 | indirect-unit only: 33 | none: 4
 
 ## hpc
 
-direct-unit: 9 | indirect-unit only: 7
+direct-unit: 10 | indirect-unit only: 7
 
 | File | Status | Direct tests | Indirect tests | Levels |
 |---|---|---|---|---|
+| `hpc/gpu_rated_power.m` | direct-unit | `test_hpc_job_report` | 23: `test_babelbrain_modes`, `test_handoff_guards`, `test_hpc_submit` +20 more | acoustic, demo_acoustic, demo_thermal, slurm_live, standalone, thermal, unit, water |
 | `hpc/hpc_add_dependency.m` | indirect-unit only | - | 15: `test_babelbrain_modes`, `test_handoff_guards`, `test_integration_demo` +12 more<br>via `test_babelbrain_modes` → `multi_isppa_pipeline` → `hpc_add_dependency` | acoustic, demo_acoustic, demo_thermal, standalone, thermal, unit, water |
 | `hpc/hpc_classify_job.m` | direct-unit | `test_hpc_job_triage` | - | unit |
 | `hpc/hpc_detect_system.m` | direct-unit | `test_transducer_positioning_start` | 21: `test_babelbrain_modes`, `test_command_injection`, `test_handoff_guards` +18 more | acoustic, demo_acoustic, demo_thermal, standalone, thermal, unit, water |
@@ -712,14 +713,14 @@ direct-unit: 12 | indirect-unit only: 4
 | `thermal/thermal_absorption_properties.m` | direct-unit | `test_medium` | 50: `test_acoustic_nifti_types`, `test_air_cavity`, `test_air_pressure_off` +47 more | acoustic, demo_acoustic, demo_config, demo_head, demo_inputs, demo_localite, demo_pct, demo_thermal, head, itrusst, physics_3d, physics_axisym, standalone, thermal, unit, water |
 | `thermal/thermal_analysis.m` | indirect-unit only | - | 15: `test_babelbrain_modes`, `test_handoff_guards`, `test_integration_demo` +12 more<br>via `test_legacy_bridge` → `prestus_pipeline` → `thermal_analysis` | acoustic, demo_acoustic, demo_thermal, standalone, thermal, unit, water |
 | `thermal/thermal_grid_setup.m` | direct-unit | `test_thermal_grid_setup_transducers` | 16: `test_babelbrain_modes`, `test_handoff_guards`, `test_integration_demo` +13 more | acoustic, demo_acoustic, demo_thermal, standalone, thermal, unit, water |
-| `thermal/thermal_overlap_terms.m` | direct-unit | `test_thermal_overlap_terms` | 18: `test_babelbrain_modes`, `test_firing_groups`, `test_handoff_guards` +15 more | acoustic, demo_acoustic, demo_thermal, standalone, thermal, unit, water |
+| `thermal/thermal_overlap_terms.m` | direct-unit | `test_thermal_overlap_terms` | 19: `test_babelbrain_modes`, `test_firing_groups`, `test_handoff_guards` +16 more | acoustic, demo_acoustic, demo_thermal, standalone, thermal, unit, water |
 | `thermal/thermal_parameters.m` | direct-unit | `test_config_tutorial`, `test_thermal_parameters`, `test_thermal_schedule` | 46: `test_acoustic_nifti_types`, `test_air_cavity`, `test_air_pressure_off` +43 more | acoustic, demo_acoustic, demo_config, demo_head, demo_inputs, demo_localite, demo_pct, demo_thermal, head, itrusst, physics_3d, physics_axisym, standalone, thermal, unit, water |
 | `thermal/thermal_plane_frames.m` | direct-unit | `test_thermal_plane_frames` | 16: `test_babelbrain_modes`, `test_handoff_guards`, `test_integration_demo` +13 more | acoustic, demo_acoustic, demo_thermal, standalone, thermal, unit, water |
 | `thermal/thermal_plot_protocol.m` | indirect-unit only | - | 16: `test_babelbrain_modes`, `test_handoff_guards`, `test_integration_demo` +13 more<br>via `test_handoff_guards` → `thermal_simulation` → `thermal_plot_protocol` | acoustic, demo_acoustic, demo_thermal, standalone, thermal, unit, water |
 | `thermal/thermal_plot_sim.m` | indirect-unit only | - | 15: `test_babelbrain_modes`, `test_handoff_guards`, `test_integration_demo` +12 more<br>via `test_legacy_bridge` → `prestus_pipeline` → `thermal_analysis` → `thermal_plot_sim` | acoustic, demo_acoustic, demo_thermal, standalone, thermal, unit, water |
 | `thermal/thermal_probe_index.m` | direct-unit | `test_thermal_grid_setup_transducers`, `test_thermal_probe_index` | 16: `test_babelbrain_modes`, `test_handoff_guards`, `test_integration_demo` +13 more | acoustic, demo_acoustic, demo_thermal, standalone, thermal, unit, water |
 | `thermal/thermal_ramp_factors.m` | direct-unit | `test_thermal_schedule` | 16: `test_babelbrain_modes`, `test_handoff_guards`, `test_integration_demo` +13 more | acoustic, demo_acoustic, demo_thermal, standalone, thermal, unit, water |
-| `thermal/thermal_schedule.m` | direct-unit | `test_firing_groups`, `test_thermal_overlap_terms`, `test_thermal_schedule` | 16: `test_babelbrain_modes`, `test_handoff_guards`, `test_integration_demo` +13 more | acoustic, demo_acoustic, demo_thermal, standalone, thermal, unit, water |
+| `thermal/thermal_schedule.m` | direct-unit | `test_firing_groups`, `test_thermal_overlap_terms`, `test_thermal_parameters`, `test_thermal_schedule` | 16: `test_babelbrain_modes`, `test_handoff_guards`, `test_integration_demo` +13 more | acoustic, demo_acoustic, demo_thermal, standalone, thermal, unit, water |
 | `thermal/thermal_simulation.m` | direct-unit | `test_handoff_guards`, `test_stage_drivers` | 14: `test_babelbrain_modes`, `test_integration_demo`, `test_integration_pipeline` +11 more | acoustic, demo_acoustic, demo_thermal, standalone, thermal, unit, water |
 | `thermal/thermal_stage.m` | direct-unit | `test_stage_drivers` | 15: `test_babelbrain_modes`, `test_handoff_guards`, `test_integration_demo` +12 more | acoustic, demo_acoustic, demo_thermal, standalone, thermal, unit, water |
 | `thermal/thermal_update_timeseries.m` | indirect-unit only | - | 16: `test_babelbrain_modes`, `test_handoff_guards`, `test_integration_demo` +13 more<br>via `test_handoff_guards` → `thermal_simulation` → `thermal_update_timeseries` | acoustic, demo_acoustic, demo_thermal, standalone, thermal, unit, water |
@@ -826,43 +827,44 @@ A pytest file counts as direct when it imports the module, indirect when it impo
 
 | Module | Status | Direct tests | Indirect tests |
 |---|---|---|---|
-| `__init__` | direct | `test_acoustic_fov`, `test_affix_lookup`, `test_beam_model`, `test_beam_view`, `test_bridge`, `test_bridge_pages` +79 more | - |
+| `__init__` | direct | `test_acoustic_fov`, `test_affix_lookup`, `test_beam_model`, `test_beam_view`, `test_bridge`, `test_bridge_pages` +80 more | - |
 | `__main__` | none | - | - |
 | `app` | direct | `test_remote`, `test_update` | - |
 | `askpass` | direct | `test_remote` | 1: `test_update` |
 | `beam_model` | direct | `test_beam_model` | 38: `test_acoustic_fov`, `test_affix_lookup`, `test_beam_view` +35 more |
 | `bridge` | direct | `test_bridge`, `test_bridge_pages`, `test_bridge_pages_matlab (matlab)`, `test_launcher`, `test_uncertainty` | 35: `test_acoustic_fov`, `test_affix_lookup`, `test_beam_view` +32 more |
 | `calibration` | direct | `test_calibration_logic` | 37: `test_acoustic_fov`, `test_affix_lookup`, `test_bridge_pages` +34 more |
+| `carbon` | direct | `test_carbon` | 39: `test_acoustic_fov`, `test_affix_lookup`, `test_bridge_pages` +36 more |
 | `checks` | direct | `test_acoustic_fov`, `test_checks`, `test_checks_cache`, `test_drive`, `test_equipment`, `test_followup` +9 more | 36: `test_affix_lookup`, `test_beam_view`, `test_bridge_pages` +33 more |
 | `coupling` | direct | `test_coupling` | 38: `test_acoustic_fov`, `test_affix_lookup`, `test_bridge_pages` +35 more |
 | `demo` | direct | `test_water_demo` | 36: `test_acoustic_fov`, `test_affix_lookup`, `test_bridge_pages` +33 more |
 | `docs` | direct | `test_docs` | 42: `test_acoustic_fov`, `test_affix_lookup`, `test_beam_view` +39 more |
-| `equipment` | direct | `test_acoustic_fov`, `test_beam_model`, `test_beam_view`, `test_bridge_pages`, `test_bridge_pages_matlab (matlab)`, `test_calibration_logic` +12 more | 52: `test_affix_lookup`, `test_checks`, `test_checks_cache` +49 more |
+| `equipment` | direct | `test_acoustic_fov`, `test_beam_model`, `test_beam_view`, `test_bridge_pages`, `test_bridge_pages_matlab (matlab)`, `test_calibration_logic` +12 more | 53: `test_affix_lookup`, `test_carbon`, `test_checks` +50 more |
 | `equipment_editor` | direct | `test_equipment_editor` | 37: `test_acoustic_fov`, `test_affix_lookup`, `test_bridge_pages` +34 more |
-| `estimate` | direct | `test_estimate` | 39: `test_acoustic_fov`, `test_affix_lookup`, `test_bridge_pages` +36 more |
+| `estimate` | direct | `test_estimate` | 40: `test_acoustic_fov`, `test_affix_lookup`, `test_bridge_pages` +37 more |
 | `focal_widths` | direct | `test_focal_widths` | 36: `test_acoustic_fov`, `test_affix_lookup`, `test_bridge_pages` +33 more |
 | `followup` | direct | `test_followup` | 50: `test_acoustic_fov`, `test_affix_lookup`, `test_beam_view` +47 more |
-| `fov` | direct | `test_acoustic_fov`, `test_choice_icons` | 70: `test_affix_lookup`, `test_beam_model`, `test_beam_view` +67 more |
-| `fsio` | direct | `test_fsio` | 75: `test_acoustic_fov`, `test_affix_lookup`, `test_beam_model` +72 more |
+| `fov` | direct | `test_acoustic_fov`, `test_choice_icons` | 71: `test_affix_lookup`, `test_beam_model`, `test_beam_view` +68 more |
+| `fsio` | direct | `test_fsio` | 76: `test_acoustic_fov`, `test_affix_lookup`, `test_beam_model` +73 more |
 | `heuristic_import` | direct | `test_heuristic_import` | 39: `test_acoustic_fov`, `test_affix_lookup`, `test_beam_view` +36 more |
 | `itrusst_report` | direct | `test_focal_widths`, `test_results` | 35: `test_acoustic_fov`, `test_affix_lookup`, `test_bridge_pages` +32 more |
 | `jobs` | direct | `test_jobs`, `test_progress`, `test_remote`, `test_run_page_jobs` | 34: `test_acoustic_fov`, `test_affix_lookup`, `test_bridge_pages` +31 more |
 | `labels` | direct | `test_hover_labels`, `test_schema` | 54: `test_acoustic_fov`, `test_affix_lookup`, `test_beam_view` +51 more |
 | `launcher` | direct | `test_bridge_pages_matlab (matlab)`, `test_followup`, `test_heuristic_segmentation`, `test_launcher`, `test_remote`, `test_sequence` +1 more | 36: `test_acoustic_fov`, `test_affix_lookup`, `test_beam_view` +33 more |
-| `localcopy` | direct | `test_localcopy` | 77: `test_acoustic_fov`, `test_affix_lookup`, `test_beam_model` +74 more |
+| `localcopy` | direct | `test_localcopy` | 78: `test_acoustic_fov`, `test_affix_lookup`, `test_beam_model` +75 more |
 | `localite` | direct | `test_localite_file_import` | 51: `test_acoustic_fov`, `test_affix_lookup`, `test_beam_view` +48 more |
 | `matlab_log` | direct | `test_matlab_log` | 36: `test_acoustic_fov`, `test_affix_lookup`, `test_bridge_pages` +33 more |
-| `merge` | indirect only | - | 73: `test_acoustic_fov`, `test_affix_lookup`, `test_beam_model` +70 more |
+| `merge` | indirect only | - | 74: `test_acoustic_fov`, `test_affix_lookup`, `test_beam_model` +71 more |
 | `mesh3d` | direct | `test_mesh3d`, `test_plantus` | 38: `test_acoustic_fov`, `test_affix_lookup`, `test_beam_view` +35 more |
-| `model` | direct | `test_acoustic_fov`, `test_affix_lookup`, `test_beam_model`, `test_beam_view`, `test_bridge_pages`, `test_bridge_pages_matlab (matlab)` +60 more | 4: `test_export`, `test_field_labels`, `test_jobs` +1 more |
+| `model` | direct | `test_acoustic_fov`, `test_affix_lookup`, `test_beam_model`, `test_beam_view`, `test_bridge_pages`, `test_bridge_pages_matlab (matlab)` +61 more | 4: `test_export`, `test_field_labels`, `test_jobs` +1 more |
 | `multitransducer` | direct | `test_multitransducer` | 41: `test_acoustic_fov`, `test_affix_lookup`, `test_beam_view` +38 more |
-| `neuronav_import` | direct | `test_neuronav_import` | 60: `test_acoustic_fov`, `test_affix_lookup`, `test_beam_view` +57 more |
-| `outputs` | direct | `test_affix_lookup`, `test_checks`, `test_heuristic_import`, `test_heuristic_segmentation`, `test_isppa_checks`, `test_run_plan` | 39: `test_acoustic_fov`, `test_beam_view`, `test_bridge_pages` +36 more |
-| `paths` | direct | `test_checks`, `test_localcopy`, `test_quickstart` | 74: `test_acoustic_fov`, `test_affix_lookup`, `test_beam_model` +71 more |
-| `pct_lines` | direct | `test_pct_lines`, `test_run_plan` | 51: `test_acoustic_fov`, `test_affix_lookup`, `test_beam_view` +48 more |
-| `placement` | direct | `test_acoustic_fov`, `test_matlab_roundtrip (matlab)`, `test_mesh3d`, `test_placement`, `test_viewer` | 44: `test_affix_lookup`, `test_beam_view`, `test_bridge_pages` +41 more |
+| `neuronav_import` | direct | `test_neuronav_import` | 61: `test_acoustic_fov`, `test_affix_lookup`, `test_beam_view` +58 more |
+| `outputs` | direct | `test_affix_lookup`, `test_checks`, `test_heuristic_import`, `test_heuristic_segmentation`, `test_isppa_checks`, `test_run_plan` | 40: `test_acoustic_fov`, `test_beam_view`, `test_bridge_pages` +37 more |
+| `paths` | direct | `test_checks`, `test_localcopy`, `test_quickstart` | 75: `test_acoustic_fov`, `test_affix_lookup`, `test_beam_model` +72 more |
+| `pct_lines` | direct | `test_pct_lines`, `test_run_plan` | 52: `test_acoustic_fov`, `test_affix_lookup`, `test_beam_view` +49 more |
+| `placement` | direct | `test_acoustic_fov`, `test_matlab_roundtrip (matlab)`, `test_mesh3d`, `test_placement`, `test_viewer` | 45: `test_affix_lookup`, `test_beam_view`, `test_bridge_pages` +42 more |
 | `plantus` | direct | `test_plantus` | 37: `test_acoustic_fov`, `test_affix_lookup`, `test_bridge_pages` +34 more |
-| `predict_outputs` | direct | `test_predict_outputs`, `test_run_plan` | 44: `test_acoustic_fov`, `test_affix_lookup`, `test_beam_view` +41 more |
+| `predict_outputs` | direct | `test_predict_outputs`, `test_run_plan` | 45: `test_acoustic_fov`, `test_affix_lookup`, `test_beam_view` +42 more |
 | `presets` | direct | `test_presets` | 37: `test_acoustic_fov`, `test_affix_lookup`, `test_bridge_pages` +34 more |
 | `proctree` | direct | `test_bridge`, `test_run_page_jobs` | 38: `test_acoustic_fov`, `test_affix_lookup`, `test_beam_view` +35 more |
 | `progress` | direct | `test_progress` | 37: `test_acoustic_fov`, `test_affix_lookup`, `test_bridge_pages` +34 more |
@@ -870,17 +872,17 @@ A pytest file counts as direct when it imports the module, indirect when it impo
 | `quickstart` | direct | `test_quickstart` | 36: `test_acoustic_fov`, `test_affix_lookup`, `test_bridge_pages` +33 more |
 | `remote` | direct | `test_jobs`, `test_launcher`, `test_remote`, `test_remote_paths`, `test_simnibs` | 34: `test_acoustic_fov`, `test_affix_lookup`, `test_bridge_pages` +31 more |
 | `results` | direct | `test_focal_widths`, `test_followup`, `test_results` | 34: `test_acoustic_fov`, `test_affix_lookup`, `test_bridge_pages` +31 more |
-| `run_plan` | direct | `test_run_plan`, `test_workload` | 37: `test_acoustic_fov`, `test_affix_lookup`, `test_bridge_pages` +34 more |
-| `schema` | direct | `test_choice_icons`, `test_docs`, `test_project_defaults`, `test_schema` | 69: `test_acoustic_fov`, `test_affix_lookup`, `test_beam_model` +66 more |
+| `run_plan` | direct | `test_run_plan`, `test_workload` | 38: `test_acoustic_fov`, `test_affix_lookup`, `test_bridge_pages` +35 more |
+| `schema` | direct | `test_choice_icons`, `test_docs`, `test_project_defaults`, `test_schema` | 70: `test_acoustic_fov`, `test_affix_lookup`, `test_beam_model` +67 more |
 | `segmentation` | direct | `test_heuristic_segmentation` | 36: `test_acoustic_fov`, `test_affix_lookup`, `test_bridge_pages` +33 more |
 | `sequence` | direct | `test_sequence`, `test_sequence_card` | 51: `test_acoustic_fov`, `test_affix_lookup`, `test_beam_view` +48 more |
 | `session` | direct | `test_acoustic_fov`, `test_bridge_pages`, `test_bridge_pages_matlab (matlab)`, `test_calibration_selection`, `test_choice_icons`, `test_combo_widths` +26 more | 5: `test_affix_lookup`, `test_focal_widths`, `test_results` +2 more |
 | `simnibs` | direct | `test_infrastructure`, `test_simnibs` | 50: `test_acoustic_fov`, `test_affix_lookup`, `test_beam_view` +47 more |
-| `study` | direct | `test_affix_lookup`, `test_calibration_logic`, `test_isppa_checks`, `test_study` | 57: `test_acoustic_fov`, `test_beam_view`, `test_bridge_pages` +54 more |
+| `study` | direct | `test_affix_lookup`, `test_calibration_logic`, `test_isppa_checks`, `test_study` | 58: `test_acoustic_fov`, `test_beam_view`, `test_bridge_pages` +55 more |
 | `telemetry` | direct | `test_telemetry` | 36: `test_acoustic_fov`, `test_affix_lookup`, `test_bridge_pages` +33 more |
 | `timing` | direct | `test_sequence`, `test_timing` | 51: `test_acoustic_fov`, `test_affix_lookup`, `test_beam_view` +48 more |
 | `tissue_census` | direct | `test_tissue_census` | 37: `test_acoustic_fov`, `test_affix_lookup`, `test_bridge_pages` +34 more |
-| `ui.__init__` | direct | `test_acoustic_fov`, `test_affix_lookup`, `test_beam_view`, `test_bridge_pages`, `test_bridge_pages_matlab (matlab)`, `test_calibration_plots` +46 more | 26: `test_beam_model`, `test_bridge`, `test_calibration_logic` +23 more |
+| `ui.__init__` | direct | `test_acoustic_fov`, `test_affix_lookup`, `test_beam_view`, `test_bridge_pages`, `test_bridge_pages_matlab (matlab)`, `test_calibration_plots` +46 more | 27: `test_beam_model`, `test_bridge`, `test_calibration_logic` +24 more |
 | `ui.beam_view` | direct | `test_beam_view` | 37: `test_acoustic_fov`, `test_affix_lookup`, `test_bridge_pages` +34 more |
 | `ui.calibration_page` | direct | `test_bridge_pages` | 36: `test_acoustic_fov`, `test_affix_lookup`, `test_bridge_pages_matlab` +33 more |
 | `ui.calibration_plots` | direct | `test_calibration_plots`, `test_calibration_selection`, `test_export` | 36: `test_acoustic_fov`, `test_affix_lookup`, `test_bridge_pages` +33 more |
@@ -890,7 +892,7 @@ A pytest file counts as direct when it imports the module, indirect when it impo
 | `ui.coupling_view` | direct | `test_export`, `test_sequence_card` | 36: `test_acoustic_fov`, `test_affix_lookup`, `test_bridge_pages` +33 more |
 | `ui.empty_state` | indirect only | - | 41: `test_acoustic_fov`, `test_affix_lookup`, `test_beam_view` +38 more |
 | `ui.equipment_page` | indirect only | - | 37: `test_acoustic_fov`, `test_affix_lookup`, `test_bridge_pages` +34 more |
-| `ui.errors` | direct | `test_errors`, `test_main_window_wiring` | 73: `test_acoustic_fov`, `test_affix_lookup`, `test_beam_model` +70 more |
+| `ui.errors` | direct | `test_errors`, `test_main_window_wiring` | 74: `test_acoustic_fov`, `test_affix_lookup`, `test_beam_model` +71 more |
 | `ui.export` | direct | `test_export`, `test_mpl_theme` | 40: `test_acoustic_fov`, `test_affix_lookup`, `test_beam_view` +37 more |
 | `ui.field_search` | direct | `test_ui_tabs` | 36: `test_acoustic_fov`, `test_affix_lookup`, `test_bridge_pages` +33 more |
 | `ui.fields` | direct | `test_choice_icons`, `test_hover_labels`, `test_nested_list_fields`, `test_stage_checkboxes` | 35: `test_acoustic_fov`, `test_affix_lookup`, `test_bridge_pages` +32 more |
@@ -950,11 +952,11 @@ A pytest file counts as direct when it imports the module, indirect when it impo
 | `ui.update_dialog` | direct | `test_update` | 36: `test_acoustic_fov`, `test_affix_lookup`, `test_bridge_pages` +33 more |
 | `ui.view3d` | direct | `test_beam_view`, `test_hover_labels`, `test_mesh3d` | 36: `test_acoustic_fov`, `test_affix_lookup`, `test_bridge_pages` +33 more |
 | `ui.web_position` | direct | `test_web_position` | 37: `test_acoustic_fov`, `test_affix_lookup`, `test_bridge_pages` +34 more |
-| `uncertainty` | direct | `test_ui_tabs`, `test_uncertainty` | 54: `test_acoustic_fov`, `test_affix_lookup`, `test_beam_view` +51 more |
+| `uncertainty` | direct | `test_ui_tabs`, `test_uncertainty` | 55: `test_acoustic_fov`, `test_affix_lookup`, `test_beam_view` +52 more |
 | `undo` | direct | `test_undo` | 39: `test_acoustic_fov`, `test_affix_lookup`, `test_beam_view` +36 more |
 | `update` | direct | `test_update` | 36: `test_acoustic_fov`, `test_affix_lookup`, `test_bridge_pages` +33 more |
-| `workload` | direct | `test_acoustic_fov`, `test_run_plan`, `test_workload` | 36: `test_affix_lookup`, `test_bridge_pages`, `test_bridge_pages_matlab` +33 more |
-| `yamlio` | direct | `test_bridge_pages_matlab (matlab)`, `test_calibration_plots`, `test_equipment`, `test_equipment_editor`, `test_equipment_page`, `test_fsio` +9 more | 60: `test_acoustic_fov`, `test_affix_lookup`, `test_beam_model` +57 more |
+| `workload` | direct | `test_acoustic_fov`, `test_carbon`, `test_run_plan`, `test_workload` | 36: `test_affix_lookup`, `test_bridge_pages`, `test_bridge_pages_matlab` +33 more |
+| `yamlio` | direct | `test_bridge_pages_matlab (matlab)`, `test_calibration_plots`, `test_equipment`, `test_equipment_editor`, `test_equipment_page`, `test_fsio` +9 more | 61: `test_acoustic_fov`, `test_affix_lookup`, `test_beam_model` +58 more |
 
 ## Test classes and their levels
 
@@ -1017,7 +1019,7 @@ A pytest file counts as direct when it imports the module, indirect when it impo
 | `test_head_preprocessing` | unit | 7 |
 | `test_helper` | unit | 14 |
 | `test_heuristic_candidate` | unit | 2 |
-| `test_hpc_job_report` | slurm_live, unit | 1 |
+| `test_hpc_job_report` | slurm_live, unit | 2 |
 | `test_hpc_job_triage` | unit | 2 |
 | `test_hpc_scratch` | unit | 1 |
 | `test_hpc_submit` | unit | 5 |
@@ -1109,7 +1111,7 @@ A pytest file counts as direct when it imports the module, indirect when it impo
 | `test_thermal_dose` | unit | 1 |
 | `test_thermal_grid_setup_transducers` | unit | 2 |
 | `test_thermal_overlap_terms` | unit | 2 |
-| `test_thermal_parameters` | unit | 2 |
+| `test_thermal_parameters` | unit | 3 |
 | `test_thermal_plane_frames` | unit | 1 |
 | `test_thermal_probe_index` | unit | 1 |
 | `test_thermal_schedule` | unit | 4 |
