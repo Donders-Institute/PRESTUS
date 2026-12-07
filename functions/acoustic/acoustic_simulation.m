@@ -88,7 +88,31 @@ if show_sim && ~cpp_backend && live_view('enabled', parameters)
     if ~parameters.simulation.interactive && ~isfield(input_args, 'PlotFreq')
         input_args.PlotFreq = max(10, ceil(kgrid.Nt / 100));
     end
-    live_timer = live_view('watch', parameters, 'acoustic');
+    % The timer reads k-Wave's plotted array (not its rendering) and saves it
+    % as a data frame, drawn by the Nexus in mm with a fixed pressure scale
+    % (k-Wave's PlotScale). Without simulation.interactive, k-Wave's figure
+    % and progress bar stay off screen.
+    p_amp = parameters.transducer(1).(parameters.transducer(1).type).elem_p_amp(1);
+    live_meta = struct('quantity', 'pressure', 'units', 'MPa', 'label', 'Pressure now', ...
+        'scale', 1e-6, 'clim', [-1, 1] * p_amp * 1e-6, 'markers', struct(), ...
+        'hide', ~parameters.simulation.interactive);
+    if numel(parameters.grid.dims) == 2 && isfield(parameters.grid, 'axisymmetric') && ...
+            parameters.grid.axisymmetric == 1
+        live_meta.layout = 'axisymmetric';        % k-Wave x axial, y radial
+        live_meta.spacing_mm = [kgrid.dy, kgrid.dx] * 1e3;
+    elseif kgrid.dim == 2
+        live_meta.layout = '2d';
+        live_meta.spacing_mm = [kgrid.dx, kgrid.dy] * 1e3;
+    else
+        live_meta.layout = '3d';                  % the x-z plane through the grid centre
+        live_meta.spacing_mm = [kgrid.dx, kgrid.dz] * 1e3;
+    end
+    if live_meta.hide
+        fig_visible = get(groot, 'DefaultFigureVisible');
+        set(groot, 'DefaultFigureVisible', 'off');
+        restore_visible = onCleanup(@() set(groot, 'DefaultFigureVisible', fig_visible)); %#ok<NASGU>
+    end
+    live_timer = live_view('watch', parameters, 'acoustic', live_meta);
     stop_live = onCleanup(@() live_view('stop', parameters, live_timer)); %#ok<NASGU>
 end
 

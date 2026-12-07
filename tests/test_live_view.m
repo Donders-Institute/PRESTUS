@@ -4,7 +4,9 @@ classdef (SharedTestFixtures = {prestus_paths}, TestTags = {'unit'}) test_live_v
 % The 'watch' timer first fires before k-Wave opens its figure, and 'stop' runs after k-Wave
 % closed it: with no figure open, neither may throw (a throwing timer callback stops the timer,
 % so no frame is ever saved). With a figure open, 'stop' saves its last frame as a PNG; a
-% waitbar alone is not a frame (negative control). No k-Wave run.
+% waitbar alone is not a frame (negative control). With a layout ('data mode'), the plotted
+% array is read from the figure's image in each k-Wave layout and saved as a data frame; after
+% k-Wave closed its figure, 'stop' writes the last plane read. No k-Wave run.
 %
 % Run with:   results = runtests('tests/test_live_view.m');
 
@@ -65,6 +67,60 @@ classdef (SharedTestFixtures = {prestus_paths}, TestTags = {'unit'}) test_live_v
             tc.verifyFalse(isfile(tc.frame()));
             close(w);
         end
+    end
+
+    methods (Test)
+        function data_mode_reads_the_plotted_array(tc, layout)
+            % k-Wave plots imagesc(y, x, p): the frame is read from CData in each
+            % layout, scaled, as a data frame; no PNG
+            c = reshape(1:12, 4, 3);                      % rows: k-Wave x
+            f = figure('Visible', 'off');
+            switch layout
+                case 'axisymmetric'
+                    imagesc(c); expected = [flipud(c(:, 2:end).'); c.'];
+                case '2d'
+                    imagesc(c); expected = c;
+                case '3d'                                 % planeplot: x-z plane is subplot 2
+                    subplot(2, 2, 1); imagesc(-c);
+                    subplot(2, 2, 2); imagesc(c);
+                    subplot(2, 2, 3); imagesc(-c);
+                    expected = c;
+            end
+            meta = struct('quantity', 'pressure', 'units', 'MPa', 'scale', 1e-6, ...
+                'spacing_mm', [0.5 1], 'layout', layout, 'clim', [-1 1], 'hide', 1);
+            t = live_view('watch', tc.params, 'acoustic', meta);
+            live_view('stop', tc.params, t);
+            js = fullfile(tc.params.io.dir_output, 'live', 'acoustic_sub-001.json');
+            tc.verifyTrue(isfile(js));
+            tc.verifyFalse(isfile(tc.frame()), 'data mode writes no PNG');
+            m = jsondecode(fileread(js));
+            tc.verifyEqual(m.shape(:).', size(expected));
+            tc.verifyFalse(isfield(m, 'layout') || isfield(m, 'scale') || isfield(m, 'hide'));
+            fid = fopen(fullfile(fileparts(js), m.data), 'r', 'ieee-le');
+            got = fread(fid, Inf, 'single'); fclose(fid);
+            tc.verifyEqual(reshape(got, size(expected)), expected * 1e-6, 'RelTol', 1e-6);
+            close(f);
+        end
+
+        function data_mode_stop_keeps_the_last_plane(tc)
+            % k-Wave closes its figure before 'stop': the last plane read is written
+            f = figure('Visible', 'off');
+            imagesc(magic(4));
+            meta = struct('quantity', 'pressure', 'units', 'MPa', 'scale', 1, ...
+                'spacing_mm', [1 1], 'layout', '2d');
+            t = live_view('watch', tc.params, 'acoustic', meta);
+            feval(t.TimerFcn, t, []);                     % one tick while the figure is open
+            close(f);
+            live_view('stop', tc.params, t);
+            js = fullfile(tc.params.io.dir_output, 'live', 'acoustic_sub-001.json');
+            tc.verifyTrue(isfile(js));
+            m = jsondecode(fileread(js));
+            tc.verifyEqual(m.max, 16);
+        end
+    end
+
+    properties (TestParameter)
+        layout = {'axisymmetric', '2d', '3d'}
     end
 
     methods

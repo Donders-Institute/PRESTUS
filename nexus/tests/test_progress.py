@@ -597,3 +597,21 @@ def test_data_frame_drawn_in_the_live_view(page, tmp_path, order):
     assert curve_ax.get_position().x0 > field_ax.get_position().x1    # beside it: full height kept
     assert curve_ax.get_ylabel() == "peak [°C]"
     assert "Temperature" in view.caption.text()
+
+
+@pytest.mark.parametrize("clim, expected", [([-2.0, 2.0], (-2.0, 2.0)),      # fixed scale kept
+                                            (None, (-0.5, 0.5)),              # else symmetric data range
+                                            ([1.0, 1.0], (-0.5, 0.5))])       # invalid: ignored
+def test_pressure_frame_colour_limits(clim, expected):
+    np = pytest.importorskip("numpy")
+    from PyQt6.QtWidgets import QApplication
+    app = QApplication.instance() or QApplication([])  # noqa: F841
+    from prestus_nexus.ui.live_field import FieldCanvas
+    meta = {"quantity": "pressure", "units": "MPa", "spacing_mm": [0.5, 1.0]}
+    if clim is not None:
+        meta["clim"] = clim
+    canvas = FieldCanvas()
+    canvas.draw_frame(meta, np.array([[-0.5, 0.2], [0.1, 0.4]], dtype="<f4"))
+    im = canvas.figure.axes[0].images[0]
+    assert im.get_clim() == pytest.approx(expected)
+    assert im.get_extent() == pytest.approx((0, 1.0, 2.0, 0))        # mm, from spacing_mm
