@@ -436,6 +436,10 @@ placement:
     mask_radius_mm: 2         # Radius of the spherical target mask [mm].
     skin_smoothing_iterations: 2  # Taubin smoothing passes on the skin surface before the criteria
                               # are computed (PlanTUS >= 2.0; 0 = raw SimNIBS surface).
+    hemisphere: ''            # Side of the midline the transducer must sit on: '' = no restriction,
+                              # 'target' = the target's side, 'left' | 'right' = that side (use these for
+                              # targets near the midline). Plane from m2m eeg_positions/Fiducials.csv.
+    hemisphere_margin_mm: 0   # Minimum distance of the transducer vertex from the midline plane [mm].
     vertex: []                # 0-based skin vertex to place on the maps of an earlier run in the
                               # placement run folder, without recomputing them (set by the Nexus
                               # PlanTUS page). [] = compute the maps and place the optimum.

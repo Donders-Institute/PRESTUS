@@ -9,6 +9,7 @@ both modes produce the same outputs.
 """
 
 import os
+import csv
 import math
 
 import numpy as np
@@ -27,6 +28,13 @@ BONE_LABELS = (4, 7, 8)          # bone, compact bone, spongy bone
 INTRACRANIAL_LABELS = (1, 2, 3)  # WM, GM, CSF
 SKULL_THICKNESS_DEPTH_MM = 50.0  # ray length from the skin
 SKULL_THICKNESS_STEP_MM = 0.25   # sampling step along the ray
+
+# Hemisphere restriction (placement.plantus.hemisphere)
+FIDUCIALS_RELPATH = os.path.join("eeg_positions", "Fiducials.csv")  # in the m2m folder
+# hemisphere 'target' stops when the target centre lies closer than this to
+# the midline plane: the plane is only as accurate as the warped fiducials,
+# so the side is not reliable there and must be named ('left'/'right').
+MIDLINE_AMBIGUOUS_MM = 3.0
 
 
 # ---------------------------------------------------------------------------
@@ -103,6 +111,10 @@ def read_config(cfg):
         "connectome_wb_path":  str(cfg.get("connectome_wb_path", "") or "").strip(),
         # PlanTUS >= 2.0 only (Taubin passes on the skin surface; 0 = raw mesh)
         "skin_smoothing_iterations": int(cfg.get("skin_smoothing_iterations", 2) or 0),
+        # Side of the midline the transducer must sit on: '' (no restriction),
+        # 'target' (the target's side), 'left' or 'right'
+        "hemisphere":          hemisphere_mode(cfg.get("hemisphere", "")),
+        "hemisphere_margin_mm": float(cfg.get("hemisphere_margin_mm", 0.0) or 0.0),
     }
     s["optimal_distance"] = float(cfg.get(
         "optimal_distance", (s["min_distance"] + s["max_distance"]) / 2))
@@ -322,7 +334,10 @@ def vertex_summary(m, s, score, vertex):
                      f"(rank {rank} of {n_eligible} eligible)")
     else:
         reasons = []
-        if m["avoidance"][vertex] == 0:
+        side_ok = m.get("hemisphere_ok")
+        if side_ok is not None and side_ok[vertex] == 0:
+            reasons.append("on the wrong side of the midline (placement.plantus.hemisphere)")
+        elif m["avoidance"][vertex] == 0:
             reasons.append("in the avoidance mask (eyes, ears, air cavities)")
         if d < s["min_distance"] or d > s["max_distance"]:
             reasons.append("outside the distance window")
@@ -426,6 +441,158 @@ def mesh_to_surface(PlanTUS, mesh_path, tags, name, output_path, smoothing=0):
         PlanTUS.convert_simnibs_mesh_to_surface(mesh_path, tags, name, output_path)
 
 
+# ---------------------------------------------------------------------------
+# Hemisphere restriction
+# ---------------------------------------------------------------------------
+
+def hemisphere_mode(value):
+    """Normalise placement.plantus.hemisphere to '', 'target', 'left' or 'right'."""
+    if value is None or value is False:
+        return ""
+    mode = str(value).strip().strip("'\"").strip().lower()
+    if mode in ("", "off", "none", "0", "false", "[]"):
+        return ""
+    if mode in ("target", "ipsilateral"):
+        return "target"
+    if mode in ("left", "right"):
+        return mode
+    raise ValueError(f"placement.plantus.hemisphere = {value!r}: use '' (off), "
+                     "'target', 'left' or 'right'.")
+
+
+def read_fiducials(m2m_dir):
+    """Return {name: xyz} from m2m_dir/eeg_positions/Fiducials.csv (subject mm).
+
+    SimNIBS writes one 'Fiducial,x,y,z,<name>' row per landmark (Nz, Iz, LPA,
+    RPA), warped from MNI by charm. Rows are read by name, not position.
+    """
+    path = os.path.join(m2m_dir, FIDUCIALS_RELPATH)
+    if not os.path.isfile(path):
+        raise FileNotFoundError(
+            f"{path} not found: the hemisphere restriction needs the SimNIBS "
+            "fiducials (run charm, which writes eeg_positions/).")
+    fids = {}
+    with open(path, newline="") as fh:
+        for row in csv.reader(fh):
+            if len(row) >= 5 and row[0].strip() == "Fiducial":
+                fids[row[-1].strip()] = np.array([float(v) for v in row[1:4]])
+    missing = [k for k in ("Nz", "Iz", "LPA", "RPA") if k not in fids]
+    if missing:
+        raise ValueError(f"{path} lacks fiducial(s) {', '.join(missing)}.")
+    return fids
+
+
+def midsagittal_plane(fids):
+    """Return (origin, normal) of the midline plane from the fiducials.
+
+    The plane contains the nasion-inion axis; its normal is the LPA->RPA
+    direction made orthogonal to that axis, so it points to the subject's
+    right whatever the orientation of the image axes. The ear axis sets the
+    roll of the plane over ~150 mm, where a plane through three midline
+    points would rest on the ~10 mm between the ear midpoint and the
+    nasion-inion line. Origin: halfway between the nasion-inion midpoint and
+    the ear midpoint.
+    """
+    ap = fids["Nz"] - fids["Iz"]
+    ap = ap / np.linalg.norm(ap)
+    lr = fids["RPA"] - fids["LPA"]
+    normal = lr - np.dot(lr, ap) * ap
+    norm = np.linalg.norm(normal)
+    if norm < 1e-6:
+        raise ValueError("Fiducials are degenerate: LPA->RPA is parallel to Nz->Iz.")
+    normal = normal / norm
+    origin = 0.5 * ((fids["Nz"] + fids["Iz"]) / 2 + (fids["LPA"] + fids["RPA"]) / 2)
+    return origin, normal
+
+
+def hemisphere_side(mode, target_side_mm):
+    """Return +1 (right) or -1 (left): the side the transducer must sit on.
+
+    target_side_mm is the target centre's signed distance from the midline
+    plane (positive = right). Raises if mode is 'target' and the target lies
+    within MIDLINE_AMBIGUOUS_MM of the plane.
+    """
+    if mode == "right":
+        return 1.0
+    if mode == "left":
+        return -1.0
+    if abs(target_side_mm) < MIDLINE_AMBIGUOUS_MM:
+        raise ValueError(
+            f"The target centre lies {target_side_mm:+.1f} mm from the midline plane "
+            f"(within {MIDLINE_AMBIGUOUS_MM:g} mm), so its side is not reliable. Set "
+            "placement.plantus.hemisphere to 'left' or 'right' instead of 'target'.")
+    return float(np.sign(target_side_mm))
+
+
+def hemisphere_restriction(coords, target_center, m2m_dir, s, log=None):
+    """Per-vertex 1/0: 1 where a skin vertex lies on the required side.
+
+    A vertex qualifies when its signed distance from the midline plane, on the
+    required side, exceeds placement.plantus.hemisphere_margin_mm (0 = any
+    distance on that side; a positive margin keeps it further from the
+    midline). The beam's straight path from such a vertex to a target on the
+    same side stays on that side up to the focus.
+    """
+    origin, normal = midsagittal_plane(read_fiducials(m2m_dir))
+    signed = (np.atleast_2d(np.asarray(coords, dtype=float)) - origin) @ normal
+    target_side_mm = float((np.ravel(np.asarray(target_center, dtype=float)) - origin) @ normal)
+    side = hemisphere_side(s["hemisphere"], target_side_mm)
+    margin = s.get("hemisphere_margin_mm", 0.0)
+    ok = (side * signed > margin).astype(float)
+    if log is not None:
+        name = "right" if side > 0 else "left"
+        log(f"Hemisphere restriction: transducer on the {name} "
+            f"(placement.plantus.hemisphere = '{s['hemisphere']}', margin {margin:g} mm); "
+            f"target centre {target_side_mm:+.1f} mm from the midline (+ = right); "
+            f"{int(ok.sum())} / {len(ok)} skin vertices on that side.")
+        if side * target_side_mm < 0:
+            log(f"Warning: the target centre lies on the other side of the midline "
+                f"({target_side_mm:+.1f} mm); the beam will cross it to reach the target.")
+    return ok
+
+
+def _restrict_avoidance(PlanTUS, output_path, keep, log):
+    """Multiply avoidance_skin.func.gii by keep (0/1) in place.
+
+    All later maps are masked with this file and the score reads it, so
+    vertices with keep == 0 are excluded everywhere: maps, scoring, the
+    vertex summary and plantus_metrics.mat.
+    """
+    import nibabel as nib
+
+    path = output_path + "/avoidance_skin.func.gii"
+    if os.path.isfile(path):
+        img = nib.load(path)
+        darray = img.darrays[0]
+        darray.data = (np.asarray(darray.data, dtype=float) * keep).astype(darray.data.dtype)
+        nib.save(img, path)
+    else:
+        log("Warning: avoidance mask not found; the hemisphere restriction is "
+            "the only exclusion.")
+        PlanTUS.create_metric_from_pseudo_nifti(
+            "avoidance", keep, output_path + "/skin.surf.gii")
+        PlanTUS.add_structure_information(path, "CORTEX_LEFT")
+
+
+def check_vertex_hemisphere(output_path, mesh_path, vertex, s):
+    """Errors (list of str) if a chosen vertex is on the wrong side of the midline.
+
+    Used where a vertex is placed directly (placement.plantus.vertex, the
+    Workbench pick), which bypasses the avoidance mask.
+    """
+    if not s.get("hemisphere"):
+        return []
+    d = scipy.io.loadmat(os.path.join(output_path, METRICS_FILENAME),
+                         variable_names=["skin_coordinates", "target_center"])
+    ok = hemisphere_restriction(d["skin_coordinates"][vertex], d["target_center"],
+                                os.path.dirname(mesh_path), s)
+    if ok[0]:
+        return []
+    return [f"Vertex {vertex} lies on the wrong side of the midline for "
+            f"placement.plantus.hemisphere = '{s['hemisphere']}' "
+            f"(margin {s.get('hemisphere_margin_mm', 0.0):g} mm)."]
+
+
 def compute_metrics(PlanTUS, mesh_path, mask_path, output_path, s, log):
     """Run PlanTUS steps 2–4 and write the metric maps into output_path.
 
@@ -450,6 +617,14 @@ def compute_metrics(PlanTUS, mesh_path, mask_path, output_path, s, log):
 
     log("Computing skin-to-target metrics...")
     target_center = PlanTUS.roi_center_of_gravity(mask_path)
+
+    # Before any map is masked with avoidance_skin.func.gii
+    hemisphere_ok = None
+    if s.get("hemisphere"):
+        skin_xyz, _ = PlanTUS.compute_surface_metrics(output_path + "/skin.surf.gii")
+        hemisphere_ok = hemisphere_restriction(
+            skin_xyz, target_center, os.path.dirname(mesh_path), s, log)
+        _restrict_avoidance(PlanTUS, output_path, hemisphere_ok, log)
 
     distances = PlanTUS.distance_between_surface_and_point(
         output_path + "/skin.surf.gii", target_center)
@@ -515,6 +690,8 @@ def compute_metrics(PlanTUS, mesh_path, mask_path, output_path, s, log):
     else:
         log("Warning: avoidance mask not found, using all-ones (no exclusion).")
         avoidance = np.ones(len(skin_coordinates))
+    if hemisphere_ok is None:
+        hemisphere_ok = np.ones(len(skin_coordinates))
 
     return {
         "skin_coordinates":          np.asarray(skin_coordinates, dtype=float),
@@ -528,6 +705,9 @@ def compute_metrics(PlanTUS, mesh_path, mask_path, output_path, s, log):
         "skin_skull_angles":         np.asarray(skull_angles, dtype=float),
         "skull_thickness":           np.asarray(thickness, dtype=float),
         "avoidance":                 np.asarray(avoidance, dtype=float),
+        # 1 = on the side placement.plantus.hemisphere requires (all 1 when off);
+        # already folded into avoidance
+        "hemisphere_ok":             np.asarray(hemisphere_ok, dtype=float),
     }
 
 
