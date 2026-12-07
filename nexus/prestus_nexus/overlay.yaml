@@ -671,10 +671,11 @@ extra:
     help: "Rise (= fall) duration of the amplitude ramp at the start and end of each pulse [s]; 0 = rectangular pulse. Scales the pulse-average intensity (Ipa = factor × Itp), the heat of every pulse, and the emitted power behind TIC by the same factor; needs 2 × ramp ≤ PD."
   timing.pulse_ramp_shape:
     kind: str
-    default: linear
+    default: tukey
     choices: [linear, tukey]
     unit: ''              # not a duration (timing.* defaults to s)
-    help: "Shape of the pulse ramp: 'linear' or 'tukey' (raised cosine)."
+    visible_if: {key: timing.pulse_ramp_dur, not_in: [0, 0.0, '', null, []]}   # shown with a ramp only
+    help: "Shape of the pulse ramp: 'tukey' (raised cosine, default) or 'linear'. Used only when timing.pulse_ramp_dur > 0."
   transducer.annular.elem_phase_rad:
     kind: numbers
     default: []

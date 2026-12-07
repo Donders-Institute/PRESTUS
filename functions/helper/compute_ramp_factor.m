@@ -15,7 +15,7 @@ function f = compute_ramp_factor(pd, ramp_dur, shape)
 % Input:
 %   pd       - pulse duration [s]
 %   ramp_dur - rise (= fall) ramp duration [s]; must satisfy 2*ramp_dur <= pd
-%   shape    - 'linear' or 'tukey'
+%   shape    - 'tukey' (default) or 'linear'
 %
 % Output:
 %   f        - ISPPA/ISPTP factor in (0, 1]; = 1 when ramp_dur = 0
@@ -23,7 +23,7 @@ function f = compute_ramp_factor(pd, ramp_dur, shape)
 arguments
     pd       (1,1) double {mustBePositive}
     ramp_dur (1,1) double {mustBeNonnegative} = 0
-    shape    (1,1) string {mustBeMember(shape, ["linear","tukey"])} = "linear"
+    shape    (1,1) string {mustBeMember(shape, ["linear","tukey"])} = "tukey"
 end
 
 if ramp_dur == 0

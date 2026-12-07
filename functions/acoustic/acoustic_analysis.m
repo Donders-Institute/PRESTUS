@@ -107,8 +107,8 @@ end
     if timing_has_pd
         ramp_f = 1;
         if isfield(parameters.timing, 'pulse_ramp_dur') && parameters.timing.pulse_ramp_dur > 0
-            ramp_shape = "linear";
-            if isfield(parameters.timing, 'pulse_ramp_shape')
+            ramp_shape = "tukey";                  % default shape (overlay.yaml extra)
+            if isfield(parameters.timing, 'pulse_ramp_shape') && ~isempty(parameters.timing.pulse_ramp_shape)
                 ramp_shape = string(parameters.timing.pulse_ramp_shape);
             end
             ramp_f = compute_ramp_factor(parameters.timing.pd, ...

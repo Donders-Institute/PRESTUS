@@ -89,7 +89,11 @@ classdef (SharedTestFixtures = {prestus_paths}, TestTags = {'unit'}) test_report
             [~, flat] = compute_tic(p, tr, 20);
             p.timing.pulse_ramp_dur = 0.004;
             [~, ramped] = compute_tic(p, tr, 20);
-            tc.verifyEqual(ramped.W0_mW, flat.W0_mW * compute_ramp_factor(0.02, 0.004, 'linear'), 'RelTol', 1e-12);
+            tc.verifyEqual(ramped.W0_mW, flat.W0_mW * compute_ramp_factor(0.02, 0.004, 'tukey'), 'RelTol', 1e-12);   % no shape set: tukey
+            p.timing.pulse_ramp_shape = 'linear';
+            [~, lin] = compute_tic(p, tr, 20);
+            tc.verifyEqual(lin.W0_mW, flat.W0_mW * compute_ramp_factor(0.02, 0.004, 'linear'), 'RelTol', 1e-12);
+            p.timing = rmfield(p.timing, 'pulse_ramp_shape');
             tr.annular = rmfield(tr.annular, 'elem_p_amp');
             [~, fb_flat] = compute_tic(rmfield(p, 'timing'), tr, 20);
             [~, fb_ramp] = compute_tic(p, tr, 20);

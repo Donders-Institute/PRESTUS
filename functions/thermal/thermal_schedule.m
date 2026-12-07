@@ -363,7 +363,7 @@ end
 % Ramps shape both the pulse-average weights and the interference heat of
 % overlapping pulses; the weights are divided by the Ipa factor that
 % ACOUSTIC_ANALYSIS applies later (the ramp factor of timing.pd)
-ramp_dur = 0;  ramp_shape = 'linear';
+ramp_dur = 0;  ramp_shape = 'tukey';
 if isfield(timing, 'pulse_ramp_dur') && ~isempty(timing.pulse_ramp_dur), ramp_dur = timing.pulse_ramp_dur; end
 if isfield(timing, 'pulse_ramp_shape') && ~isempty(timing.pulse_ramp_shape), ramp_shape = lower(char(timing.pulse_ramp_shape)); end
 ipa_scale = 1;

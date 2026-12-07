@@ -93,6 +93,19 @@ classdef (SharedTestFixtures = {prestus_paths}, TestTags = {'unit'}) test_therma
             end
         end
 
+        function test_ramp_shape_default_is_tukey(tc)
+            % timing.pulse_ramp_shape missing or empty: tukey, as the Nexus default
+            % (overlay.yaml) and COMPUTE_RAMP_FACTOR's own default; 'linear' still differs
+            b = tc.base;
+            b.timing.pulse_ramp_dur = 0.004;
+            tc.verifyEqual(thermal_parameters(b, true).ramp_eta, compute_ramp_factor(0.02, 0.004, 'tukey'), 'AbsTol', 1e-12);
+            tc.verifyEqual(compute_ramp_factor(0.02, 0.004), compute_ramp_factor(0.02, 0.004, 'tukey'));
+            b.timing.pulse_ramp_shape = '';
+            tc.verifyEqual(thermal_parameters(b, true).ramp_eta, compute_ramp_factor(0.02, 0.004, 'tukey'), 'AbsTol', 1e-12);
+            b.timing.pulse_ramp_shape = 'linear';
+            tc.verifyNotEqual(thermal_parameters(b, true).ramp_eta, compute_ramp_factor(0.02, 0.004, 'tukey'));
+        end
+
         function test_no_ramp_is_rectangular(tc)
             p = thermal_parameters(tc.base, true);
             tc.verifyEqual(p.ramp_eta, 1);

@@ -218,7 +218,7 @@ The run table is the study manifest (`study.manifest`; [Study setup](doc_group_s
 
 ## Timing Diagram and TUS Calculator
 
-The *Sonication protocol* card draws the protocol from `timing.*` and writes back what you change in it: drag an edge, or click it and type a duration (`20 ms`, `500 µs`; the PRI also takes a frequency, `5 Hz`). Dragged values snap to two significant digits.
+The *Sonication protocol* card draws the protocol from `timing.*` and writes back what you change in it: drag an edge, or click it and type a duration (`20 ms`, `500 µs`; the PRI also takes a frequency, `5 Hz`). Dragged values snap to two significant digits. A pulse ramp (`timing.pulse_ramp_dur` > 0) is drawn in every lane where a pulse is wide enough to show it; the ramp shape field appears only then. With several transducers in async coupling, the *Firing schedule* lane shows a snapshot, the start of the protocol, and says how long the whole protocol lasts.
 
 ![Nexus Sonication tab with the sonication timing diagram](https://github.com/jkosciessa/PRESTUS_bin/raw/main/img/nexus_simulation-timing_screenshot.png)
 

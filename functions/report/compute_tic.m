@@ -137,7 +137,7 @@ function f = local_ramp_factor(p)
     if ~isnumeric(r) || ~isscalar(r) || ~(r > 0)
         return
     end
-    shape = "linear";
+    shape = "tukey";                           % default shape, as ACOUSTIC_ANALYSIS
     if isfield(p.timing, 'pulse_ramp_shape') && ~isempty(p.timing.pulse_ramp_shape)
         shape = string(p.timing.pulse_ramp_shape);
     end

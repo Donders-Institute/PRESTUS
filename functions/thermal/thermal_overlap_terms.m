@@ -60,7 +60,7 @@ function ov = thermal_overlap_terms(sched, source_freq, source_tx, phase_model, 
 %     pulse   [K x 1] struct: wa, wb, wab (pulse-average weights, already divided
 %             by IpaScale), t_union [s] (combined pulse duration), cross_eta
 %   opts.RampDur   - ramp per pulse edge [s] (timing.pulse_ramp_dur; default 0)
-%   opts.RampShape - 'linear' or 'tukey' (timing.pulse_ramp_shape)
+%   opts.RampShape - 'tukey' (default) or 'linear' (timing.pulse_ramp_shape)
 %   opts.IpaScale  - factor ACOUSTIC_ANALYSIS later applies to Ipa (the ramp factor
 %                    of timing.pd, COMPUTE_RAMP_FACTOR); the weights are divided by it
 %
@@ -72,7 +72,7 @@ arguments
     source_tx    (1,:) double
     phase_model  (1,:) char {mustBeMember(phase_model, {'clock', 'burst'})}
     opts.RampDur   (1,1) double {mustBeNonnegative} = 0
-    opts.RampShape (1,:) char {mustBeMember(opts.RampShape, {'linear', 'tukey'})} = 'linear'
+    opts.RampShape (1,:) char {mustBeMember(opts.RampShape, {'linear', 'tukey'})} = 'tukey'
     opts.IpaScale  (1,1) double {mustBePositive} = 1
 end
 

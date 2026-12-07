@@ -20,7 +20,7 @@ function params_thermal = thermal_parameters(parameters, silent)
 %                timing.post_pt_timestep [s], timing.post_ptri_dur [s],
 %                timing.equal_step_duration; optional pulse ramp:
 %                timing.pulse_ramp_dur [s] per edge, inside PD (default 0),
-%                timing.pulse_ramp_shape ('linear' | 'tukey')
+%                timing.pulse_ramp_shape ('tukey' (default) | 'linear')
 %   silent    - suppress console summary printout (optional, default: false)
 %
 % Output:
@@ -96,7 +96,7 @@ end
 % course within a pulse is not resolved.
 
 ramp_dur   = 0;
-ramp_shape = 'linear';
+ramp_shape = 'tukey';                       % default shape when timing.pulse_ramp_shape is not set
 if isfield(timing, 'pulse_ramp_dur') && ~isempty(timing.pulse_ramp_dur), ramp_dur = timing.pulse_ramp_dur; end
 if isfield(timing, 'pulse_ramp_shape') && ~isempty(timing.pulse_ramp_shape), ramp_shape = lower(char(timing.pulse_ramp_shape)); end
 

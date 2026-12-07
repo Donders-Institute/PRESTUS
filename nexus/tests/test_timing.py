@@ -1,6 +1,7 @@
 """Protocol maths and the TUS calculator settings exchange."""
 
 import json
+import math
 
 import pytest
 
@@ -144,7 +145,18 @@ def test_timing_fields_fold_under_the_diagram(schema, tmp_path):
     rows = {r.node.path: r for r in page.rows}
     page.refresh()
     assert all(rows[k].block.isHidden() for k in ("timing.pd", "timing.pri", "timing.ptrd"))
-    assert not rows["timing.pulse_ramp_shape"].block.isHidden()          # not set in the diagram
+    # the ramp duration is always a field (it switches the ramp on); its shape only with a ramp
+    assert not rows["timing.pulse_ramp_dur"].block.isHidden()
+    assert rows["timing.pulse_ramp_shape"].block.isHidden()
+    model.set("timing.pulse_ramp_dur", 0.004)
+    page.refresh()
+    assert not rows["timing.pulse_ramp_shape"].block.isHidden()
+    assert model.get("timing.pulse_ramp_shape") == "tukey"               # the default shape
+    model.set("timing.pulse_ramp_shape", "linear")
+    model.set("timing.pulse_ramp_dur", 0)                                # off again: hidden, value kept
+    page.refresh()
+    assert rows["timing.pulse_ramp_shape"].block.isHidden()
+    assert model.get("timing.pulse_ramp_shape") == "linear"
     w.timing_panel.fold_button.setChecked(True)
     assert not rows["timing.pd"].block.isHidden()
     w.timing_panel.fold_button.setChecked(False)
@@ -252,7 +264,8 @@ def test_async_lane_in_diagram(schema):
     d = panel.diagram
     assert d.sched is not None and d.sched.n == model.n_transducers and d.sched.mode == "pulses"
     assert d.height() == h_single + d._async_h()
-    assert d._async_h() == d.lh + 8 + 4 * d.ROW_H + 6 + d.lh + 10      # one row per transducer
+    snap = d.sched.is_snapshot(d.sched.cycle())                     # + the snapshot line
+    assert d._async_h() == int(d.lh + 8 + 4 * d.ROW_H + 6 + d.lh + 10) + (int(d.lh) if snap else 0)
     panel.show()
     app.processEvents()
     d.repaint()
@@ -261,3 +274,127 @@ def test_async_lane_in_diagram(schema):
     panel.refresh()
     assert "needs 4 × PD ≤ PRI" in panel.summary.text()
     panel.close()
+
+
+# ── pulse ramp: default shape, field visibility, and the drawn envelope ─────────────────
+
+def test_ramp_shape_default_and_visibility(schema):
+    """Tukey is the default shape; the shape field shows only while pulse_ramp_dur > 0
+    (every 'off' value hides it), and the duration field is always shown."""
+    from prestus_nexus.model import ConfigModel
+    m = ConfigModel(schema)
+    assert m.get("timing.pulse_ramp_shape") == "tukey"
+    assert tm.Protocol.from_model(lambda k: None).ramp_shape == "tukey"   # key missing
+    assert tm.Protocol().ramp_shape == "tukey"
+    for off in (0, 0.0, None, "", []):
+        m.set("timing.pulse_ramp_dur", off)
+        assert not m.is_visible("timing.pulse_ramp_shape"), off
+        assert m.is_visible("timing.pulse_ramp_dur"), off
+    for on in (0.001, 0.004, 1):
+        m.set("timing.pulse_ramp_dur", on)
+        assert m.is_visible("timing.pulse_ramp_shape"), on
+    from prestus_nexus.ui.timing_view import TimingPanel
+    assert "timing.pulse_ramp_dur" not in TimingPanel.FOLDED
+    assert "timing.pd" in TimingPanel.FOLDED
+
+
+@pytest.mark.parametrize("shape", ["linear", "tukey"])
+def test_envelope_shapes(shape):
+    """The ramp as thermal_parameters.m ramp_env: 0 at the edges, 1 on the plateau, the
+    shape's value at mid-ramp; no ramp (negative control): rectangular."""
+    pd, r = 0.05, 0.01
+    assert tm.envelope(0, pd, r, shape) == pytest.approx(0)
+    assert tm.envelope(pd, pd, r, shape) == pytest.approx(0)
+    assert tm.envelope(pd / 2, pd, r, shape) == 1
+    assert tm.envelope(r / 2, pd, r, shape) == pytest.approx(0.5)        # both shapes pass 0.5
+    assert tm.envelope(r / 4, pd, r, shape) == pytest.approx(0.25 if shape == "linear" else
+                                                             0.5 * (1 - math.cos(math.pi / 4)))
+    assert all(tm.envelope(t, pd, 0, shape) == 1 for t in (0, 0.001, pd / 2, pd))
+    assert tm.envelope(-0.001, pd, r, shape) == 0 and tm.envelope(pd + 1e-3, pd, r, shape) == 0
+
+
+_APP = None
+
+
+def _render(model):
+    """The timing diagram of ``model`` painted offscreen: (diagram, QImage)."""
+    import os
+    os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+    from PyQt6.QtWidgets import QApplication
+    global _APP                                  # a QApplication without a reference is collected
+    _APP = QApplication.instance() or QApplication([])
+    from prestus_nexus.ui.timing_view import TimingPanel
+    panel = TimingPanel(model)
+    d = panel.diagram
+    d.resize(900, d.height())
+    return d, d.grab().toImage()
+
+
+def _lane_profile(img, x_from: float, x_to: float, y_top: int, y_bot: int, colour) -> list[int]:
+    """Filled height (pixels of ``colour``) per column between x_from and x_to."""
+    from PyQt6.QtGui import QColor
+    want = QColor(colour).rgb()
+    out = []
+    for x in range(int(x_from), int(x_to)):
+        out.append(sum(1 for y in range(y_top, y_bot) if img.pixel(x, y) == want))
+    return out
+
+
+@pytest.mark.parametrize("mode", ["pulses", "trains", "custom", None])
+@pytest.mark.parametrize("ramp", [0.0, 0.01])
+def test_ramp_drawn_in_every_lane(schema, mode, ramp):
+    """With a ramp, the pulses of the firing schedule (async 'pulses'/'trains'/'custom') and
+    of the single-transducer diagram rise gradually: some columns of a pulse are partly
+    filled. Without a ramp (negative control) every pulse column is full or empty."""
+    pytest.importorskip("PyQt6")
+    from prestus_nexus.model import ConfigModel
+    from prestus_nexus.ui import style
+    m = ConfigModel(schema)
+    for k, v in {"timing.pd": 0.05, "timing.pri": 0.2, "timing.ptd": 0.4, "timing.ptri": 0.8,
+                 "timing.ptrd": 80, "timing.pulse_ramp_dur": ramp}.items():
+        m.set(k, v)
+    if mode is not None:
+        m.set("simulation.transducer_coupling", "async")
+        m.add_transducer()
+        m.set("timing.async_schedule", mode)
+        if mode == "custom":
+            m.set("transducer.timing_offset_s", 0.1, 1)
+    d, img = _render(m)
+    if mode is None:
+        assert d.sched is None
+        colour = style.active()["accent"]       # the pulse-train lane (lane 2)
+        y0, y1 = int(6 + d.LANE_H + d.lh + 8), int(6 + d.LANE_H + d.lh + 8 + d.wave_h)
+    else:
+        assert d.sched is not None and d.sched.mode == mode
+        colour = style.series(0)                 # T1's row of the firing schedule
+        lanes = 3
+        y0 = int(6 + lanes * d.LANE_H + d.lh + 8 + 2)
+        y1 = y0 + d.ROW_H - 5
+    x0 = 8 + d.label_w
+    cols = [h for h in _lane_profile(img, x0, x0 + 300, y0, y1, colour) if h > 0]
+    assert cols, "no pulse drawn"
+    full = max(cols)
+    partial = [h for h in cols if 0 < h < full - 1]
+    if ramp > 0:
+        assert partial, "ramped pulses drawn as blocks"
+    else:
+        assert not partial, "rectangular pulses drawn with a slope"
+
+
+def test_firing_schedule_marked_as_snapshot(schema):
+    """The firing schedule shows a window of a longer protocol: the schedule says so
+    (is_snapshot, total); a protocol that fits the window is not a snapshot."""
+    from prestus_nexus.model import ConfigModel
+    m = ConfigModel(schema)
+    for k, v in {"timing.pd": 0.05, "timing.pri": 0.2, "timing.ptd": 80, "timing.ptri": 80,
+                 "timing.ptrd": 80, "simulation.transducer_coupling": "async"}.items():
+        m.set(k, v)
+    m.add_transducer()
+    s = tm.AsyncSchedule.from_model(m)
+    t = s.cycle()
+    assert t == pytest.approx(0.4) and s.total() == pytest.approx(80 + 0.1)   # T2 starts PRI/2 later
+    assert s.is_snapshot(t)
+    for k, v in {"timing.pri": 0, "timing.ptd": 0, "timing.ptri": 0, "timing.ptrd": 0}.items():
+        m.set(k, v)                              # one pulse each: the window is the protocol
+    s = tm.AsyncSchedule.from_model(m)
+    assert not s.is_snapshot(s.cycle())

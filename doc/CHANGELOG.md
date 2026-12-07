@@ -389,7 +389,7 @@ Results from v0.6.x change if your runs used any of the following. Fixes to feat
     - Lower memory use for CW sources on `matlab_cpu` / `matlab_gpu`, also on axisymmetric grids
     - Axial-profile plot with tissue bands and the free-water O'Neil and k-Wave profiles; CSV gains `freewater_oneil_Wcm2` / `freewater_kwave_Wcm2`
     - Time reversal (`time_reversal.enabled`, *draft*): one reverse simulation per target gives refocusing phases, aberration metrics, and a ranking of candidate poses; `placement_search.jitter_mm` takes several distances, and `jitter_mode: scalp` slides the pose over the scalp and re-seats it; candidate poses keep `placement.skin_gap_mm` (heuristic, MNI, PlanTUS, TUS_entry) or the planned pose's gap
-    - Pulse amplitude ramps in thermal simulations (`timing.pulse_ramp_dur`, `timing.pulse_ramp_shape`: `linear` | `tukey`)
+    - Pulse amplitude ramps in thermal simulations (`timing.pulse_ramp_dur`, `timing.pulse_ramp_shape`: `tukey` (default) | `linear`)
     - New thermal metrics `riseT37_brain` / `riseT37_skull` / `riseT37_skin` (rise from 37 °C); new output columns `MI` (free water) and `Psptp`
     - ⚠️ **Fixed:** MI was computed from peak positive pressure instead of peak rarefaction pressure (IEC 62359); rerun acoustic analysis to update MI
     - ⚠️ **Fixed:** simulation end time was derived from the maximum (bone) sound speed, ending about 1.9× too early before steady state; rerun head acoustic simulations

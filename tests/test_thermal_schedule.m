@@ -42,8 +42,8 @@ classdef (SharedTestFixtures = {prestus_paths}, TestTags = {'unit'}) test_therma
             s = thermal_schedule(p, 2);
             pt = thermal_parameters(p, true);
             eta = thermal_ramp_factors(pt, s);
-            tc.verifyEqual(eta, [compute_ramp_factor(0.02, 0.004, 'linear'), ...
-                                 compute_ramp_factor(0.05, 0.004, 'linear')], 'AbsTol', 1e-12);
+            tc.verifyEqual(eta, [compute_ramp_factor(0.02, 0.004, 'tukey'), ...       % no shape set: tukey
+                                 compute_ramp_factor(0.05, 0.004, 'tukey')], 'AbsTol', 1e-12);
             tc.verifyNotEqual(eta(1), eta(2));
             p0 = tc.base;
             tc.verifyEqual(thermal_ramp_factors(thermal_parameters(p0, true), thermal_schedule(p0, 2)), [1 1]);

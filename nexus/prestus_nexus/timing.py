@@ -44,6 +44,21 @@ _DIAMETER = "Diameter of transducer [mm]"
 _DEPTH = "Focal depth [mm]"
 
 
+def envelope(t: float, pd: float, ramp: float, shape: str = "tukey") -> float:
+    """Amplitude (0..1) of one pulse of duration pd at time t, with a rise (= fall) ramp of
+    ramp seconds ('tukey': raised cosine, else linear), as thermal_parameters.m ramp_env.
+    ramp <= 0: rectangular."""
+    if t < 0 or t > pd or pd <= 0:
+        return 0.0
+    r = min(ramp, pd / 2)
+    if r <= 0:
+        return 1.0
+    x = min(t, pd - t) / r
+    if x >= 1:
+        return 1.0
+    return 0.5 * (1 - math.cos(math.pi * x)) if shape == "tukey" else x
+
+
 def _num(v: Any) -> float:
     try:
         f = float(v)
@@ -60,12 +75,12 @@ class Protocol:
     ptri: float = 0.0
     ptrd: float = 0.0
     ramp: float = 0.0
-    ramp_shape: str = "linear"
+    ramp_shape: str = "tukey"
 
     @classmethod
     def from_model(cls, get) -> "Protocol":
         """get(path) -> value, e.g. ConfigModel.get."""
-        shape = get("timing.pulse_ramp_shape") or "linear"
+        shape = get("timing.pulse_ramp_shape") or "tukey"
         return cls(pd=_num(get("timing.pd")), pri=_num(get("timing.pri")), ptd=_num(get("timing.ptd")),
                    ptri=_num(get("timing.ptri")), ptrd=_num(get("timing.ptrd")),
                    ramp=_num(get("timing.pulse_ramp_dur")),
@@ -104,6 +119,10 @@ class Protocol:
     @property
     def duty_cycle_repetition(self) -> float:
         return self.ptd / self.ptri if self.has_repetition else 1.0
+
+    def envelope(self, t: float, pd: float | None = None) -> float:
+        """Amplitude of one of this protocol's pulses at t (another pulse duration: pd)."""
+        return envelope(t, self.pd if pd is None else pd, self.ramp, self.ramp_shape)
 
     @property
     def ramp_factor(self) -> float:
@@ -427,6 +446,14 @@ class AsyncSchedule:
                        for s in self.sources)
         total = max((s.offset + s.protocol.total_duration_s for s in self.sources), default=span)
         return min(span, total) if total > 0 else span
+
+    def total(self) -> float:
+        """End of the whole protocol: the last transducer's offset plus its protocol."""
+        return max((s.offset + s.protocol.total_duration_s for s in self.sources), default=0.0)
+
+    def is_snapshot(self, t_win: float) -> bool:
+        """True when the diagram's window shows only the start of a longer protocol."""
+        return self.total() > t_win * (1 + 1e-9)
 
     def blocks(self, i: int, t_win: float, max_blocks: int = 60) -> tuple[list[tuple[float, float]], str]:
         """On-blocks of transducer i within [0, t_win]: its pulses, or its trains when more
