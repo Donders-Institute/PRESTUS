@@ -11,7 +11,7 @@ from ..checks import check_value, placement_mode_status
 from ..model import TX, ConfigModel, is_empty
 from ..schema import Node
 from . import changed_dot, icons, style
-from .fields import CheckEditor, FieldEditor, display_text, make_editor
+from .fields import CheckEditor, FieldEditor, display_text, is_duration, make_editor
 from .transducer_panel import DevicePanel
 
 LABEL_WIDTH = 290       # label column of a wide card; narrower cards scale it down (label_width)
@@ -25,7 +25,7 @@ def _label_html(node: Node) -> str:
     import html
     import re
     name = labels.rich_label(node)
-    if not node.unit:
+    if not node.unit or is_duration(node):     # a duration's unit is the selector beside its field
         return name
     unit = html.escape(node.unit, quote=False)
     m = re.search(r"\(([^()]*)\)\s*$", name)

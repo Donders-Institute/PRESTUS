@@ -120,15 +120,25 @@ class Protocol:
     def duty_cycle_repetition(self) -> float:
         return self.ptd / self.ptri if self.has_repetition else 1.0
 
+    def ramp_fits(self, pd: float | None = None) -> bool:
+        """Rise + fall fit in the pulse (2 x ramp <= pd), as compute_ramp_factor.m requires."""
+        pd = self.pd if pd is None else pd
+        return self.ramp <= 0 or 2 * self.ramp <= pd * (1 + 1e-9)
+
     def envelope(self, t: float, pd: float | None = None) -> float:
-        """Amplitude of one of this protocol's pulses at t (another pulse duration: pd)."""
-        return envelope(t, self.pd if pd is None else pd, self.ramp, self.ramp_shape)
+        """Amplitude of one of this protocol's pulses at t (another pulse duration: pd).
+        A ramp that does not fit the pulse is not drawn: rectangular."""
+        pd = self.pd if pd is None else pd
+        return envelope(t, pd, self.ramp if self.ramp_fits(pd) else 0.0, self.ramp_shape)
 
     @property
     def ramp_factor(self) -> float:
-        """Isppa / Isptp for the ramped pulse (compute_ramp_factor.m)."""
+        """Isppa / Isptp for the ramped pulse (compute_ramp_factor.m); NaN when the ramp
+        does not fit the pulse."""
         if self.ramp <= 0 or self.pd <= 0:
             return 1.0
+        if not self.ramp_fits():
+            return math.nan
         k = 3 / 8 if self.ramp_shape == "tukey" else 1 / 3
         return (2 * k * self.ramp + max(0.0, self.pd - 2 * self.ramp)) / self.pd
 

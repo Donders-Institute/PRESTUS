@@ -171,6 +171,93 @@ class TextEditor(FieldEditor):
             self._commit()
 
 
+DURATION_UNITS = {"s": 1.0, "ms": 1e-3}     # a duration field's unit selector; the config stays in s
+_MS_FIRST = ("pd", "pri", "pulse_ramp_dur", "timing_offset_s")   # pulse-scale keys: ms when unset
+
+
+def is_duration(node: Node) -> bool:
+    """A scalar config value in seconds: edited with an s/ms selector."""
+    return node.unit == "s" and node.kind in ("number", "float") and not node.choices
+
+
+class DurationEditor(TextEditor):
+    """A duration in seconds, shown and typed in s or ms (the selector beside the field).
+    A typed unit wins ('15 ms', '500 us'); a bare number is in the selected unit. Until the
+    user picks a unit it follows the value: ms below 1 s, else s."""
+
+    def __init__(self, node: Node, parent: QWidget | None = None):
+        super().__init__(node, parent)
+        self.unit = QComboBox()
+        self.unit.addItems(list(DURATION_UNITS))
+        self.unit.setToolTip("Unit of the value shown; the config stores seconds")
+        self.unit.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToContents)
+        self._layout.addWidget(self.unit)
+        self._picked = False            # the user chose a unit: keep it
+        self._value: Any = None
+        self.unit.activated.connect(self._unit_picked)
+
+    @property
+    def scale(self) -> float:
+        return DURATION_UNITS[self.unit.currentText()]
+
+    def _auto_unit(self, value: Any) -> str:
+        if isinstance(value, (int, float)) and not isinstance(value, bool) and value != 0:
+            return "ms" if abs(value) < 1 else "s"
+        return "ms" if self.node.path.rsplit(".", 1)[-1] in _MS_FIRST else "s"
+
+    def set_value(self, value: Any, baseline: Any) -> None:
+        self._value = value
+        if not self._picked:
+            self.unit.setCurrentText(self._auto_unit(value))
+        super().set_value(self._shown_value(value), baseline)
+
+    def _shown_value(self, value: Any) -> Any:
+        if isinstance(value, (int, float)) and not isinstance(value, bool):
+            return float(f"{value / self.scale:.12g}")
+        return value
+
+    def _unit_picked(self, _index: int) -> None:
+        self._picked = True
+        text = display_text(self._shown_value(self._value))
+        self._shown = text
+        self.edit.setText(text)
+        self.set_error(None)
+
+    def parse(self, text: str) -> Any:
+        t = text.strip()
+        if not t:
+            return super().parse(text)
+        if not re.fullmatch(r"[-+]?[0-9]*[.,]?[0-9]+(?:e[-+]?[0-9]+)?", t.lower()):   # has a unit
+            from ..timing import parse_duration
+            value = parse_duration(t)
+            if value is None:
+                raise ValueError("expected a duration, e.g. 15 ms or 0.015 s")
+            return value
+        value = super().parse(text)
+        if isinstance(value, (int, float)) and not isinstance(value, bool):
+            return float(f"{value * self.scale:.12g}")
+        return value
+
+    def _commit(self) -> None:
+        text = self.edit.text()
+        if text == self._shown:
+            return
+        try:
+            value = self.parse(text)
+        except Exception as exc:  # reported next to the field
+            self.set_error(f"Cannot parse: {exc}")
+            return
+        problem = check_value(self.node, value)
+        if problem:
+            self.set_error(problem)
+            return
+        self.set_error(None)
+        self._value = value
+        self._shown = display_text(self._shown_value(value))
+        self.edit.setText(self._shown)  # '15 ms' typed -> '15'
+        self.edited.emit(value)
+
+
 def _clear_layout(layout) -> None:
     """Remove a layout's widgets for good, at once: hidden first, so that a widget leaving
     its parent can never show as a window of its own (it did: a stray note window per
@@ -368,4 +455,6 @@ def make_editor(node: Node, parent: QWidget | None = None) -> FieldEditor:
         return ChoiceEditor(node, parent)
     if node.kind in ("flag", "bool"):
         return CheckEditor(node, parent)
+    if is_duration(node):
+        return DurationEditor(node, parent)
     return TextEditor(node, parent)

@@ -236,8 +236,12 @@ class TimingDiagram(PaintedExportable, QWidget):
         self._handles.insert(0, _Handle("ramp", QRectF(xr - g, yt - g, 2 * g, 2 * g), 1, x0, sx, True))
         self._label("pd", self._arrow(qp, x0, x0 + p.pd * sx, yb + self.row1, f"PD {_fmt_s(p.pd)}"), 1, x0, sx)
         if p.ramp > 0:
-            qp.setPen(QColor(self._c["ink3"]))
-            text = f"{p.ramp_shape} ramp {_fmt_s(p.ramp)} (Ipa = {p.ramp_factor:.3f} × Itp)"
+            if p.ramp_fits():
+                qp.setPen(QColor(self._c["ink3"]))
+                text = f"{p.ramp_shape} ramp {_fmt_s(p.ramp)} (Ipa = {p.ramp_factor:.3f} × Itp)"
+            else:       # drawn without the ramp; the label says why
+                qp.setPen(QColor(self._c["red"]))
+                text = f"{p.ramp_shape} ramp {_fmt_s(p.ramp)} per edge: longer than half the pulse, not drawn"
             box = QRectF(x0 + p.pd * sx + 8, yt, x1 - x0, self.lh)
             qp.drawText(box, Qt.AlignmentFlag.AlignLeft, text)
             box.setWidth(QFontMetricsF(qp.font()).horizontalAdvance(text))
