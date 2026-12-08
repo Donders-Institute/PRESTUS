@@ -9,9 +9,16 @@ function checks = check_run_settings(parameters, options)
 %
 % Checks, by condition:
 %   thermal timing     modules.run_heating_sims: the pulse protocol (timing.*)
-%                      must divide into whole time steps (THERMAL_PARAMETERS).
+%                      must pass THERMAL_PARAMETERS (e.g. whole pulses per
+%                      train and whole trains).
 %                      Skipped for async runs with timing.async_schedule
 %                      'custom', where each transducer brings its own timing.
+%   pulse ramp         timing.pulse_ramp_dur > 0: a non-negative scalar [s]
+%                      with 2 x pulse_ramp_dur <= the pulse duration, checked
+%                      against timing.pd and every transducer(i).timing.pd
+%                      (ACOUSTIC_ANALYSIS, COMPUTE_RAMP_FACTOR). Runs with or
+%                      without heating; when the value fits once read as ms,
+%                      the message suggests the value in seconds.
 %   ISPPA baseline     transducer(1).target_isppa_wcm2 set, the acoustic
 %                      simulation runs with k-Wave or jwave, and
 %                      modules.run_water_baseline = 0 with no calibration ISPPA
@@ -54,6 +61,12 @@ function checks = check_run_settings(parameters, options)
                 '%s (timing.* is read by the thermal stage, after the acoustic simulation).', ...
                 err.message));
         end
+    end
+
+    % ---- pulse ramp ----
+    [has_ramp, ok, detail] = pulse_ramp_inputs(parameters);
+    if has_ramp
+        checks(end+1) = make_check('pulse ramp', ok, detail);
     end
 
     % ---- ISPPA baseline ----
@@ -156,6 +169,58 @@ function [ok, detail, free_gb] = check_output_folder(out_dir)
     end
     ok = ~(isfinite(free_gb) && free_gb < 1);
     detail = sprintf('Only %.2f GB free at %s.', free_gb, probe);
+end
+
+% -------------------------------------------------------------------------
+function [has_ramp, ok, detail] = pulse_ramp_inputs(parameters)
+% Pulse ramp against every pulse duration it applies to (global and per transducer).
+    has_ramp = false;
+    ok = true;
+    detail = '';
+    ramp = get_field(parameters, {'timing', 'pulse_ramp_dur'}, []);
+    if isempty(ramp)
+        return
+    end
+    if ~isnumeric(ramp) || ~isscalar(ramp) || ~isfinite(ramp) || ramp < 0
+        has_ramp = true;
+        ok = false;
+        detail = 'timing.pulse_ramp_dur must be a non-negative scalar in seconds.';
+        return
+    end
+    if ramp == 0
+        return
+    end
+    has_ramp = true;
+    % pulse durations: timing.pd and each transducer's override
+    pds = {};
+    pd = get_field(parameters, {'timing', 'pd'}, []);
+    if isnumeric(pd) && isscalar(pd) && pd > 0
+        pds(end+1, :) = {'timing.pd', double(pd)};
+    end
+    if isfield(parameters, 'transducer') && isfield(parameters.transducer, 'timing')
+        for j = 1:numel(parameters.transducer)
+            tj = parameters.transducer(j).timing;
+            if isstruct(tj) && isfield(tj, 'pd') && isnumeric(tj.pd) && isscalar(tj.pd) && tj.pd > 0
+                pds(end+1, :) = {sprintf('transducer(%d).timing.pd', j), double(tj.pd)}; %#ok<AGROW>
+            end
+        end
+    end
+    if isempty(pds)
+        return                                      % no pulse duration: nothing to check against
+    end
+    tol = 1 + 1e-9;
+    bad = pds(cellfun(@(v) 2 * ramp > v * tol, pds(:, 2)), :);
+    if isempty(bad)
+        return
+    end
+    ok = false;
+    names = strjoin(cellfun(@(n, v) sprintf('%s = %.4g s', n, v), bad(:, 1), bad(:, 2), ...
+        'UniformOutput', false), ', ');
+    detail = sprintf(['timing.pulse_ramp_dur = %.4g s per edge, but rise + fall must fit in the pulse ' ...
+        '(2 x pulse_ramp_dur <= pd; %s).'], ramp, names);
+    if all(cellfun(@(v) 2 * ramp / 1000 <= v * tol, bad(:, 2)))
+        detail = sprintf('%s Durations are in seconds: for %.4g ms, set %.4g.', detail, ramp, ramp / 1000);
+    end
 end
 
 % -------------------------------------------------------------------------

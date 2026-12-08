@@ -1,12 +1,16 @@
 classdef (SharedTestFixtures = {prestus_paths}, TestTags = {'unit'}) test_check_run_settings < matlab.unittest.TestCase
 % TEST_CHECK_RUN_SETTINGS  The pre-run settings check stops runs that a later stage would stop.
 %
-% Thermal timing: each step count THERMAL_PARAMETERS requires to be whole (ON/OFF steps, pulses
-% per train, train repetitions, PTRI-OFF and post-PTRD steps) is broken once and must fail; a
-% valid protocol passes, and heating off skips the check (negative control). ISPPA baseline:
+% Thermal timing: pulses per train (PTD/PRI) and train repetitions (PTRD/PTRI) that are not whole
+% numbers must fail; periods THERMAL_PARAMETERS fits to whole time steps (ON/OFF steps, PTRI-OFF
+% and post-PTRD steps) pass; a valid protocol passes, and heating off skips the check (negative
+% control). ISPPA baseline:
 % every run_water_baseline value with and without a calibration ISPPA; only 0 without a
 % calibration fails. Multi-transducer and BabelBrain runs and path.acoustic_input skip it.
 % Output folder: a not yet existing folder under a writable parent passes.
+% Pulse ramp: checked with heating off; a ramp that fits passes, one longer than half of
+% timing.pd or of a transducer's own pd fails (with the seconds hint when it fits as ms), and
+% no ramp (0 or unset) adds no check (negative control).
 %
 % Run with:   results = runtests('tests/test_check_run_settings.m');
 
@@ -32,21 +36,27 @@ classdef (SharedTestFixtures = {prestus_paths}, TestTags = {'unit'}) test_check_
             tc.verifyTrue(all([checks.ok]));
         end
 
-        function every_non_integer_step_count_fails(tc)
-            % field -> value that makes one step count fractional
-            broken = {
-                'pt_timestep',      0.03, 1    % ON/OFF steps (equal_step_duration 1)
-                'ptd',              2.1,  0    % pulses per train
-                'ptrd',             41,   0    % train repetitions
-                'post_pt_timestep', 0.3,  0    % PTRI-OFF steps
-                'post_ptri_dur',    2.5,  0    % post-PTRD steps
+        function non_integer_counts_fail_fitted_steps_pass(tc)
+            % field -> value that makes one count fractional, equal_step_duration, must fail
+            cases = {
+                'ptd',              2.1,  0, true     % pulses per train: defines the protocol
+                'ptrd',             41,   0, true     % train repetitions: defines the protocol
+                'pt_timestep',      0.03, 1, false    % ON/OFF steps: fitted (THERMAL_PARAMETERS)
+                'post_pt_timestep', 0.3,  0, false    % PTRI-OFF steps: fitted
+                'post_ptri_dur',    2.5,  0, false    % post-PTRD steps: fitted
             };
-            for k = 1:size(broken, 1)
+            for k = 1:size(cases, 1)
                 t = valid_timing();
-                t.(broken{k, 1}) = broken{k, 2};
-                t.equal_step_duration = broken{k, 3};
+                t.(cases{k, 1}) = cases{k, 2};
+                t.equal_step_duration = cases{k, 3};
                 p = tc.heating(t);
-                tc.verifyError(@() run_quiet(p), 'prestus:invalidRunSettings', broken{k, 1});
+                if cases{k, 4}
+                    tc.verifyError(@() run_quiet(p), 'prestus:invalidRunSettings', cases{k, 1});
+                else
+                    c = pick(run_quiet(p), 'thermal timing');
+                    tc.verifyNotEmpty(c, cases{k, 1});
+                    tc.verifyTrue(c.ok, cases{k, 1});
+                end
             end
         end
 
@@ -99,6 +109,49 @@ classdef (SharedTestFixtures = {prestus_paths}, TestTags = {'unit'}) test_check_
             end
         end
 
+        function pulse_ramp_every_case(tc)
+            % {ramp, timing.pd, transducer(1).timing.pd or [], ok, message part}
+            cases = {
+                0.004, 0.02,  [],    true,  ''
+                0.01,  0.02,  [],    true,  ''              % rise + fall = pd exactly
+                15,    0.047, [],    false, 'set 0.015'     % the ms typo
+                0.03,  0.047, [],    false, 'rise + fall'   % too long in seconds
+                0.004, 0.02,  0.006, false, 'transducer(1).timing.pd'
+                -1,    0.02,  [],    false, 'non-negative'
+                };
+            for k = 1:size(cases, 1)
+                [ramp, pd, pd1, ok, part] = cases{k, :};
+                p = tc.base;                                % heating off
+                p.timing.pd = pd;
+                p.timing.pulse_ramp_dur = ramp;
+                if ~isempty(pd1)
+                    p.transducer(1).timing = struct('pd', pd1);
+                end
+                what = sprintf('case %d', k);
+                if ok
+                    c = pick(run_quiet(p), 'pulse ramp');
+                    tc.verifyNotEmpty(c, what);
+                    tc.verifyTrue(c.ok, what);
+                else
+                    tc.verifyError(@() run_quiet(p), 'prestus:invalidRunSettings', what);
+                    try
+                        run_quiet(p);
+                    catch err
+                        tc.verifySubstring(err.message, part, what);
+                    end
+                end
+            end
+        end
+
+        function no_ramp_adds_no_check(tc)
+            for ramp = {0, []}
+                p = tc.base;
+                p.timing.pd = 0.02;
+                p.timing.pulse_ramp_dur = ramp{1};
+                tc.verifyEmpty(pick(run_quiet(p), 'pulse ramp'));
+            end
+        end
+
         function new_output_folder_under_writable_parent_passes(tc)
             p = tc.base;
             p.path.sim = fullfile(p.path.sim, 'not', 'yet', 'there');
@@ -126,6 +179,10 @@ function t = valid_timing()
     t = struct('pd', 0.02, 'pri', 0.2, 'ptd', 2, 'pt_timestep', 0.02, ...
         'ptri', 4, 'ptrd', 40, 'post_pt_timestep', 1, 'post_ptri_dur', 2, ...
         'equal_step_duration', 0, 'pulse_ramp_dur', 0);
+end
+
+function c = pick(checks, name)
+    c = checks(strcmp({checks.name}, name));
 end
 
 function checks = run_quiet(p)
