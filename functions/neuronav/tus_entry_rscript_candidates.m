@@ -16,10 +16,21 @@ function candidates = tus_entry_rscript_candidates(env_path)
 %
 % See also: POSITION_TRANSDUCER_TUS_ENTRY, PRESTUS_CHECK_INSTALL
 
+    arguments
+        env_path {mustBeTextOrEmpty}
+    end
+
     env_path = char(env_path);
     candidates = { ...
         fullfile(env_path, 'bin', 'Rscript'), ...
         fullfile(env_path, 'Scripts', 'Rscript.exe'), ...
         fullfile(env_path, 'Rscript') ...
     };
+end
+
+function mustBeTextOrEmpty(x)
+% a path as char, a string scalar, or empty ([] from an empty YAML value counts as '')
+    if ~(isempty(x) || ischar(x) || (isstring(x) && isscalar(x)))
+        error('prestus:tusEntry:badPath', 'Expected a path as text, or empty.');
+    end
 end

@@ -24,6 +24,11 @@ function candidates = plantus_python_candidates(env_path, simnibs_bin)
 %
 % See also: POSITION_TRANSDUCER_PLANTUS, SIMNIBS_INSTALL_INFO, PRESTUS_CHECK_INSTALL
 
+    arguments
+        env_path    {mustBeTextOrEmpty}
+        simnibs_bin {mustBeTextOrEmpty}
+    end
+
     env_path = char(env_path);
     simnibs_bin = char(simnibs_bin);
     if isempty(env_path)
@@ -40,5 +45,12 @@ function candidates = plantus_python_candidates(env_path, simnibs_bin)
             fullfile(env_path, 'python.exe'), ...
             fullfile(env_path, 'bin', 'python') ...
         };
+    end
+end
+
+function mustBeTextOrEmpty(x)
+% a path as char, a string scalar, or empty ([] from an empty YAML value counts as '')
+    if ~(isempty(x) || ischar(x) || (isstring(x) && isscalar(x)))
+        error('prestus:plantus:badPath', 'Expected a path as text, or empty.');
     end
 end
