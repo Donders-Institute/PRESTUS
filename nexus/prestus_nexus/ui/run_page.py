@@ -654,7 +654,19 @@ class RunPage(QWidget):
         argv = launcher.validate_command(self.matlab.text(), self.model.path, self.window.prestus_root)
         self._start("Validate", argv, self.model.path.parent)
 
+    def _protocol_blocks(self, task: str) -> bool:
+        """Problems of the sonication protocol stop Run and Submit: PRESTUS would stop on
+        them, some only after the acoustic simulation (check_run_settings.m)."""
+        from ..checks import protocol_issues
+        found = protocol_issues(self.model)
+        if found:
+            items = "".join(f"<li>{html.escape(i.message)}</li>" for i in found)
+            QMessageBox.warning(self, task, f"Fix the sonication protocol first (Sonication tab):<ul>{items}</ul>")
+        return bool(found)
+
     def run(self) -> None:
+        if self._protocol_blocks("Run"):
+            return
         errors = [i for i in self.window.issues if i.level == "error"]
         if errors and QMessageBox.question(
                 self, "Run", f"{plural(len(errors), 'error')} in the Issues panel. Run anyway?") \
@@ -690,6 +702,8 @@ class RunPage(QWidget):
         if platform == "matlab":
             QMessageBox.warning(self, "Submit", "platform is 'matlab' in this config, which runs "
                                 "locally. Set it to 'auto', 'slurm', or 'qsub' (Setup tab) to submit.")
+            return
+        if self._protocol_blocks("Submit"):
             return
         errors = [i for i in self.window.issues if i.level == "error"]
         if errors and QMessageBox.question(

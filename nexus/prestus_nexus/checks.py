@@ -1111,6 +1111,43 @@ def elastic_issues(model: ConfigModel) -> list[Issue]:
                   f"{cs / (f * need) * 1e3:.2f} mm or finer")]
 
 
+def _protocol_key(message: str) -> str:
+    m = message.lower()
+    if "ramp shape" in m:
+        return "timing.pulse_ramp_shape"
+    if "ramp" in m:
+        return "timing.pulse_ramp_dur"
+    if "'pulses'" in m or "'trains'" in m or "'custom'" in m:
+        return "timing.async_schedule"
+    return "timing.pd"
+
+
+def protocol_issues(model: ConfigModel) -> list[Issue]:
+    """What the Sonication protocol card lists in red (timing.py Protocol.problems and
+    AsyncSchedule.problems, also for each transducer's own timing): a protocol PRESTUS cannot
+    run as set. Run and Submit refuse to start while there is one. No pulse duration is not
+    listed here (heating_issues covers the runs that need one)."""
+    from . import timing as tm
+    from .sequence import has_together_steps
+    base = tm.Protocol.from_model(model.get)
+    if not base.has_pulse:
+        return []
+    own = base.problems()
+    issues = [Issue("error", _protocol_key(m), f"Sonication protocol: {m}") for m in own]
+    sched = tm.AsyncSchedule.from_model(model)
+    if sched is not None:
+        issues += [Issue("error", "timing.async_schedule", f"Sonication protocol: {m}")
+                   for m in sched.problems(has_together_steps(model))]
+        for i, src in enumerate(sched.sources):
+            if not src.overridden:
+                continue
+            for m in src.protocol.problems():
+                if m not in own:
+                    issues.append(Issue("error", f"{TX}.timing.pd" if "ramp" in m.lower() else _protocol_key(m),
+                                        f"Sonication protocol, transducer {i + 1}: {m}", i))
+    return issues
+
+
 def sequence_issues(model: ConfigModel) -> list[Issue]:
     """A sonication sequence (sequence.py) that cannot run as planned automatically."""
     from .sequence import sequence_issues as _seq
@@ -1126,5 +1163,5 @@ def all_issues(model: ConfigModel) -> list[Issue]:
               + drive_issues(model)
               + followup_issues(model)
               + multitransducer_issues(model) + heating_issues(model) + elastic_issues(model)
-              + sequence_issues(model))
+              + protocol_issues(model) + sequence_issues(model))
     return sorted(issues, key=lambda i: order.get(i.level, 3))
