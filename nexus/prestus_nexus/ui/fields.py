@@ -244,7 +244,7 @@ class DurationEditor(TextEditor):
             return
         try:
             value = self.parse(text)
-        except Exception as exc:  # reported next to the field
+        except Exception as exc:  # reported: next to the field
             self.set_error(f"Cannot parse: {exc}")
             return
         problem = check_value(self.node, value)
