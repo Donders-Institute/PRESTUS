@@ -89,13 +89,13 @@ if show_sim && ~cpp_backend && live_view('enabled', parameters)
         input_args.PlotFreq = max(10, ceil(kgrid.Nt / 100));
     end
     % The timer reads k-Wave's plotted array (not its rendering) and saves it
-    % as a data frame, drawn by the Nexus in mm with a fixed pressure scale
-    % (k-Wave's PlotScale). Without simulation.interactive, k-Wave's figure
-    % and progress bar stay off screen.
-    p_amp = parameters.transducer(1).(parameters.transducer(1).type).elem_p_amp(1);
+    % as a data frame, drawn by the Nexus in mm on a symmetric scale set by
+    % each frame's peak: no fixed scale, as the focus exceeds the source
+    % pressure (k-Wave's PlotScale) several times and would be clipped.
+    % Without simulation.interactive, k-Wave's figure and progress bar stay
+    % off screen.
     live_meta = struct('quantity', 'pressure', 'units', 'MPa', 'label', 'Pressure now', ...
-        'scale', 1e-6, 'clim', [-1, 1] * p_amp * 1e-6, 'markers', struct(), ...
-        'hide', ~parameters.simulation.interactive);
+        'scale', 1e-6, 'markers', struct(), 'hide', ~parameters.simulation.interactive);
     if numel(parameters.grid.dims) == 2 && isfield(parameters.grid, 'axisymmetric') && ...
             parameters.grid.axisymmetric == 1
         live_meta.layout = 'axisymmetric';        % k-Wave x axial, y radial
