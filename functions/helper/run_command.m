@@ -52,13 +52,19 @@ function [status, cmdout] = run_command(argv, options)
 %                than deleted, since there is no safe synchronous point at
 %                which the still-running process is guaranteed done with
 %                it. Default: false.
+%   Timeout    - (1,1) double, seconds to wait for the process; when it
+%                has not exited by then it is killed and status is 124
+%                (the coreutils `timeout` convention), with the output it
+%                wrote so far. 0 (default) waits without limit. Output is
+%                collected via a temporary file; not with Echo or Background.
 %
 % Output:
 %   status - process exit code (0 = success), or 127 if the program could
 %            not be found/started — matching the POSIX shell's own
 %            "command not found" convention, which is what system() itself
 %            returns in that situation. With Background=true, this is NaN
-%            (the exit code is not yet known) rather than a real status.
+%            (the exit code is not yet known) rather than a real status;
+%            124 when Timeout passed before the process exited.
 %   cmdout - combined stdout+stderr text (stderr is merged into stdout,
 %            matching system()'s default combined-stream behavior). Line
 %            terminators are normalized to the platform's newline; a
@@ -78,10 +84,14 @@ function [status, cmdout] = run_command(argv, options)
         options.Stdin (1,:) char = ''
         options.Echo (1,1) logical = false
         options.Background (1,1) logical = false
+        options.Timeout (1,1) double {mustBeNonnegative} = 0
     end
 
     if isempty(argv)
         error('run_command:emptyArgv', 'argv must contain at least the program name.');
+    end
+    if options.Timeout > 0 && (options.Echo || options.Background)
+        error('run_command:timeoutOptions', 'Timeout cannot be combined with Echo or Background.');
     end
     argv = cellfun(@(a) char(a), argv, 'UniformOutput', false);
 
@@ -152,6 +162,15 @@ function [status, cmdout] = run_command(argv, options)
         pb.redirectOutput(java.io.File(bg_log_file));
     end
 
+    % Timeout: the output goes to a file, so waiting is not tied to reading
+    % the pipe (a child that keeps its pipe open would block readLine)
+    out_file = '';
+    if options.Timeout > 0
+        out_file = [tempname() '.out'];
+        pb.redirectOutput(java.io.File(out_file));
+    end
+    cleanup_out = onCleanup(@() delete_if_exists(out_file)); %#ok<NASGU>
+
     try
         proc = pb.start();
     catch ME
@@ -176,6 +195,29 @@ function [status, cmdout] = run_command(argv, options)
     if options.Background
         status = NaN;
         cmdout = '';
+        return;
+    end
+
+    if options.Timeout > 0
+        finished = proc.waitFor(int64(ceil(options.Timeout * 1000)), ...
+            java.util.concurrent.TimeUnit.MILLISECONDS);
+        if finished
+            status = double(proc.exitValue());
+        else
+            proc.destroyForcibly();
+            proc.waitFor();               % released before the file is read and deleted
+            status = 124;
+        end
+        cmdout = '';
+        if isfile(out_file)
+            text = regexprep(fileread(out_file), '\r\n?', '\n');
+            if ~isempty(text)
+                if text(end) ~= newline
+                    text = [text newline];    % as the pipe path: trailing newline
+                end
+                cmdout = text;
+            end
+        end
         return;
     end
 

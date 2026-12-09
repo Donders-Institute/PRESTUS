@@ -169,6 +169,35 @@ classdef (SharedTestFixtures = {prestus_paths}, TestTags = {'unit'}) test_run_co
             tc.verifyTrue(isfile(marker), 'backgrounded process should eventually complete on its own');
         end
 
+        function test_timeout_stops_a_slow_process(tc)
+            % A process still running at the limit is killed: status 124,
+            % its output so far, and the call returns about at the limit
+            t0 = tic;
+            [status, out] = run_command({'sh', '-c', 'echo started; sleep 30'}, 'Timeout', 1);
+            tc.verifyEqual(status, 124);
+            tc.verifyLessThan(toc(t0), 10);
+            tc.verifyEqual(strtrim(out), 'started');
+        end
+
+        function test_timeout_not_reached_matches_the_pipe_path(tc)
+            % Negative control: a quick process under a limit returns as without one
+            [s1, o1] = run_command({'sh', '-c', 'echo a; echo b >&2; exit 3'}, 'Timeout', 10);
+            [s2, o2] = run_command({'sh', '-c', 'echo a; echo b >&2; exit 3'});
+            tc.verifyEqual(s1, 3);
+            tc.verifyEqual(s1, s2);
+            tc.verifyEqual(o1, o2);
+            [s3, o3] = run_command({'true'}, 'Timeout', 10);
+            tc.verifyEqual(s3, 0);
+            tc.verifyEqual(o3, '');
+        end
+
+        function test_timeout_refuses_echo_and_background(tc)
+            tc.verifyError(@() run_command({'true'}, 'Timeout', 1, 'Echo', true), ...
+                'run_command:timeoutOptions');
+            tc.verifyError(@() run_command({'true'}, 'Timeout', 1, 'Background', true), ...
+                'run_command:timeoutOptions');
+        end
+
         function test_run_shell_script_supports_shell_semantics(tc)
             % Module-load-style chaining genuinely needs a real shell.
             [status, out] = run_shell_script('export FOO=bar && echo $FOO');
