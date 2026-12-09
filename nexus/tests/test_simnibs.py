@@ -68,6 +68,46 @@ def test_find_installs_lists_several_newest_first(tmp_path, monkeypatch):
     assert [i.version for i in found] == ["4.6.0", "4.5.0", "4.0.0"]
 
 
+class _Run:
+    """subprocess.run stand-in: records the call, answers with `stdout` (or raises)."""
+
+    def __init__(self, stdout="", raises=None):
+        self.stdout, self.raises, self.calls = stdout, raises, []
+
+    def __call__(self, argv, **kw):
+        self.calls.append(argv)
+        if self.raises:
+            raise self.raises
+        return type("R", (), {"stdout": self.stdout, "returncode": 0})()
+
+
+@pytest.mark.skipif(sn.os.name != "posix", reason="environment modules are POSIX")
+def test_find_installs_adds_module_installs(tmp_path, monkeypatch):
+    # a login node: an install only reachable through its module, and one also found on disk
+    monkeypatch.setattr(sn.shutil, "which", lambda _n: None)
+    monkeypatch.setenv("MODULESHOME", "/usr/share/Modules")
+    on_disk = _conda_env(tmp_path, "simnibs_v4.5.0", "4.5.0")
+    only_module = _installer(tmp_path / "opt_elsewhere", "4.6.0")
+    fake = _Run(f"module\t{only_module}\tsimnibs/4.6.0\nmodule\t{on_disk}\tsimnibs/4.5.0\n"
+                "Lmod noise without tabs\n")
+    monkeypatch.setattr(sn.subprocess, "run", fake)
+    found = [i for i in sn.find_installs(tmp_path) if str(i.bin).startswith(str(tmp_path))]
+    assert [(i.version, i.module) for i in found] == [("4.6.0", "simnibs/4.6.0"), ("4.5.0", "simnibs/4.5.0")]
+    assert fake.calls and fake.calls[0][:2] == ["bash", "-lc"]
+
+
+@pytest.mark.parametrize("env, run", [
+    ({}, _Run("module\t/x/bin\tsimnibs/4\n")),                        # no module system: not asked
+    ({"LMOD_CMD": "/usr/lmod"}, _Run(raises=sn.subprocess.TimeoutExpired("bash", 20))),
+    ({"LMOD_CMD": "/usr/lmod"}, _Run(raises=OSError("no bash"))),
+])
+def test_module_bins_without_modules_or_on_failure(monkeypatch, env, run):
+    monkeypatch.setattr(sn.subprocess, "run", run)
+    assert sn.module_bins(env) == []
+    if not env:
+        assert run.calls == []
+
+
 def test_settings_compare_ignores_comments_and_spacing(tmp_path):
     a, b, c = tmp_path / "a.ini", tmp_path / "b.ini", tmp_path / "c.ini"
     a.write_text(INI)
