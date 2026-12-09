@@ -279,7 +279,7 @@ end
             acoustic_convert_axisymmetry(parameters, sensor_data, segmentation, medium_masks, ...
                                          kwave_medium, kgrid, source, source_labels, axisym_mode);
         if strcmp(axisym_mode, '2d')
-            warn('Axisymmetry setup was requested for acoustic simulation without follow-up heating simulation. Follow-up thermal simulations loading these 2D results may not work as expected (e.g., 3D thermal diffusion).')
+            warn('prestus:axisym2dOutput', 'Axisymmetry setup was requested for acoustic simulation without follow-up heating simulation. Follow-up thermal simulations loading these 2D results may not work as expected (e.g., 3D thermal diffusion).')
         end
     end
 

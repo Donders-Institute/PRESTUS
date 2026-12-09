@@ -186,7 +186,9 @@ function [bg_slice, transducer_bowl, overlay_image, ax1, ax2, bg_min, bg_max, h]
         bg_slice = mat2gray(bg_slice, double([bg_min, bg_max]));
     end
     if ~isempty(trans_pos)
-        if ~isequal(size(transducer_bowl), size(overlay_image))
+        if isempty(transducer_bowl)
+            transducer_bowl = zeros(size(bg_slice));   % no bowl mask to draw
+        elseif ~isequal(size(transducer_bowl), size(overlay_image))
             warning('plot_overlay:transducerBowlSizeMismatch', ...
                 'transducer_bowl size %s does not match overlay_image size %s — skipping bowl overlay.', ...
                 mat2str(size(transducer_bowl)), mat2str(size(overlay_image)));

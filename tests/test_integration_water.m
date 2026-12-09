@@ -77,6 +77,8 @@ classdef (SharedTestFixtures = {prestus_paths}, TestTags = {'water'}) test_integ
             p.transducer.trans_pos = [37, 5];      % on the axis (centre row)
             p.transducer.focus_pos = [37, 64];
             p.io.output_affix    = '_test_2d';
+            % acoustic only: the 2D-results advice for later thermal runs is expected
+            tc.applyFixture(matlab.unittest.fixtures.SuppressedWarningsFixture('prestus:axisym2dOutput'));
             tc.verifyWarningFree(@() prestus_pipeline(p));
         end
 
