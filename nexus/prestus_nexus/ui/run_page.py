@@ -664,7 +664,21 @@ class RunPage(QWidget):
             QMessageBox.warning(self, task, f"Fix the sonication protocol first (Sonication tab):<ul>{items}</ul>")
         return bool(found)
 
+    def _login_node_blocks(self, task: str) -> bool:
+        """On a cluster login node (a scheduler, not inside a job) MATLAB work runs as a job,
+        never here: say so and return True."""
+        if not hpc_jobs.on_login_node():
+            return False
+        QMessageBox.warning(
+            self, task, "This computer submits to the cluster but is not inside a job: it is a "
+            "login node, where simulations must not run. Use <b>Submit to cluster</b>, or start "
+            "the Nexus inside an interactive job (e.g. <tt>srun --pty</tt> or <tt>salloc</tt>) "
+            "to run here.")
+        return True
+
     def run(self) -> None:
+        if self._login_node_blocks("Run"):
+            return
         if self._protocol_blocks("Run"):
             return
         errors = [i for i in self.window.issues if i.level == "error"]
@@ -688,6 +702,8 @@ class RunPage(QWidget):
         with the live log; the config is saved first."""
         if self.proc is not None:
             QMessageBox.warning(self, task, f"MATLAB is still running “{self.task}” on the Run tab.")
+            return False
+        if self._login_node_blocks(task):
             return False
         if not self._ready():
             return False

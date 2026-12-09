@@ -147,7 +147,7 @@ The error and warning counts in the header open the Issues panel. It lists what 
 
 ![Nexus Run tab with pipeline stages, HPC card, and run log](https://github.com/jkosciessa/PRESTUS_bin/raw/main/img/nexus_run_screenshot.png)
 
-The *Run* tab lists the pipeline stages, which you can switch off for partial runs, and where to run. *Run locally* runs MATLAB on this computer and streams its log. *Submit to cluster* submits from a cluster login node; *Submit over SSH* submits from a laptop with the project drive mounted. Submitted jobs appear under *Jobs*. *Review YAML* shows the exact config that will be written.
+The *Run* tab lists the pipeline stages, which you can switch off for partial runs, and where to run. *Run locally* runs MATLAB on this computer and streams its log; on a cluster login node it is refused, as simulations do not run there (start the Nexus inside an interactive job to run on a compute node). *Submit to cluster* submits from a cluster login node; *Submit over SSH* submits from a laptop with the project drive mounted. Submitted jobs appear under *Jobs*. *Review YAML* shows the exact config that will be written.
 
 The first run on a participant also creates the segmentation, so it takes longest.
 

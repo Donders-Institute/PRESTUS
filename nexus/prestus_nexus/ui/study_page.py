@@ -444,6 +444,8 @@ class StudyPage(QFrame):
         return path
 
     def run_study(self) -> None:
+        if self._run_page()._login_node_blocks("Study run"):
+            return
         path = self.write_launcher()
         if path is None:
             return
