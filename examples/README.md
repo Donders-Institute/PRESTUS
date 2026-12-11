@@ -2,7 +2,7 @@
 
 This folder contains example scripts that interact with the PRESTUS pipeline
 
-- `tutorial_ernie` (with `tutorial_ernie.yaml`) runs a head simulation on SimNIBS' Ernie example: segmentation, MNI placement, acoustic and thermal simulation (draft tutorial: `tutorial_ernie.md`).
+- `tutorial_ernie` (with `tutorial_ernie.yaml`) runs a head simulation on SimNIBS' Ernie example: segmentation, placement from coordinates, acoustic and thermal simulation (draft tutorial: `tutorial_ernie.md`).
 - `example_report_ernie` (with `example_report_ernie.yaml`, an overlay on `tutorial_ernie.yaml`) adds heating, the free-water run, and ISO CEM43 to the tutorial and prints the metrics against the ITRUSST non-significant-risk limits (not yet run end to end).
 - `example_fov_ernie` (with `example_fov_ernie.yaml`, an overlay on `tutorial_ernie.yaml`) runs the tutorial on the full grid and on a partial acoustic field of view and compares the metrics (not yet run end to end).
 - `example_mixed_uncertainty_ernie` (with `example_mixed_uncertainty_ernie.yaml`, an overlay on `tutorial_ernie.yaml`) runs a mixed protocol in uncertainty mode: one transducer alone, two firing together, then the first stance again, whose acoustic field is reused (not yet run end to end).
