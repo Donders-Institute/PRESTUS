@@ -36,6 +36,12 @@ font-family="Roboto, 'Helvetica Neue', Arial, 'DejaVu Sans', sans-serif" font-si
 <rect x="6" y="4" width="74.8" height="26"/>
 </g>
 
+<g fill="none" stroke="#10161d" stroke-opacity="1" stroke-width="2" stroke-linecap="square" stroke-linejoin="bevel" transform="matrix(1,0,0,1,0,0)"
+font-family="Roboto, 'Helvetica Neue', Arial, 'DejaVu Sans', sans-serif" font-size="9" font-weight="400" font-style="normal" 
+>
+<rect x="6" y="4" width="74.8" height="26"/>
+</g>
+
 <g fill="none" stroke="#ffffff" stroke-opacity="1" stroke-width="1" stroke-linecap="square" stroke-linejoin="bevel" transform="matrix(1,0,0,1,0,0)"
 font-family="Roboto, 'Helvetica Neue', Arial, 'DejaVu Sans', sans-serif" font-size="9" font-weight="400" font-style="normal" 
 >

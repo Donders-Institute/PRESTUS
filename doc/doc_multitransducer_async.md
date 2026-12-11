@@ -149,14 +149,14 @@ Each example below is one config and one async run, so [uncertainty mode](doc_un
 ![Timing diagram: 20 ms pulses every 200 ms in 1 s trains; firing schedule lanes T1 at 0 and T2 at +10 ms overlap by half a pulse](assets/figures/fig_protocol-partial_diagram.svg)
 
 ??? note "The examples as config"
-    All of them use `simulation.transducer_coupling: async`, `timing.async_schedule: custom`, `placement.mode: manual` with `placement.manual.coordinate_space: mni`, and the tutorial's timing block (20 ms pulses every 200 ms for 20 s). Only the transducer entries differ; every entry lists the same keys.
+    All of them use `simulation.transducer_coupling: async`, `timing.async_schedule: custom`, `placement.mode: manual` with `placement.manual.coordinate_space: ras` (stances in millimetres of Ernie's T1, clear of the scalp), `focal_distance_ep` left empty so PRESTUS derives each focal depth from the positions, and the tutorial's timing block (20 ms pulses every 200 ms for 20 s). Only the transducer entries differ; every entry lists the same keys.
 
     ```yaml
     # Stances one after another: offsets 0, 50, 100 s; step 3 returns to stance 1 for 40 s
     transducer:
-      - {serial: CTX_500_026, trans_pos: [-52, -8, 58], focus_pos: [-29, -6, 7], timing_offset_s: 0,   timing: {}}
-      - {serial: CTX_500_026, trans_pos: [52, -8, 58],  focus_pos: [29, -6, 7],  timing_offset_s: 50,  timing: {}}
-      - {serial: CTX_500_026, trans_pos: [-52, -8, 58], focus_pos: [-29, -6, 7], timing_offset_s: 100, timing: {ptrd: 40}}
+      - {serial: CTX_500_026, trans_pos: [-61.2, 12.7, 93.5], focus_pos: [-25.3, 20.0, 20.5], timing_offset_s: 0,   timing: {}}
+      - {serial: CTX_500_026, trans_pos: [65.9, 12.7, 93.8],  focus_pos: [29.8, 20.0, 20.5],  timing_offset_s: 50,  timing: {}}
+      - {serial: CTX_500_026, trans_pos: [-61.2, 12.7, 93.5], focus_pos: [-25.3, 20.0, 20.5], timing_offset_s: 100, timing: {ptrd: 40}}
 
     # Firing together: give the transducers of a group the same offset and timing
     #   T1 and T2 at timing_offset_s: 0, T3 at 50

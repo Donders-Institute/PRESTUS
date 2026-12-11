@@ -1,6 +1,10 @@
 # PRESTUS study config: example_sequence_pct
 # Written by the PRESTUS Nexus; only values that differ from config_default.yaml.
 # Load with: parameters = load_parameters('example_sequence_pct.yaml', '/Volumes/2425122.01/PRESTUS_dev/tools/PRESTUS/examples');
+# Stances in MNI mm, not snapped to the scalp: made on SimNIBS' Ernie (the stances of
+# example_sequence_ernie / example_mixed_uncertainty_ernie, 3 mm clear of the scalp, T2 tilted up
+# so its apex stays inside the MNI warp field) and mapped to MNI. Check them per subject in the
+# Nexus Viewer. focal_distance_ep is left empty: PRESTUS derives it per subject from the positions.
 
 subject_id: 1
 platform: 'slurm'
@@ -25,36 +29,36 @@ modules:
   run_targeting_analysis: 1
 transducer:
   - target_isppa_wcm2: 30
-    trans_pos: [-52, -8, 58]
+    trans_pos: [-68, -10, 93]
     focus_pos: [-29, -6, 7]
-    focal_distance_ep: 45
+    focal_distance_ep: []
     timing_offset_s: 0
     timing: {}
     serial: 'CTX_500_026'
     combo:
       ds_serial: 'SC_203_035'
   - target_isppa_wcm2: 20
-    trans_pos: [-72, -22, 8]
+    trans_pos: [-80, 2, 66]
     focus_pos: [-12, -18, 6]
-    focal_distance_ep: 50
+    focal_distance_ep: []
     timing_offset_s: 80
     timing: {}
     serial: 'IS_PCD15287_01001'
     combo:
       ds_serial: 'IGT_32_ch_comb_10_ch'
   - target_isppa_wcm2: 20
-    trans_pos: [-50, -60, 50]
+    trans_pos: [-67, -81, 71]
     focus_pos: [-12, -18, 6]
-    focal_distance_ep: 62
+    focal_distance_ep: []
     timing_offset_s: 80
     timing: {}
     serial: 'IS_PCD15287_01002'
     combo:
       ds_serial: 'IGT_32_ch_comb_10_ch'
   - target_isppa_wcm2: 30
-    trans_pos: [52, -8, 58]
-    focus_pos: [29, -6, 7]
-    focal_distance_ep: 45
+    trans_pos: [67, -10, 95]
+    focus_pos: [30, -7, 8]
+    focal_distance_ep: []
     timing_offset_s: 160
     timing:
       pd: 0.03

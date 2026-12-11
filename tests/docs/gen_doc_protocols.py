@@ -40,8 +40,8 @@ from prestus_nexus.ui.export import PaintedExporter  # noqa: E402
 from prestus_nexus.ui.sequence_card import SequenceCard  # noqa: E402
 from prestus_nexus.ui.timing_view import TimingPanel  # noqa: E402
 
-LEFT = ([-52, -8, 58], [-29, -6, 7])          # tutorial_ernie.yaml stance [MNI mm]
-RIGHT = ([52, -8, 58], [29, -6, 7])           # its mirror image
+LEFT = ([-61.2, 12.7, 93.5], [-25.3, 20.0, 20.5])   # tutorial_ernie.yaml stance [mm, Ernie's T1]
+RIGHT = ([65.9, 12.7, 93.8], [29.8, 20.0, 20.5])    # mirrored (example_sequence_ernie.yaml)
 
 
 def base(schema: Schema) -> ConfigModel:
