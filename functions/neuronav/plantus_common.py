@@ -36,6 +36,12 @@ FIDUCIALS_RELPATH = os.path.join("eeg_positions", "Fiducials.csv")  # in the m2m
 # so the side is not reliable there and must be named ('left'/'right').
 MIDLINE_AMBIGUOUS_MM = 3.0
 
+# Electrode-position exclusion (placement.plantus.avoid_electrodes)
+# charm warps every SimNIBS cap (resources/ElectrodeCaps_MNI) into this folder
+EEG_POSITIONS_DIRNAME = "eeg_positions"  # in the m2m folder
+DEFAULT_ELECTRODE_CAP = "EEG10-10_UI_Jurak_2007"
+DEFAULT_ELECTRODE_RADIUS_MM = 15.0
+
 
 # ---------------------------------------------------------------------------
 # Config
@@ -90,6 +96,15 @@ def _as_bool(v):
     return bool(v)
 
 
+def _float_or_default(v, default):
+    """float(v), or default when v is missing or empty (None, '', [])."""
+    if v is None or (isinstance(v, (str, list, tuple)) and len(v) == 0):
+        return float(default)
+    if isinstance(v, (list, tuple)) and len(v) == 1:
+        v = v[0]
+    return float(v)
+
+
 def read_config(cfg):
     """Return the placement settings from a PlanTUSTxConfig.yaml dict."""
     s = {
@@ -115,7 +130,17 @@ def read_config(cfg):
         # 'target' (the target's side), 'left' or 'right'
         "hemisphere":          hemisphere_mode(cfg.get("hemisphere", "")),
         "hemisphere_margin_mm": float(cfg.get("hemisphere_margin_mm", 0.0) or 0.0),
+        # Electrode positions whose skin zones the transducer face must not touch
+        "avoid_electrodes":    electrode_names(cfg.get("avoid_electrodes", [])),
+        "avoid_electrodes_radius_mm": _float_or_default(
+            cfg.get("avoid_electrodes_radius_mm"), DEFAULT_ELECTRODE_RADIUS_MM),
+        # quotes stripped: the fallback YAML parser keeps them
+        "avoid_electrodes_cap": str(cfg.get("avoid_electrodes_cap") or "").strip().strip(
+            "'\"").strip() or DEFAULT_ELECTRODE_CAP,
     }
+    if s["avoid_electrodes"] and not s["avoid_electrodes_radius_mm"] > 0:
+        raise ValueError("placement.plantus.avoid_electrodes_radius_mm = "
+                         f"{s['avoid_electrodes_radius_mm']:g}: use a radius > 0 mm.")
     s["optimal_distance"] = float(cfg.get(
         "optimal_distance", (s["min_distance"] + s["max_distance"]) / 2))
     return s
@@ -335,8 +360,12 @@ def vertex_summary(m, s, score, vertex):
     else:
         reasons = []
         side_ok = m.get("hemisphere_ok")
+        electrode_ok = m.get("electrode_ok")
         if side_ok is not None and side_ok[vertex] == 0:
             reasons.append("on the wrong side of the midline (placement.plantus.hemisphere)")
+        elif electrode_ok is not None and electrode_ok[vertex] == 0:
+            reasons.append("the transducer would cover an excluded electrode position "
+                           "(placement.plantus.avoid_electrodes)")
         elif m["avoidance"][vertex] == 0:
             reasons.append("in the avoidance mask (eyes, ears, air cavities)")
         if d < s["min_distance"] or d > s["max_distance"]:
@@ -567,8 +596,8 @@ def _restrict_avoidance(PlanTUS, output_path, keep, log):
         darray.data = (np.asarray(darray.data, dtype=float) * keep).astype(darray.data.dtype)
         nib.save(img, path)
     else:
-        log("Warning: avoidance mask not found; the hemisphere restriction is "
-            "the only exclusion.")
+        log("Warning: avoidance mask not found; only the PRESTUS restrictions "
+            "(hemisphere, avoid_electrodes) apply.")
         PlanTUS.create_metric_from_pseudo_nifti(
             "avoidance", keep, output_path + "/skin.surf.gii")
         PlanTUS.add_structure_information(path, "CORTEX_LEFT")
@@ -591,6 +620,195 @@ def check_vertex_hemisphere(output_path, mesh_path, vertex, s):
     return [f"Vertex {vertex} lies on the wrong side of the midline for "
             f"placement.plantus.hemisphere = '{s['hemisphere']}' "
             f"(margin {s.get('hemisphere_margin_mm', 0.0):g} mm)."]
+
+
+def electrode_names(value):
+    """Normalise placement.plantus.avoid_electrodes to a list of names.
+
+    Accepts a YAML list or a comma-separated string ('F7, FT7, T7').
+    Duplicates (case-insensitive) are dropped; order is kept.
+    """
+    if value is None or value is False:
+        return []
+    if isinstance(value, str):
+        items = value.strip().strip("[]").replace(";", ",").split(",")
+    elif isinstance(value, (list, tuple)):
+        items = value
+    else:
+        raise ValueError(f"placement.plantus.avoid_electrodes = {value!r}: use a list "
+                         "of electrode names, e.g. [F7, FT7, T7].")
+    names, seen = [], set()
+    for item in items:
+        name = str(item).strip().strip("'\"").strip()
+        if name and name.lower() not in seen:
+            names.append(name)
+            seen.add(name.lower())
+    return names
+
+
+def read_electrode_positions(m2m_dir, cap):
+    """Return {name: xyz} from m2m_dir/eeg_positions/<cap>.csv (subject mm).
+
+    charm writes one file per SimNIBS cap, with rows 'Type,x,y,z,Name'
+    (Type: Electrode, ReferenceElectrode or Fiducial). Rows are read by name,
+    the last column, as in read_fiducials.
+    """
+    folder = os.path.join(m2m_dir, EEG_POSITIONS_DIRNAME)
+    stem = cap[:-4] if cap.lower().endswith(".csv") else cap
+    path = os.path.join(folder, stem + ".csv")
+    if not os.path.isfile(path):
+        present = (sorted(f[:-4] for f in os.listdir(folder) if f.lower().endswith(".csv"))
+                   if os.path.isdir(folder) else [])
+        raise FileNotFoundError(
+            f"{path} not found (placement.plantus.avoid_electrodes_cap = '{cap}'). "
+            + (f"Caps in {folder}: {', '.join(present)}." if present else
+               "Run charm, which writes eeg_positions/ into the m2m folder."))
+    positions = {}
+    with open(path, newline="") as fh:
+        for row in csv.reader(fh):
+            row = [c.strip() for c in row]
+            if len(row) < 5 or not row[-1]:
+                continue
+            try:
+                xyz = np.array([float(v) for v in row[1:4]])
+            except ValueError:
+                continue  # header or malformed row
+            positions.setdefault(row[-1], xyz)
+    if not positions:
+        raise ValueError(f"{path} holds no electrode positions.")
+    return positions
+
+
+def select_electrodes(positions, names, cap=""):
+    """Return {name: xyz} for the requested names (case-insensitive match).
+
+    Raises on a name the cap does not hold, listing the names it does hold.
+    """
+    by_lower = {}
+    for key, xyz in positions.items():
+        by_lower.setdefault(key.lower(), (key, xyz))
+    selected, unknown = {}, []
+    for name in names:
+        hit = by_lower.get(name.lower())
+        if hit is None:
+            unknown.append(name)
+        else:
+            selected[hit[0]] = hit[1]
+    if unknown:
+        raise ValueError(
+            f"placement.plantus.avoid_electrodes: {', '.join(unknown)} not in cap "
+            f"'{cap}'. Its positions: {', '.join(positions)}.")
+    return selected
+
+
+def electrode_zone_mask(coords, selected, radius_mm):
+    """Per-vertex 1/0 before erosion: 0 within radius_mm of a selected position.
+
+    Returns (keep, counts): counts[name] = number of vertices in that zone.
+    """
+    coords = np.atleast_2d(np.asarray(coords, dtype=float))
+    keep = np.ones(len(coords))
+    counts = {}
+    for name, xyz in selected.items():
+        inside = np.linalg.norm(coords - xyz, axis=1) < radius_mm
+        counts[name] = int(inside.sum())
+        keep[inside] = 0.0
+    return keep, counts
+
+
+def _erode_on_surface(PlanTUS, values, surface_path, erosion_mm):
+    """Erode a 0/1 per-vertex map by erosion_mm with PlanTUS's erode_metric.
+
+    The same step (and version: Workbench -metric-erode in PlanTUS 1.x, the
+    geodesic heat method in 2.x) that PlanTUS applies to its own mask. Uses a
+    temporary metric next to the surface.
+    """
+    import glob
+    import nibabel as nib
+
+    name = "avoid_electrodes_keep"
+    out_dir, fname = os.path.split(surface_path)
+    stem = os.path.join(out_dir, f"{name}_{fname.replace('.surf.gii', '')}")
+    PlanTUS.create_metric_from_pseudo_nifti(name, values, surface_path)
+    try:
+        PlanTUS.erode_metric(stem + ".func.gii", surface_path, erosion_mm)
+        eroded = np.asarray(nib.load(stem + ".func.gii").darrays[0].data, dtype=float)
+    finally:
+        for f in glob.glob(stem + ".*"):
+            os.remove(f)
+    return (eroded > 0).astype(float)
+
+
+def electrode_exclusion(PlanTUS, surface_path, m2m_dir, s, log=None):
+    """Per-vertex 1/0: 0 where the transducer would cover an excluded zone.
+
+    A zone is the skin within avoid_electrodes_radius_mm of a listed position
+    (placement.plantus.avoid_electrodes, from avoid_electrodes_cap). The
+    keep-map (1 outside every zone) is eroded by the transducer radius, as
+    PlanTUS erodes its eye/ear/air mask, so the whole transducer face stays
+    clear of each zone. Erosion of an intersection equals the intersection of
+    the erosions, so multiplying this map into the eroded PlanTUS mask gives
+    the mask PlanTUS would build with the zones added before its own erosion.
+    With exact geodesic distances the two are identical; erode_metric's
+    approximate distances (heat method in PlanTUS 2.x) make them differ at a
+    few vertices along the zone borders.
+    """
+    coords, _ = PlanTUS.compute_surface_metrics(surface_path)
+    coords = np.asarray(coords, dtype=float)
+    cap = s.get("avoid_electrodes_cap", DEFAULT_ELECTRODE_CAP)
+    selected = select_electrodes(read_electrode_positions(m2m_dir, cap),
+                                 s["avoid_electrodes"], cap)
+    radius = s["avoid_electrodes_radius_mm"]
+    zones, counts = electrode_zone_mask(coords, selected, radius)
+    erosion = s["transducer_diameter"] / 2
+    keep = zones
+    if erosion > 0 and 0 < zones.sum() < len(zones):
+        keep = _erode_on_surface(PlanTUS, zones, surface_path, erosion) * zones
+    if log is not None:
+        log(f"Electrode exclusion ({cap}, {radius:g} mm zones; "
+            f"placement.plantus.avoid_electrodes):")
+        for name, xyz in selected.items():
+            log(f"  {name:<6} at [{xyz[0]:.1f} {xyz[1]:.1f} {xyz[2]:.1f}] mm: "
+                f"{counts[name]} skin vertices in its zone")
+            if counts[name] == 0:
+                log(f"  Warning: no skin vertex lies within {radius:g} mm of {name}; "
+                    "check that the m2m folder matches this subject.")
+        log(f"  {int((zones == 0).sum())} vertices in the zones; "
+            f"{int((keep == 0).sum())} excluded after erosion by the transducer "
+            f"radius ({erosion:g} mm); {int(keep.sum())} / {len(keep)} remain.")
+    return keep
+
+
+def electrode_refusal(xyz, m2m_dir, s):
+    """Message naming the nearest listed position, for a refused vertex."""
+    cap = s.get("avoid_electrodes_cap", DEFAULT_ELECTRODE_CAP)
+    selected = select_electrodes(read_electrode_positions(m2m_dir, cap),
+                                 s["avoid_electrodes"], cap)
+    xyz = np.ravel(np.asarray(xyz, dtype=float))
+    name, dist = min(((k, float(np.linalg.norm(v - xyz))) for k, v in selected.items()),
+                     key=lambda kv: kv[1])
+    return (f"the transducer ({s['transducer_diameter'] / 2:g} mm radius) would cover "
+            f"the {s['avoid_electrodes_radius_mm']:g} mm zone around {name} "
+            f"({dist:.0f} mm away; placement.plantus.avoid_electrodes)")
+
+
+def check_vertex_electrodes(PlanTUS, output_path, mesh_path, vertex, s):
+    """Errors (list of str) if a chosen vertex breaks placement.plantus.avoid_electrodes.
+
+    Used where a vertex is placed directly (placement.plantus.vertex), which
+    bypasses the avoidance mask. Recomputes the exclusion on the skin surface
+    of the earlier run in output_path.
+    """
+    if not s.get("avoid_electrodes"):
+        return []
+    surface_path = output_path + "/skin.surf.gii"
+    m2m_dir = os.path.dirname(mesh_path)
+    keep = electrode_exclusion(PlanTUS, surface_path, m2m_dir, s)
+    if keep[vertex]:
+        return []
+    coords, _ = PlanTUS.compute_surface_metrics(surface_path)
+    return [f"Vertex {vertex} is excluded: "
+            + electrode_refusal(coords[vertex], m2m_dir, s) + "."]
 
 
 def compute_metrics(PlanTUS, mesh_path, mask_path, output_path, s, log):
@@ -625,8 +843,13 @@ def compute_metrics(PlanTUS, mesh_path, mask_path, output_path, s, log):
         hemisphere_ok = hemisphere_restriction(
             skin_xyz, target_center, os.path.dirname(mesh_path), s, log)
         _restrict_avoidance(PlanTUS, output_path, hemisphere_ok, log)
+    electrode_ok = None
+    if s.get("avoid_electrodes"):
+        electrode_ok = electrode_exclusion(
+            PlanTUS, output_path + "/skin.surf.gii", os.path.dirname(mesh_path), s, log)
+        _restrict_avoidance(PlanTUS, output_path, electrode_ok, log)
 
-    distances = PlanTUS.distance_between_surface_and_point(
+    distances =PlanTUS.distance_between_surface_and_point(
         output_path + "/skin.surf.gii", target_center)
     _write_metric(PlanTUS, "distances", distances, output_path)
     PlanTUS.threshold_metric(output_path + "/distances_skin.func.gii", s["max_distance"])
@@ -692,6 +915,8 @@ def compute_metrics(PlanTUS, mesh_path, mask_path, output_path, s, log):
         avoidance = np.ones(len(skin_coordinates))
     if hemisphere_ok is None:
         hemisphere_ok = np.ones(len(skin_coordinates))
+    if electrode_ok is None:
+        electrode_ok = np.ones(len(skin_coordinates))
 
     return {
         "skin_coordinates":          np.asarray(skin_coordinates, dtype=float),
@@ -708,6 +933,9 @@ def compute_metrics(PlanTUS, mesh_path, mask_path, output_path, s, log):
         # 1 = on the side placement.plantus.hemisphere requires (all 1 when off);
         # already folded into avoidance
         "hemisphere_ok":             np.asarray(hemisphere_ok, dtype=float),
+        # 0 where the transducer would cover a placement.plantus.avoid_electrodes
+        # zone (all 1 when off); already folded into avoidance
+        "electrode_ok":              np.asarray(electrode_ok, dtype=float),
     }
 
 

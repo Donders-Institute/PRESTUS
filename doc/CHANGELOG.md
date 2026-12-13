@@ -108,7 +108,7 @@ Results from v0.6.x change if your runs used any of the following. Fixes to feat
 **Placement**
 
 - New modes `mni` (entry and focus in MNI mm) and `tus_entry` (TUS_entry toolbox); `placement.manual.coordinate_space` (`voxel`, `ras`, `mni`)
-- PlanTUS 2.0 support, a distance window, a hemisphere restriction ('placement.plantus.hemisphere'), and placement at a chosen vertex; heuristic placement of a chosen candidate
+- PlanTUS 2.0 support, a distance window, a hemisphere restriction ('placement.plantus.hemisphere'), an electrode-position exclusion (`placement.plantus.avoid_electrodes`), and placement at a chosen vertex; heuristic placement of a chosen candidate
 - A placement report for every mode; placement runs are recorded and reused (`path.placement`, `placement.reuse`)
 - Localite: batch ingestion, target resolution and label maps, multi-coil and bilateral setups (`neuronav.*`, `path.localite_*`)
 - Time reversal (`time_reversal.*`, *draft*): refocusing phases, aberration metrics, and a ranking of candidate poses

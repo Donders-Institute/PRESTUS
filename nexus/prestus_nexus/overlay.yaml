@@ -283,6 +283,12 @@ fields:
   placement.plantus.max_angle_deg: {unit: deg}
   placement.plantus.interactive: {choices: [0, 1]}
   placement.plantus.skin_smoothing_iterations: {kind: int, min: 0}
+  placement.plantus.avoid_electrodes:
+    kind: strlist
+    help: "Electrode positions whose skin zones the transducer must not cover, e.g. F7, FT7, T7, FT9, T9 (left temporal side). Names from avoid_electrodes_cap."
+  placement.plantus.avoid_electrodes_cap:
+    kind: str
+    help: "SimNIBS cap in m2m eeg_positions/: EEG10-10_UI_Jurak_2007, EEG10-10_Cutini_2011, EEG10-10_Neuroelectrics, EEG10-20_Okamoto_2004, EEG10-20_extended_SPM12 or easycap_BC_TMS64_X21."
 
   # ── Grid ─────────────────────────────────────────────────────────────
   grid.resolution_mm: {unit: mm}
