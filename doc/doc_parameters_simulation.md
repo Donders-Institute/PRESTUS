@@ -129,7 +129,7 @@ Protocol duration fields must be set for thermal simulations.
 | `ptrd` | Pulse Train Repetition Duration (PTRD) [s]. | `0` | |
 | `post_ptri_dur` | Steady-state period after the PTRD [s]. | `0` | |
 | `post_pt_timestep` | Modelling time step between pulse trains and after the PTRD [s]. | `1` | |
-| `equal_step_duration` | Equal step durations for on and off cycles? | `0` | `1 = yes`, `0 = no` |
+| `equal_step_duration` | `1`: on and off cycles in steps of `pt_timestep`; `0`: one step each. With `pulse_resolved`, steps longer than 0.1 · dx² / the largest diffusivity are split. | `0` | `1 = yes`, `0 = no` |
 | `pulse_ramp_dur` | Rise (= fall) duration of the amplitude ramp at each end of a pulse [s]. | *(not set)* = `0` | Not in `config_default.yaml`. Scales the pulse-average intensity (Ipa = factor × Itp, `compute_ramp_factor`), the heat of every pulse in the thermal simulation, and the emitted power behind TIC by the same factor. Needs 2 × `pulse_ramp_dur` ≤ `pd`. |
 | `pulse_ramp_shape` | Ramp shape: ![](assets/icons/icon_ramp-linear_glyph.svg){ .choice-icon } `'linear'` or ![](assets/icons/icon_ramp-tukey_glyph.svg){ .choice-icon } `'tukey'` (raised cosine). | *(not set)* = `'tukey'` | Used only when `pulse_ramp_dur` > 0. |
 | `async_schedule` | Async coupling (`simulation.transducer_coupling: async`): when each transducer fires. | `'pulses'` | `pulses`: transducers take turns within each PRI (needs N × PD ≤ PRI). `trains`: within each PTRI (needs N × PTD ≤ PTRI). `custom`: per-transducer `timing_offset_s` and `timing`. See [Firing Schedule](doc_multitransducer_async.md#firing-schedule). |

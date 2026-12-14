@@ -604,20 +604,23 @@ for j = 1:size(patterns, 1)
 end
 clear Q_src Q_cross;
 
-% Train-averaged segments last seconds: step them at the diffusion time step
-% CFL * dx^2 / max diffusivity (CFL 0.1, as k-Plan's thermal solver)
+% Step limit inside pulse trains: the diffusion time step
+% dt_max = CFL * dx^2 / max diffusivity (CFL 0.1, as k-Plan's thermal solver).
+% Train-averaged trains are stepped at dt_max; pulse-resolved pulses and gaps
+% get at least ceil(dur / dt_max) steps (THERMAL_STEP_LIMIT).
+D = kwave_medium.thermal_conductivity ./ (kwave_medium.density .* kwave_medium.specific_heat);
+spacing = [kgrid.dx, kgrid.dy, kgrid.dz];
+dx = min(spacing(1:kgrid.dim));
+dt_max = 0.1 * dx^2 / double(gather(max(D(:))));
+n_before = sched.total_steps;
+sched = thermal_step_limit(sched, dt_max);
+total_thermal_steps = sched.total_steps;
 if strcmp(sched.pulse_model, 'train_averaged')
-    D = kwave_medium.thermal_conductivity ./ (kwave_medium.density .* kwave_medium.specific_heat);
-    spacing = [kgrid.dx, kgrid.dy, kgrid.dz];
-    dx = min(spacing(1:kgrid.dim));
-    dt_max = 0.1 * dx^2 / double(gather(max(D(:))));
-    avg = sched.fine;
-    sched.n_steps(avg) = max(1, ceil(sched.dur(avg) / dt_max));
-    sched.step_dur = sched.dur ./ sched.n_steps;
-    sched.total_steps = sum(sched.n_steps);
-    total_thermal_steps = sched.total_steps;
     fprintf('[thermal_simulation]   pulse model    : train_averaged (step %.3f s, %d steps)\n', ...
         dt_max, sched.total_steps);
+elseif sched.total_steps > n_before
+    fprintf(['[thermal_simulation]   pulse model    : pulse_resolved; pulses and gaps split into steps ' ...
+        'of at most %.3f s (%d steps, %d from the timing block)\n'], dt_max, sched.total_steps, n_before);
 end
 
 cur_timepoint = 1;
