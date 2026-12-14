@@ -286,6 +286,8 @@ fields:
   placement.plantus.max_angle_deg: {unit: deg}
   placement.plantus.interactive: {choices: [0, 1]}
   placement.plantus.skin_smoothing_iterations: {kind: int, min: 0}
+  placement.plantus.hemisphere: {choices: ['', target, left, right]}
+  placement.plantus.hemisphere_margin_mm: {visible_if: {key: placement.plantus.hemisphere, in: [target, left, right]}}
 
   # ── Grid ─────────────────────────────────────────────────────────────
   grid.resolution_mm: {unit: mm}
@@ -1199,6 +1201,8 @@ display:
   placement.plantus.max_angle_deg: {label: Max. tilt angle, advanced: true}
   placement.plantus.mask_radius_mm: {label: Target mask radius, advanced: true}
   placement.plantus.skin_smoothing_iterations: {label: Skin smoothing passes, advanced: true}
+  placement.plantus.hemisphere: {label: Transducer hemisphere, help: "Keep the transducer on one side of the midline (plane from the SimNIBS fiducials). 'Target side' stops for targets within 3 mm of the midline: name the side there."}
+  placement.plantus.hemisphere_margin_mm: {label: Min. distance from midline, advanced: true}
   placement.heuristic.candidate: {label: Chosen candidate, advanced: true, help: "Set on the Heuristic page (Place here): this candidate (idx in tpars_sub-XXX_<target>.csv) is placed as it is, instead of the heuristic's criteria. [] lets the heuristic choose."}
   placement.plantus.vertex: {label: Chosen skin vertex, advanced: true, help: "Set on the PlanTUS page (Place here): this vertex of the earlier run's maps is placed without recomputing them. [] computes the maps and places the optimum."}
   placement.plantus.weight_*: {advanced: true}
@@ -1475,6 +1479,7 @@ choice_labels:
   placement.reuse: {auto: Auto, always: Always, never: Never}
   placement.manual.coordinate_space: {voxel: Voxel indices, ras: Subject RAS (mm), mni: MNI (mm)}
   placement.plantus.interactive: {0: Take the optimum, 1: Choose in Workbench}
+  placement.plantus.hemisphere: {'': No restriction, target: Target side, left: Left, right: Right}
   grid.mode: {focal_axis: Focal axis, transducer_axis: Transducer axis, ras_plus: RAS+ (no rotation)}
   grid.fft_sizing: {joint: Grid and PML together, separate: 'Grid, then PML (earlier)'}
   headmodel.crop_region: {skin: Outer skin, csf_expansion: CSF expansion (earlier)}

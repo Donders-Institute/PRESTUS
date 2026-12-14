@@ -484,6 +484,12 @@ class PlantusPage(QWidget):
     def place(self) -> None:
         if self.maps is None or self.clicked is None:
             return
+        if self.maps.wrong_side(self.clicked):
+            QMessageBox.information(
+                self, TASK, "This position is on the wrong side of the midline for "
+                "placement.plantus.hemisphere, so PRESTUS would refuse it. Pick a position "
+                "on the other side, or change the hemisphere setting and compute the maps again.")
+            return
         if not self.maps.eligible(self.clicked):
             ok = QMessageBox.question(
                 self, TASK, "This position is not eligible under the composite score (see the readout). "
