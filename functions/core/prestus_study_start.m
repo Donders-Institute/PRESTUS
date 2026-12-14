@@ -257,6 +257,11 @@ function submit_report_job(study, runs, hpc_ids, log_dir)
     % The report job runs no solver: no GPU request (hpc_submit_job derives
     % it from the solvers and their compute backends).
     p.simulation.code_type = 'matlab_cpu';
+    % One core: the report runs no solver, so neither the CPU-solver default
+    % (8, hpc_job_cores) nor hpc.cores 'auto' applies.
+    if ~(isfield(p.hpc, 'name') && strcmp(p.hpc.name, 'snellius'))
+        p.hpc.cores = 1;
+    end
     p.acoustic_backend = 'kwave';
     p.thermal_backend = 'kwave';
     % Snellius jobs must name one of its GPU partitions (hpc_submit_job

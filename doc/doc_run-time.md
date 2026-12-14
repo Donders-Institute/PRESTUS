@@ -33,7 +33,7 @@ Rates and stage times come from this project's runs when they recorded them, els
 The table was measured on the Donders cluster. On other computers, the prediction is less certain:
 
 - **GPUs without measurements** (for example desktop RTX cards) are scaled by memory bandwidth from measured GPUs of the same generation, which held to about ±25% for the cluster GPUs. A GPU of a generation without any measured GPU has no rate.
-- **CPU runs** scale with the number of cores in `hpc.cores` (an empty value gets 1 core on SLURM; a run on this computer uses all its cores). The k-Wave CPU builds gain little above 16 cores on the cluster nodes.
+- **CPU runs** scale with the number of cores in `hpc.cores` (an empty value gets 8 cores for a CPU solver on SLURM; a run on this computer uses all its cores; with `'auto'` the count is chosen at submission from the cluster's load, and the prediction shows 8, see [Load-aware core count](doc_hpc.md#load-aware-core-count)). The k-Wave CPU builds gain little above 16 cores on the cluster nodes.
 - **Stages that do not simulate** run on the CPU and take the times measured on cluster nodes; a faster or slower CPU changes them.
 
 Runs on any computer record their times in `run_stats.jsonl` and, with consent, in [telemetry](doc_telemetry.md), from which the table is refitted.
@@ -49,7 +49,7 @@ The estimate uses the [Green Algorithms](https://doi.org/10.1002/advs.202100707)
 
 - **Energy** = PUE × run time × (GPU power + cores × 12 W + memory × 0.37 W per GB). PUE (power usage effectiveness, 1.67) adds the data centre's cooling and power losses.
 - **GPU power**: the rated power of the GPU in `hpc.gpu` (for example 250 W for an A100 PCIe 40GB; a MIG slice its share of the card), counted for the whole run, as the job holds it. Without `hpc.gpu`, 300 W. GPUs rarely draw their rated power during a simulation, so this term is an upper bound.
-- **Cores and memory**: `hpc.cores` (1 when empty) and `hpc.memorylimit`.
+- **Cores and memory**: `hpc.cores` (when empty: 8 for a CPU solver, else 1) and `hpc.memorylimit`.
 - **CO₂e** = energy × 270 g per kWh, the average of the Dutch electricity grid. At another site, pass `--carbon` (g CO₂e per kWh) and `--pue`.
 - **Not counted**: stages without timing data (the footer then says *plus untimed stages*), queue wait, storage, and the emissions of building the hardware.
 

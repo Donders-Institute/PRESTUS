@@ -1,6 +1,9 @@
 """workload.py: config -> grid, time steps, memory and time, before any run."""
 
 import json
+import os
+
+import pytest
 
 from prestus_nexus import workload as w
 from prestus_nexus.model import ConfigModel
@@ -197,11 +200,11 @@ def test_cpu_thread_fit_predicts_by_cores(schema, tmp_path):
     m.set("platform", "slurm")
     old = {"device": "CPU", "kind": "cpu", "match": [], "code_type": "matlab_cpu", "backend": "kwave",
            "axisymmetric": 0, "precision": "single", "ns": 333.0, "n": 1}
-    for cores, ns in ((None, 400.0), (16, 62.5), (32, 51.25)):
+    for cores, ns in ((None, 85.0), (16, 62.5), (32, 51.25)):   # empty: 8 cores for a CPU solver
         m.set("hpc.cores", cores if cores else [])
         r = w.table_rate([old] + th, m)
         assert abs(r.ns - ns) < 1e-6 and r.lo <= r.ns <= r.hi, (cores, r)
-        assert f"CPU, {cores or 1} core" in r.basis
+        assert f"CPU, {cores or w.CPU_SOLVER_CORES} core" in r.basis
     # project runs on CPU count only at the requested core count
     m.set("hpc.cores", 16)
     rates = w._record_rates([_cpu_rec(1), _cpu_rec(16)], m, "acoustic", w.DEFAULT_T0_S)
@@ -212,6 +215,23 @@ def test_cpu_thread_fit_predicts_by_cores(schema, tmp_path):
     assert [e["device"] for e in merged["acoustic"] if e["code_type"] == "matlab_cpu"] == ["CPU"]
     assert old_cpp in merged["acoustic"]
     assert w.validate([dict(r, study=s) for r, s in zip(recs[:6], "abcabc")])["median"] == 1.0
+
+
+@pytest.mark.parametrize("code, platform, cores, expected", [
+    ("cpp_cpu", "slurm", [], 8), ("matlab_cpu", "slurm", [], 8),        # empty: CPU solvers get 8
+    ("cpp_gpu", "slurm", [], 1), ("matlab_gpu", "slurm", [], 1),        # empty: GPU jobs keep 1
+    ("cpp_cpu", "slurm", 16, 16), ("cpp_gpu", "slurm", 4, 4),           # hpc.cores always wins
+    ("matlab_cpu", "matlab", [], None),                                  # this computer: all cores
+    ("cpp_cpu", "slurm", "auto", 8), ("matlab_cpu", "slurm", "auto", 8),  # 'auto': chosen at submission, 8 shown
+    ("cpp_gpu", "slurm", "auto", 1),                                      # 'auto' with a GPU solver: 1
+])
+def test_model_cores_default_by_solver(schema, tmp_path, code, platform, cores, expected):
+    m = _model(schema, tmp_path)
+    m.set("simulation.code_type", code)
+    m.set("platform", platform)
+    m.set("hpc.cores", cores)
+    n, basis = w.model_cores(m)
+    assert n == (expected if expected is not None else (os.cpu_count() or 1)), (code, platform, cores, basis)
 
 
 def test_factors_from_paired_solvers(schema, tmp_path):
@@ -418,6 +438,7 @@ def test_doc_calculator_data_matches_table_rate(schema, tmp_path):
     m = _model(schema, tmp_path)
     m.set("grid.axisymmetric", 0)
     m.set("acoustic_backend", "kwave")
+    m.set("hpc.cores", 1)           # the calculator data hold the 1-core rate (ns, lo, hi)
     for d in devices:
         m.set("hpc.gpu", f"gpu:{d['hint']}:1" if d["kind"] == "gpu" else "")
         for key, r in d["rates"].items():
@@ -515,3 +536,27 @@ def test_new_stage_timers_are_mapped_and_queue_listed(schema, tmp_path, monkeypa
         m.set("platform", platform)
         pred = w.predict(m, records=[], throughput={})
         assert not any("queue" in u for u in pred.untimed), platform
+
+
+@pytest.mark.parametrize("code, cores, expect", [
+    ("cpp_cpu", "auto", True), ("matlab_cpu", "auto", True),   # CPU solver + 'auto': predictions
+    ("cpp_gpu", "auto", False),                                # GPU solver: none
+    ("cpp_cpu", [], False), ("cpp_cpu", 8, False),             # not 'auto': none
+])
+def test_auto_predicted_seconds(schema, tmp_path, code, cores, expect):
+    m = _model(schema, tmp_path)
+    m.set("grid.axisymmetric", 0)
+    m.set("grid.default_dims", [140, 140, 240])
+    m.set("simulation.code_type", code)
+    m.set("hpc.cores", cores)
+    before = m.override_dict()
+    secs = w.auto_predicted_seconds(m, records=[])
+    over = w.auto_core_overrides(m, records=[])
+    assert m.override_dict() == before                         # the open config is not touched
+    if not expect:
+        assert secs is None and over == []
+        return
+    assert secs is not None and len(secs) == len(w.AUTO_CANDIDATES) == 5
+    assert all(a >= b for a, b in zip(secs, secs[1:])), secs  # more cores, never slower
+    assert secs[0] > secs[-1]
+    assert over == [("hpc.auto_predicted_s", secs)]

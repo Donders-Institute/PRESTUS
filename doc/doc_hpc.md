@@ -5,7 +5,7 @@ A head simulation takes minutes to hours on a GPU, and a study runs many of them
 On this page:
 
 - [Where a Run Executes](#where-a-run-executes): what each `platform` value does, and where job logs go.
-- [Job Resources](#job-resources): wall time, memory, and the other `hpc.*` keys.
+- [Job Resources](#job-resources): wall time, memory, the other `hpc.*` keys, and the [load-aware core count](#load-aware-core-count).
 - [GPU Support](#gpu-support): requesting GPUs and partitions.
 - [Post-Job Resource Report](#post-job-resource-report): what a finished SLURM job used.
 - [Why a Job Failed](#why-a-job-failed): checks before submission, and one table of every job's outcome.
@@ -63,6 +63,24 @@ With `scratch_dir: auto`, PRESTUS takes the first existing folder of `$PRESTUS_S
 PRESTUS works in `prestus_<jobid>/sub-NNN<affix>/` inside that folder and removes it when the run ends or fails, including `.h5` files a failed k-Wave run left behind. A job killed by the scheduler leaves the folder to the cluster's own cleanup. `cache/` always stays in the output folder, because later stages and runs read it.
 
 If no node can provide `--tmp=<tmp_gb>G`, the job stays pending: lower `hpc.tmp_gb` or set it to `0`.
+
+### Load-Aware Core Count
+
+A CPU-solver job (`cpp_cpu`, `matlab_cpu`) requests 8 cores unless `hpc.cores` says otherwise. More cores finish sooner (16 cores about 1.35 to 1.55 times faster than 8), but SLURM starts a job only once a node has all its cores free, so on a busy cluster a smaller request can start hours earlier. With `hpc.cores: 'auto'` (SLURM only, opt-in), PRESTUS picks the count for each job when it submits it:
+
+```yaml
+hpc:
+  cores: auto
+```
+
+It takes the fastest of 16, 8, 4, 2, and 1 cores that can start now: a node must have that many idle cores and the job's memory unallocated, and the job must stay within your per-user cluster limits. Above 8 cores it may use at most half of those limits, so a large batch leaves room for your other work. Your own pending jobs count as already placed, so the jobs of a batch spread over the free nodes and fall back to fewer cores as the cluster fills. When no count can start now, the job requests 8 cores and waits in the queue as usual. GPU jobs keep the cluster default.
+
+The wall time follows the choice. When the [Nexus](doc_nexus.md) submits, it passes its predicted job time for each core count (`hpc.auto_predicted_s`), and the wall time becomes 1.5 times the prediction (`hpc.auto_walltime_buffer`), at least 30 minutes (`hpc.auto_walltime_floor`). Without a prediction, `hpc.timelimit` applies, raised in proportion when fewer than 8 cores are chosen. The submission prints the decision with every candidate, and the run record keeps it (`cores_auto` in `run_stats.jsonl`).
+
+The check is a snapshot: jobs submitted by others a minute later can take the cores. A pending job keeps its core count.
+
+??? developer "How the load is read"
+    `hpc_auto_cores` (called by `hpc_submit_job`) reads the partition with `sinfo` (idle cores, `Memory - AllocMem` per node in state idle or mixed), the per-user caps (`MaxTRESPerUser` cpu and mem) of your default QoS and the partition QoS with `sacctmgr` and `scontrol`, and your running and pending jobs with `squeue`; the decision is `hpc_auto_cores_decide`, a pure function. Run time per core count comes from the load model's CPU thread fit (`ns_serial + ns_parallel / cores` in `nexus/prestus_nexus/throughput.yaml`). `sbatch --test-only` is not used: on the Donders cluster (Slurm 22.05) its predicted start times were wrong in both directions. If a query or the fit fails, the job gets the fixed 8 cores and one line says why.
 
 All keys are listed in [Parameters](doc_parameters_run.md#high-performance-computing-hpc). Which simulations need a GPU and which settings are fastest is described in [k-Wave](doc_kwave.md). Predicted run time and memory, and the time and memory earlier runs needed, are on [Run time and resources](doc_run-time.md).
 

@@ -187,7 +187,10 @@ hpc:
   partition: ''
   reservation: ''
   exclude: ''      # [slurm] Nodes to avoid, comma-separated (sbatch --exclude), e.g. a node with an occupied GPU
-  cores: []        # [slurm] CPU cores per job (sbatch --cpus-per-task); also the thread count of the k-Wave CPU builds. [] = cluster default
+  cores: []        # [slurm] CPU cores per job (sbatch --cpus-per-task); also the thread count of the k-Wave CPU builds. [] = 8 for a CPU solver (cpp_cpu, matlab_cpu), else the cluster default (1 on DCCN). 'auto' = for a CPU solver, the fastest of 16, 8, 4, 2, 1 that can start now given the cluster's load and the per-user limits (else 8), with the wall time set to match (hpc_auto_cores)
+  auto_walltime_buffer: 1.5     # [slurm, cores 'auto'] Wall time = this factor x the predicted job time (auto_predicted_s)
+  auto_walltime_floor: '00:30:00'  # [slurm, cores 'auto'] Shortest wall time set from a prediction
+  auto_predicted_s: []          # [slurm, cores 'auto'] Predicted job time [s] on 1, 2, 4, 8, 16 cores; the Nexus fills it when it submits. [] = timelimit, raised for fewer than 8 cores
   wait_for_job: false
   timelimit: '04:00:00'
   memorylimit: 20  # [GB]

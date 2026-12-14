@@ -34,7 +34,8 @@ function out = run_stats(action, varargin)
 % _p10/_median/_p90, skull_path_mm, skull_path_*_median), and queue_wait_s
 % (seconds the SLURM job waited; SLURM only). The acoustic fields describe the grid the solver ran on (the
 % 2D plane of an axisymmetric run; PML not included in voxels or dims).
-% n_cpu is the job's CPU allocation under SLURM, else the machine's cores.
+% n_cpu is the job's CPU allocation under SLURM, else the machine's cores; cores_auto
+% the hpc.cores 'auto' decision when one was made (PRESTUS_AUTO_CORES), else ''.
 % A stage that did not simulate (cache reuse, dry run, stage off) leaves its
 % fields out.
 %
@@ -101,6 +102,7 @@ rec.hpc_name         = char(get_nonempty_field(parameters, {'hpc', 'name'}, ''))
 rec.hpc_partition    = char(get_nonempty_field(parameters, {'hpc', 'partition'}, ''));
 rec.host             = host_name();
 rec.n_cpu            = cpu_count();
+rec.cores_auto       = getenv('PRESTUS_AUTO_CORES');   % hpc.cores 'auto' decision (HPC_AUTO_CORES); '' otherwise
 rec.code_type        = char(get_nonempty_field(parameters, {'simulation', 'code_type'}, ''));
 rec.gpu_model        = '';
 if contains(rec.code_type, 'gpu')

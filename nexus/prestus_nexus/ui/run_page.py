@@ -390,8 +390,10 @@ class RunPage(QWidget):
             return
         r, over = checked
         mapped, seq_over = over[""], {k: v for k, v in over.items() if k}
+        from .. import workload   # hpc.cores 'auto': predicted job times for the wall time
         try:
-            argv = rmt.submit_command(r, study, self.window.prestus_root, mapped,
+            argv = rmt.submit_command(r, study, self.window.prestus_root,
+                                      mapped + workload.auto_core_overrides(run_model),
                                       options=options, sequential_overrides=seq_over)
         except rmt.PathMapError as e:
             QMessageBox.warning(self, "SSH", f"{e}.\nThe study folder (and PRESTUS, unless a remote "
@@ -817,9 +819,11 @@ class RunPage(QWidget):
                 return False
             r, over = checked
             mapped = over[""]
+            from .. import workload   # hpc.cores 'auto': predicted job times for the wall time
             try:
                 argv = rmt.submit_command(r, self.model.path, self.window.prestus_root,
-                                          mapped + list(overrides), extra=extra)
+                                          mapped + list(overrides) + workload.auto_core_overrides(self.model),
+                                          extra=extra)
             except rmt.PathMapError as e:
                 QMessageBox.warning(self, "SSH", f"{e}.")
                 return False

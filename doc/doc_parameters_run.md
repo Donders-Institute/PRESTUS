@@ -171,7 +171,10 @@ See [k-Wave](doc_kwave.md) and [HPC](doc_hpc.md).
 | `reservation` | Request a reserved queue. | `''` | |
 | `name` | Cluster presets. | `'default'` | `'snellius'` selects the [Snellius](https://www.surf.nl/en/services/compute/snellius-the-national-supercomputer) partition presets (`snellius.*`, below). |
 | `exclude` | Nodes to avoid, comma-separated (SLURM `sbatch --exclude`). | `''` | e.g. a node whose GPU is held by a stale process. |
-| `cores` | CPU cores per job (SLURM `--cpus-per-task`). | `[]` | `[]` = cluster default (often 1). The k-Wave CPU builds (`cpp_cpu`, `matlab_cpu`) use this many threads; they run about 6 times faster on 16 cores than on 1, and gain little beyond. The run-time prediction assumes 1 core for `[]`. Set by the presets with `hpc.name: 'snellius'`. |
+| `cores` | CPU cores per job (SLURM `--cpus-per-task`). | `[]` | `[]` = 8 cores for a CPU solver (`cpp_cpu`, `matlab_cpu`), else the cluster default (1 on the Donders cluster). The k-Wave CPU builds use this many threads: on the cluster nodes 8 cores run them about 4.5 to 6 times faster than 1 core, 16 cores about 6 to 9 times, with little gain beyond. A job waits until a node has this many cores free. GPU jobs gain little from more cores, because only the stages that do not simulate run on the CPU. Set by the presets with `hpc.name: 'snellius'`. `'auto'` (SLURM, opt-in): see [Load-aware core count](doc_hpc.md#load-aware-core-count). |
+| `auto_walltime_buffer` | With `cores: 'auto'`: wall time as a multiple of the predicted job time. | `1.5` | Used when `auto_predicted_s` is set. |
+| `auto_walltime_floor` | With `cores: 'auto'`: shortest wall time set from a prediction. | `'00:30:00'` | |
+| `auto_predicted_s` | With `cores: 'auto'`: predicted job time [s] on 1, 2, 4, 8, and 16 cores. | `[]` | The Nexus fills it when it submits. `[]` = `timelimit`, raised in proportion for fewer than 8 cores. |
 | `wait_for_job` | Block MATLAB until the submitted HPC job completes? | `false` | |
 | `timelimit` | Job time limit. | `'04:00:00'` | |
 | `memorylimit` | Memory limit [GB]. | `20` | |

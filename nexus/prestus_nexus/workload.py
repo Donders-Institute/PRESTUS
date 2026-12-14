@@ -525,16 +525,61 @@ def _entry_rate(e: dict, factor: float = 1.0, note: str = "", cores: tuple[int, 
                 f"{e['device']} (n={e.get('n', '?')}){note}", t0)
 
 
+CPU_SOLVERS = ("cpp_cpu", "matlab_cpu")
+CPU_SOLVER_CORES = 8    # keep equal to CPU_SOLVER_CORES in functions/hpc/hpc_job_cores.m
+
+
 def model_cores(model: ConfigModel) -> tuple[int, str]:
-    """(cores, basis) of a CPU run: hpc.cores; else, on this computer (platform: matlab), its
-    logical cores; else 1, the SLURM default without --cpus-per-task (acoustic_simulation.m
-    gives k-Wave SLURM_CPUS_PER_TASK threads)."""
+    """(cores, basis) of a run: hpc.cores; else, on this computer (platform: matlab), its
+    logical cores; else, on SLURM, CPU_SOLVER_CORES for a CPU solver and 1 otherwise, as
+    hpc_job_cores.m requests them (acoustic_simulation.m gives k-Wave SLURM_CPUS_PER_TASK
+    threads). hpc.cores 'auto' is chosen at submission (hpc_auto_cores.m); CPU_SOLVER_CORES is shown."""
     n = _num(model.get("hpc.cores"))
     if n is not None and n >= 1:
         return int(n), "hpc.cores"
     if str(model.get("platform") or "") == "matlab":
         return os.cpu_count() or 1, "this computer"
+    cpu = str(model.get("simulation.code_type") or "") in CPU_SOLVERS
+    if str(model.get("hpc.cores") or "").strip().lower() == "auto":
+        if cpu:
+            return CPU_SOLVER_CORES, (f"hpc.cores 'auto': chosen at submission (16, 8, 4, 2, or 1); "
+                                      f"{CPU_SOLVER_CORES} shown")
+        return 1, "hpc.cores 'auto': 1 on SLURM for a GPU solver"
+    if cpu:
+        return CPU_SOLVER_CORES, f"hpc.cores empty: {CPU_SOLVER_CORES} for a CPU solver on SLURM"
     return 1, "hpc.cores empty: 1 on SLURM"
+
+
+AUTO_CANDIDATES = (1, 2, 4, 8, 16)    # order of hpc.auto_predicted_s (hpc_auto_cores.m)
+
+
+def auto_predicted_seconds(model: ConfigModel, records: list[dict] | None = None) -> list[float] | None:
+    """Predicted job seconds (upper end of the range) on 1, 2, 4, 8, and 16 cores, for
+    hpc.cores 'auto' (hpc_auto_cores.m sets the wall time from them); None unless hpc.cores is
+    'auto', the solver runs on the CPU, and every simulation of the run has a prediction."""
+    if str(model.get("hpc.cores") or "").strip().lower() != "auto" or \
+            str(model.get("simulation.code_type") or "") not in CPU_SOLVERS:
+        return None
+    if records is None:
+        records = load_records_cached(stats_path(model))
+    trial = ConfigModel(model.schema, model.library)       # a copy: the open config and its undo history stay as they are
+    trial.load_dict(model.override_dict())
+    trial.tx_as_list = model.tx_as_list
+    trial.path = model.path
+    out = []
+    for c in AUTO_CANDIDATES:
+        trial.set("hpc.cores", c)
+        tot = predict(trial, records).total()
+        if tot is None:
+            return None
+        out.append(round(float(tot[2]), 1))
+    return out
+
+
+def auto_core_overrides(model: ConfigModel, records: list[dict] | None = None) -> list[tuple[str, object]]:
+    """[("hpc.auto_predicted_s", seconds)] for a submission with hpc.cores 'auto', else []."""
+    secs = auto_predicted_seconds(model, records)
+    return [("hpc.auto_predicted_s", secs)] if secs else []
 
 
 def _fallbacks(pool: list[dict], want: dict, kind: str, factors: dict) -> list[tuple[list[dict], float, str]]:

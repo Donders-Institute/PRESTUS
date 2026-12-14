@@ -387,13 +387,18 @@ On this page:
 |-----------------------------------------|-------------------------------------------------------------------------------------------------|
 | `gpu_rated_power`                       | Rated board power of a GPU, for the CO2e estimate |
 | `hpc_add_dependency`                    | Add scheduler job IDs to the jobs a submission waits for |
+| `hpc_auto_cores`                        | Resolve hpc.cores 'auto' to a core count and wall time before a SLURM submission |
+| `hpc_auto_cores_decide`                 | Core count and wall time for hpc.cores 'auto' (decision rule only) |
 | `hpc_classify_job`                      | Classify one scheduler job from its state and log text |
+| `hpc_cores_is_auto`                     | True when hpc.cores is 'auto' (load-aware core count, HPC_AUTO_CORES) |
 | `hpc_detect_system`                     | Detect the available HPC job scheduler |
 | `hpc_job_active`                        | True while a scheduler job is queued or running |
+| `hpc_job_cores`                         | CPU cores to request for a PRESTUS cluster job |
 | `hpc_job_info`                          | Build a formatted job-info struct and optionally print it |
 | `hpc_job_name`                          | Generate a standardised HPC job name for a PRESTUS pipeline run |
 | `hpc_job_report`                        | Query scheduler for post-job resource usage and carbon metrics |
 | `hpc_job_triage`                        | Classify the SLURM jobs of a run folder (or a list of job IDs) and say why each failed |
+| `hpc_queue_state`                       | SLURM partition load and the user's limits, for hpc.cores 'auto' |
 | `hpc_scratch_finalize`                  | Remove a job's node-local scratch folder |
 | `hpc_scratch_setup`                     | Put the k-Wave .h5 files of a SLURM job on node-local scratch |
 | `hpc_setup_temp_files`                  | Create output/log directories and timestamped temp files |
@@ -401,6 +406,7 @@ On this page:
 | `hpc_submit_report_job`                 | Submit a lightweight dependent job to generate the post-run report |
 | `hpc_validate_parameters`               | Validate and enforce settings required for HPC batch submission |
 | `hpc_wait_for_completion`               | Poll an HPC job until it completes or times out |
+| `hpc_walltime_seconds`                  | SLURM wall time text -> seconds |
 | `parse_sbatch_job_id`                   | Job ID from the output of sbatch |
 
 #### JWAVE
@@ -638,6 +644,7 @@ On this page:
 | `thermal_schedule`                      | Firing schedule of one or more heat sources as thermal time segments |
 | `thermal_simulation`                    | Simulate thermal effects of transcranial ultrasound using k-Wave |
 | `thermal_stage`                         | Run or load the bio-heat thermal simulation. |
+| `thermal_step_limit`                    | Split the pulse-train segments of a thermal schedule into diffusion steps |
 | `thermal_update_timeseries`             | Accumulate per-tissue-layer thermal metric timeseries |
 
 #### TRANSDUCER

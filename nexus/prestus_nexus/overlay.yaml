@@ -181,6 +181,7 @@ fields:
   # Scheduler settings only when a run is submitted: 'slurm'/'qsub', or 'auto' on a computer
   # with sbatch/qsub or an SSH submission host (__scheduler, set by the main window)
   hpc.*: {visible_if: {any_of: [{key: platform, in: [slurm, qsub]}, [{key: platform, in: [auto]}, {key: __scheduler, in: [true]}]]}}
+  hpc.auto_*: {visible_if: [{any_of: [{key: platform, in: [slurm, qsub]}, [{key: platform, in: [auto]}, {key: __scheduler, in: [true]}]]}, {key: hpc.cores, in: [auto]}]}
   hpc.posthoc_water_*: {visible_if: [{any_of: [{key: platform, in: [slurm, qsub]}, [{key: platform, in: [auto]}, {key: __scheduler, in: [true]}]]}, {key: modules.run_posthoc_water_sims, in: [1, true]}, {key: simulation.medium, in: [layered, phantom]}]}
   snellius: {visible_if: {key: hpc.name, in: [snellius]}}
 

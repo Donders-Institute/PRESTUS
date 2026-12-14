@@ -73,7 +73,7 @@
       '</option>').join('') + '</select></label>' +
     '<label>Device<select data-k="dev"></select></label>' +
     '<label data-only="cpu">Cores (hpc.cores)<select data-k="cores">' + [1, 2, 4, 8, 16, 24, 32].map((v) =>
-      '<option' + (v === 1 ? ' selected' : '') + '>' + v + '</option>').join('') + '</select></label>' +
+      '<option' + (v === 8 ? ' selected' : '') + '>' + v + '</option>').join('') + '</select></label>' +
     '<label>Medium<select data-k="medium"><option value="head">head</option><option value="water">water</option></select></label>' +
     '<label>Resolution [mm]<select data-k="dx">' + [0.5, 0.6, 0.75, 1, 1.25, 1.5, 2].map((v) =>
       '<option' + (v === 0.5 ? ' selected' : '') + '>' + v + '</option>').join('') + '</select></label>' +
