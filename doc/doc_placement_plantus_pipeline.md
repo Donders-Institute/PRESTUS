@@ -72,6 +72,14 @@ Skin vertices over air cavities and sinuses, within 30 mm of each eye centre and
 3. **Ears (tragus)**: vertices within 15 mm of LPA/RPA from `eeg_positions/Fiducials.csv`, shifted 1.5 cm posterior.
 4. **Erosion**: the mask is eroded by `transducer_radius` mm.
 
+#### Hemisphere Restriction
+
+With `placement.plantus.hemisphere` set, PRESTUS also excludes skin vertices on the wrong side of the midline. It sets them to 0 in `avoidance_skin.func.gii` before the maps are masked. The restriction then applies to every map, the composite score, the vertex summary and `plantus_metrics.mat` (field `hemisphere_ok`). A vertex placed directly (`placement.plantus.vertex`, or the Workbench pick) is refused on the wrong side, although it may lie in the avoidance mask.
+
+The midline plane comes from `eeg_positions/Fiducials.csv`. It contains the nasion–inion axis, and its normal is the LPA→RPA direction made orthogonal to that axis. A vertex qualifies when its signed distance from the plane, on the required side, exceeds `hemisphere_margin_mm`. `'target'` takes the side of the target centre and stops if that centre lies within 3 mm of the plane. The fiducials are warped from MNI by charm, so the plane carries their error of a few millimetres. For targets near the midline, name the side with `'left'` or `'right'`.
+
+The straight path from a qualifying vertex to a target on the same side stays on that side up to the focus. The beam beyond the focus, and a focus wider than the target's distance from the midline, can still reach the other hemisphere; check the simulated pressure field.
+
 ### 4  Score Each Vertex
 
 PlanTUS scores every skin vertex on five metrics: 4a to 4d here, 4e below.
@@ -145,7 +153,7 @@ Warnings also go to the placement log. Evaluation failures never abort a placeme
 
 **`plantus_metrics.mat` and offline re-scoring**
 
-`plantus_metrics.mat` (`placement.plantus.save_metrics`, default `true`) is written to `<output_dir>/plantus_metrics.mat`. It holds skin coordinates, normals and faces, the target centre, `d_i`, `α_i`, `x_i`, `β_i`, `t_i` (`skull_thickness`), the avoidance mask, the composite score, `best_vertex` (composite optimum), `selected_vertex` (vertex placed), `selection_mode` (`auto` headless, `gui` interactive, `manual` after `--do_only_trajectory`), `min_distance`, `max_distance`, `optimal_distance`, and the weights. Vertex indices and faces are 0-based. Each run deletes an existing `plantus_metrics.mat` first, even with `save_metrics: false`.
+`plantus_metrics.mat` (`placement.plantus.save_metrics`, default `true`) is written to `<output_dir>/plantus_metrics.mat`. It holds skin coordinates, normals and faces, the target centre, `d_i`, `α_i`, `x_i`, `β_i`, `t_i` (`skull_thickness`), the avoidance mask, `hemisphere_ok` (1 on the side `hemisphere` allows; all 1 without it), the composite score, `best_vertex` (composite optimum), `selected_vertex` (vertex placed), `selection_mode` (`auto` headless, `gui` interactive, `manual` after `--do_only_trajectory`), `min_distance`, `max_distance`, `optimal_distance`, and the weights. Vertex indices and faces are 0-based. Each run deletes an existing `plantus_metrics.mat` first, even with `save_metrics: false`.
 
 Use `compute_composite_score` in `plantus_common.py` to re-score under other weights without new ray casts. The evaluation runs `plantus_evaluation.py` on the metrics; to evaluate an existing metrics file, run `python functions/neuronav/plantus_evaluation.py <plantus_metrics.mat>`.
 

@@ -216,7 +216,8 @@ def main():
     score, best_vertex = pc.score_metrics(m, s)
     if best_vertex is None:
         log("Note: no vertex is eligible under the composite score "
-            "(avoidance mask / distance range); any clicked vertex can still be placed.")
+            "(avoidance mask / distance range); any clicked vertex can still be placed"
+            + (" on the side placement.plantus.hemisphere allows." if s["hemisphere"] else "."))
     else:
         log(f"Composite-score optimum (headless choice): vertex {best_vertex} "
             f"(score = {score[best_vertex]:.4f})")
@@ -270,7 +271,18 @@ def main():
             lines.append(f"Composite optimum     vertex {best_vertex}")
         return lines
 
+    def side_error(vertex):
+        """Refusal message if vertex breaks placement.plantus.hemisphere, else None."""
+        if s["hemisphere"] and m["hemisphere_ok"][vertex] == 0:
+            return (f"Vertex {vertex} lies on the wrong side of the midline "
+                    f"(placement.plantus.hemisphere = '{s['hemisphere']}'); not placed.")
+        return None
+
     def place(vertex):
+        refusal = side_error(vertex)
+        if refusal:
+            print(refusal + " Click another vertex.")
+            return None
         print(f"Generating placement for vertex {vertex}...")
         placement_scene = pc.place_vertex(PlanTUS, vertex, output_path,
                                           target_roi_filepath, t1_path, s,
@@ -370,10 +382,16 @@ def main():
         if selection == "prompt":
             break
         if selection == "last_click":
+            if side_error(last):
+                sys.exit("[prestus_plantus_gui_launcher] " + side_error(last))
             open_viewer(place(last))
             break
 
         # review: place, show the transducer, ask
+        if side_error(last):
+            print(side_error(last) + " Reopening wb_view: click another vertex.")
+            last = None
+            continue
         placement_scene = place(last)
         open_viewer(placement_scene)
         if placement_scene is None:

@@ -149,6 +149,9 @@ def main():
         log(f"--do_only_trajectory {vtx}: skipping metric computation.")
         mask_path = pc.stage_mask(mask_path, output_path)
         errors = pc.check_maps_for_vertex(PlanTUS, output_path, mask_path, vtx, log)
+        if not errors:
+            # A placed vertex bypasses the avoidance mask, not the hemisphere rule
+            errors = pc.check_vertex_hemisphere(output_path, mesh_path, vtx, s)
         if errors:
             sys.exit("[prestus_plantus_launcher] " + "\n  ".join(errors))
         pc.place_vertex(PlanTUS, vtx, output_path, mask_path, t1_path, s, placement_template)
