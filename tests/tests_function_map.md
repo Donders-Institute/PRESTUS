@@ -41,12 +41,12 @@ Levels are attributed per `methods (Test, TestTags = ...)` block (its own plus t
 | [report](#report) | 22 | 16 | 5 | 0 | 0 | 1 |
 | [source](#source) | 12 | 9 | 3 | 0 | 0 | 0 |
 | [telemetry](#telemetry) | 15 | 10 | 4 | 0 | 0 | 1 |
-| [thermal](#thermal) | 16 | 12 | 4 | 0 | 0 | 0 |
+| [thermal](#thermal) | 17 | 13 | 4 | 0 | 0 | 0 |
 | [transducer](#transducer) | 37 | 18 | 17 | 0 | 0 | 2 |
 | [transform](#transform) | 23 | 16 | 5 | 0 | 0 | 2 |
 | [uncertainty](#uncertainty) | 7 | 6 | 1 | 0 | 0 | 0 |
 | [(top level)](#top-level) | 1 | 1 | 0 | 0 | 0 | 0 |
-| **all** | **603** | **383** | **181** | **0** | **1** | **38** |
+| **all** | **604** | **384** | **181** | **0** | **1** | **38** |
 
 Nexus modules (130): direct 108, indirect only 21, MATLAB-marked tests only 0, none 1.
 
@@ -354,7 +354,7 @@ direct-unit: 64 | indirect-unit only: 33 | none: 4
 | `helper/check_run_settings.m` | indirect-unit only | - | 15: `test_babelbrain_modes`, `test_handoff_guards`, `test_integration_demo` +12 more<br>via `test_legacy_bridge` → `prestus_pipeline` → `check_run_settings` | acoustic, demo_acoustic, demo_thermal, standalone, thermal, unit, water |
 | `helper/check_sidecar_signature.m` | direct-unit | `test_stage_sidecars` | 21: `test_babelbrain_modes`, `test_handoff_guards`, `test_integration_demo` +18 more | acoustic, demo_acoustic, demo_thermal, standalone, thermal, unit, water |
 | `helper/check_tool_availability.m` | direct-unit | `test_check_tool_availability` | 15: `test_babelbrain_modes`, `test_handoff_guards`, `test_integration_demo` +12 more | acoustic, demo_acoustic, demo_thermal, standalone, thermal, unit, water |
-| `helper/compute_ramp_factor.m` | direct-unit | `test_reports`, `test_thermal_parameters`, `test_thermal_schedule` | 48: `test_acoustic_nifti_types`, `test_air_cavity`, `test_air_pressure_off` +45 more | acoustic, demo_acoustic, demo_config, demo_head, demo_inputs, demo_localite, demo_pct, demo_thermal, head, itrusst, physics_3d, physics_axisym, standalone, thermal, unit, water |
+| `helper/compute_ramp_factor.m` | direct-unit | `test_reports`, `test_thermal_parameters`, `test_thermal_schedule` | 49: `test_acoustic_nifti_types`, `test_air_cavity`, `test_air_pressure_off` +46 more | acoustic, demo_acoustic, demo_config, demo_head, demo_inputs, demo_localite, demo_pct, demo_thermal, head, itrusst, physics_3d, physics_axisym, standalone, thermal, unit, water |
 | `helper/conda_env_dirs.m` | direct-unit | `test_install_check` | 2: `test_prestus_check_install`, `test_simnibs4_only` | unit |
 | `helper/config_known_extra_keys.m` | direct-unit | `test_config_layering`, `test_config_upgrade` | 40: `test_acoustic_nifti_types`, `test_air_cavity`, `test_air_pressure_off` +37 more | acoustic, demo_acoustic, demo_config, demo_head, demo_inputs, demo_localite, demo_pct, demo_thermal, head, itrusst, physics_3d, physics_axisym, standalone, thermal, unit, water |
 | `helper/config_unknown_keys.m` | direct-unit | `test_config_layering`, `test_config_upgrade` | 40: `test_acoustic_nifti_types`, `test_air_cavity`, `test_air_pressure_off` +37 more | acoustic, demo_acoustic, demo_config, demo_head, demo_inputs, demo_localite, demo_pct, demo_thermal, head, itrusst, physics_3d, physics_axisym, standalone, thermal, unit, water |
@@ -704,7 +704,7 @@ direct-unit: 10 | indirect-unit only: 4 | none: 1
 
 ## thermal
 
-direct-unit: 12 | indirect-unit only: 4
+direct-unit: 13 | indirect-unit only: 4
 
 | File | Status | Direct tests | Indirect tests | Levels |
 |---|---|---|---|---|
@@ -713,16 +713,17 @@ direct-unit: 12 | indirect-unit only: 4
 | `thermal/thermal_absorption_properties.m` | direct-unit | `test_medium` | 50: `test_acoustic_nifti_types`, `test_air_cavity`, `test_air_pressure_off` +47 more | acoustic, demo_acoustic, demo_config, demo_head, demo_inputs, demo_localite, demo_pct, demo_thermal, head, itrusst, physics_3d, physics_axisym, standalone, thermal, unit, water |
 | `thermal/thermal_analysis.m` | indirect-unit only | - | 15: `test_babelbrain_modes`, `test_handoff_guards`, `test_integration_demo` +12 more<br>via `test_legacy_bridge` → `prestus_pipeline` → `thermal_analysis` | acoustic, demo_acoustic, demo_thermal, standalone, thermal, unit, water |
 | `thermal/thermal_grid_setup.m` | direct-unit | `test_thermal_grid_setup_transducers` | 16: `test_babelbrain_modes`, `test_handoff_guards`, `test_integration_demo` +13 more | acoustic, demo_acoustic, demo_thermal, standalone, thermal, unit, water |
-| `thermal/thermal_overlap_terms.m` | direct-unit | `test_thermal_overlap_terms` | 19: `test_babelbrain_modes`, `test_firing_groups`, `test_handoff_guards` +16 more | acoustic, demo_acoustic, demo_thermal, standalone, thermal, unit, water |
-| `thermal/thermal_parameters.m` | direct-unit | `test_config_tutorial`, `test_thermal_parameters`, `test_thermal_schedule` | 46: `test_acoustic_nifti_types`, `test_air_cavity`, `test_air_pressure_off` +43 more | acoustic, demo_acoustic, demo_config, demo_head, demo_inputs, demo_localite, demo_pct, demo_thermal, head, itrusst, physics_3d, physics_axisym, standalone, thermal, unit, water |
+| `thermal/thermal_overlap_terms.m` | direct-unit | `test_thermal_overlap_terms` | 20: `test_babelbrain_modes`, `test_firing_groups`, `test_handoff_guards` +17 more | acoustic, demo_acoustic, demo_thermal, standalone, thermal, unit, water |
+| `thermal/thermal_parameters.m` | direct-unit | `test_config_tutorial`, `test_thermal_parameters`, `test_thermal_schedule` | 47: `test_acoustic_nifti_types`, `test_air_cavity`, `test_air_pressure_off` +44 more | acoustic, demo_acoustic, demo_config, demo_head, demo_inputs, demo_localite, demo_pct, demo_thermal, head, itrusst, physics_3d, physics_axisym, standalone, thermal, unit, water |
 | `thermal/thermal_plane_frames.m` | direct-unit | `test_thermal_plane_frames` | 16: `test_babelbrain_modes`, `test_handoff_guards`, `test_integration_demo` +13 more | acoustic, demo_acoustic, demo_thermal, standalone, thermal, unit, water |
 | `thermal/thermal_plot_protocol.m` | indirect-unit only | - | 16: `test_babelbrain_modes`, `test_handoff_guards`, `test_integration_demo` +13 more<br>via `test_handoff_guards` → `thermal_simulation` → `thermal_plot_protocol` | acoustic, demo_acoustic, demo_thermal, standalone, thermal, unit, water |
 | `thermal/thermal_plot_sim.m` | indirect-unit only | - | 15: `test_babelbrain_modes`, `test_handoff_guards`, `test_integration_demo` +12 more<br>via `test_legacy_bridge` → `prestus_pipeline` → `thermal_analysis` → `thermal_plot_sim` | acoustic, demo_acoustic, demo_thermal, standalone, thermal, unit, water |
 | `thermal/thermal_probe_index.m` | direct-unit | `test_thermal_grid_setup_transducers`, `test_thermal_probe_index` | 16: `test_babelbrain_modes`, `test_handoff_guards`, `test_integration_demo` +13 more | acoustic, demo_acoustic, demo_thermal, standalone, thermal, unit, water |
 | `thermal/thermal_ramp_factors.m` | direct-unit | `test_thermal_schedule` | 16: `test_babelbrain_modes`, `test_handoff_guards`, `test_integration_demo` +13 more | acoustic, demo_acoustic, demo_thermal, standalone, thermal, unit, water |
-| `thermal/thermal_schedule.m` | direct-unit | `test_firing_groups`, `test_thermal_overlap_terms`, `test_thermal_parameters`, `test_thermal_schedule` | 16: `test_babelbrain_modes`, `test_handoff_guards`, `test_integration_demo` +13 more | acoustic, demo_acoustic, demo_thermal, standalone, thermal, unit, water |
+| `thermal/thermal_schedule.m` | direct-unit | `test_firing_groups`, `test_thermal_overlap_terms`, `test_thermal_parameters`, `test_thermal_schedule`, `test_thermal_step_limit` | 16: `test_babelbrain_modes`, `test_handoff_guards`, `test_integration_demo` +13 more | acoustic, demo_acoustic, demo_thermal, standalone, thermal, unit, water |
 | `thermal/thermal_simulation.m` | direct-unit | `test_handoff_guards`, `test_stage_drivers` | 14: `test_babelbrain_modes`, `test_integration_demo`, `test_integration_pipeline` +11 more | acoustic, demo_acoustic, demo_thermal, standalone, thermal, unit, water |
 | `thermal/thermal_stage.m` | direct-unit | `test_stage_drivers` | 15: `test_babelbrain_modes`, `test_handoff_guards`, `test_integration_demo` +12 more | acoustic, demo_acoustic, demo_thermal, standalone, thermal, unit, water |
+| `thermal/thermal_step_limit.m` | direct-unit | `test_thermal_step_limit` | 16: `test_babelbrain_modes`, `test_handoff_guards`, `test_integration_demo` +13 more | acoustic, demo_acoustic, demo_thermal, standalone, thermal, unit, water |
 | `thermal/thermal_update_timeseries.m` | indirect-unit only | - | 16: `test_babelbrain_modes`, `test_handoff_guards`, `test_integration_demo` +13 more<br>via `test_handoff_guards` → `thermal_simulation` → `thermal_update_timeseries` | acoustic, demo_acoustic, demo_thermal, standalone, thermal, unit, water |
 
 ## transducer
@@ -1116,6 +1117,7 @@ A pytest file counts as direct when it imports the module, indirect when it impo
 | `test_thermal_plane_frames` | unit | 1 |
 | `test_thermal_probe_index` | unit | 1 |
 | `test_thermal_schedule` | unit | 4 |
+| `test_thermal_step_limit` | unit | 2 |
 | `test_tic_itrusst` | unit | 4 |
 | `test_time_reversal` | unit | 5 |
 | `test_tp_air_path` | unit | 0 |
