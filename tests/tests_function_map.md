@@ -30,7 +30,7 @@ Levels are attributed per `methods (Test, TestTags = ...)` block (its own plus t
 | [gui](#gui) | 10 | 5 | 3 | 0 | 0 | 2 |
 | [head](#head) | 40 | 31 | 9 | 0 | 0 | 0 |
 | [helper](#helper) | 101 | 64 | 33 | 0 | 0 | 4 |
-| [hpc](#hpc) | 17 | 10 | 7 | 0 | 0 | 0 |
+| [hpc](#hpc) | 23 | 16 | 7 | 0 | 0 | 0 |
 | [jwave](#jwave) | 1 | 0 | 1 | 0 | 0 | 0 |
 | [legacy](#legacy) | 9 | 6 | 3 | 0 | 0 | 0 |
 | [medium](#medium) | 14 | 11 | 3 | 0 | 0 | 0 |
@@ -46,7 +46,7 @@ Levels are attributed per `methods (Test, TestTags = ...)` block (its own plus t
 | [transform](#transform) | 23 | 16 | 5 | 0 | 0 | 2 |
 | [uncertainty](#uncertainty) | 7 | 6 | 1 | 0 | 0 | 0 |
 | [(top level)](#top-level) | 1 | 1 | 0 | 0 | 0 | 0 |
-| **all** | **604** | **384** | **181** | **0** | **1** | **38** |
+| **all** | **610** | **390** | **181** | **0** | **1** | **38** |
 
 Nexus modules (130): direct 108, indirect only 21, MATLAB-marked tests only 0, none 1.
 
@@ -417,7 +417,7 @@ direct-unit: 64 | indirect-unit only: 33 | none: 4
 | `helper/resolve_python_env.m` | direct-unit | `test_helper` | 19: `test_babelbrain`, `test_babelbrain_modes`, `test_handoff_guards` +16 more | acoustic, demo_acoustic, demo_thermal, standalone, thermal, unit, water |
 | `helper/reuse_upstream_cache.m` | indirect-unit only | - | 16: `test_axisymmetric_phantom`, `test_babelbrain_modes`, `test_handoff_guards` +13 more<br>via `test_axisymmetric_phantom` → `grid_tissue_setup` → `preproc_head` → `reuse_upstream_cache` | acoustic, demo_acoustic, demo_head, demo_thermal, head, standalone, thermal, unit, water |
 | `helper/round_if_integer.m` | direct-unit | `test_helper` | - | unit |
-| `helper/run_command.m` | direct-unit | `test_hpc_submit`, `test_pct_paths`, `test_run_command` | 47: `test_axisymmetric_phantom`, `test_babelbrain`, `test_babelbrain_modes` +44 more | acoustic, demo_acoustic, demo_head, demo_thermal, head, physics_axisym, slurm_live, standalone, telemetry_live, thermal, unit, water |
+| `helper/run_command.m` | direct-unit | `test_hpc_submit`, `test_pct_paths`, `test_run_command` | 48: `test_axisymmetric_phantom`, `test_babelbrain`, `test_babelbrain_modes` +45 more | acoustic, demo_acoustic, demo_head, demo_thermal, head, physics_axisym, slurm_live, standalone, telemetry_live, thermal, unit, water |
 | `helper/run_shell_script.m` | direct-unit | `test_run_command` | 15: `test_babelbrain_modes`, `test_handoff_guards`, `test_integration_demo` +12 more | acoustic, demo_acoustic, demo_thermal, standalone, thermal, unit, water |
 | `helper/run_stats.m` | direct-unit | `test_run_stats` | 23: `test_axisymmetric_phantom`, `test_babelbrain_modes`, `test_handoff_guards` +20 more | acoustic, demo_acoustic, demo_head, demo_thermal, head, standalone, thermal, unit, water |
 | `helper/safe_addpath.m` | indirect-unit only | - | 22: `test_babelbrain_modes`, `test_handoff_guards`, `test_integration_demo` +19 more<br>via `test_legacy_bridge` → `prestus_pipeline` → `safe_addpath` | acoustic, demo_acoustic, demo_thermal, standalone, thermal, unit, water |
@@ -444,19 +444,24 @@ direct-unit: 64 | indirect-unit only: 33 | none: 4
 
 ## hpc
 
-direct-unit: 10 | indirect-unit only: 7
+direct-unit: 16 | indirect-unit only: 7
 
 | File | Status | Direct tests | Indirect tests | Levels |
 |---|---|---|---|---|
 | `hpc/gpu_rated_power.m` | direct-unit | `test_hpc_job_report` | 23: `test_babelbrain_modes`, `test_handoff_guards`, `test_hpc_submit` +20 more | acoustic, demo_acoustic, demo_thermal, slurm_live, standalone, thermal, unit, water |
 | `hpc/hpc_add_dependency.m` | indirect-unit only | - | 15: `test_babelbrain_modes`, `test_handoff_guards`, `test_integration_demo` +12 more<br>via `test_babelbrain_modes` → `multi_isppa_pipeline` → `hpc_add_dependency` | acoustic, demo_acoustic, demo_thermal, standalone, thermal, unit, water |
+| `hpc/hpc_auto_cores.m` | direct-unit | `test_hpc_auto_cores` | 22: `test_babelbrain_modes`, `test_handoff_guards`, `test_hpc_submit` +19 more | acoustic, demo_acoustic, demo_thermal, standalone, thermal, unit, water |
+| `hpc/hpc_auto_cores_decide.m` | direct-unit | `test_hpc_auto_cores` | 22: `test_babelbrain_modes`, `test_handoff_guards`, `test_hpc_submit` +19 more | acoustic, demo_acoustic, demo_thermal, standalone, thermal, unit, water |
 | `hpc/hpc_classify_job.m` | direct-unit | `test_hpc_job_triage` | - | unit |
+| `hpc/hpc_cores_is_auto.m` | direct-unit | `test_hpc_job_cores` | 23: `test_babelbrain_modes`, `test_handoff_guards`, `test_hpc_auto_cores` +20 more | acoustic, demo_acoustic, demo_thermal, standalone, thermal, unit, water |
 | `hpc/hpc_detect_system.m` | direct-unit | `test_transducer_positioning_start` | 21: `test_babelbrain_modes`, `test_command_injection`, `test_handoff_guards` +18 more | acoustic, demo_acoustic, demo_thermal, standalone, thermal, unit, water |
 | `hpc/hpc_job_active.m` | indirect-unit only | - | 15: `test_babelbrain_modes`, `test_handoff_guards`, `test_integration_demo` +12 more<br>via `test_uncertainty_nesting` → `async_transducer_pipeline` → `hpc_job_active` | acoustic, demo_acoustic, demo_thermal, standalone, thermal, unit, water |
+| `hpc/hpc_job_cores.m` | direct-unit | `test_hpc_job_cores` | 23: `test_babelbrain_modes`, `test_handoff_guards`, `test_hpc_auto_cores` +20 more | acoustic, demo_acoustic, demo_thermal, standalone, thermal, unit, water |
 | `hpc/hpc_job_info.m` | indirect-unit only | - | 21: `test_babelbrain_modes`, `test_handoff_guards`, `test_integration_demo` +18 more<br>via `test_transducer_positioning_start` → `transducer_positioning_start` → `hpc_job_info` | acoustic, demo_acoustic, demo_thermal, standalone, thermal, unit, water |
 | `hpc/hpc_job_name.m` | indirect-unit only | - | 22: `test_babelbrain_modes`, `test_handoff_guards`, `test_hpc_submit` +19 more<br>via `test_hpc_submit` → `hpc_submit_job` → `hpc_job_name` | acoustic, demo_acoustic, demo_thermal, standalone, thermal, unit, water |
 | `hpc/hpc_job_report.m` | direct-unit | `test_hpc_job_report` | 23: `test_babelbrain_modes`, `test_handoff_guards`, `test_hpc_submit` +20 more | acoustic, demo_acoustic, demo_thermal, slurm_live, standalone, thermal, unit, water |
 | `hpc/hpc_job_triage.m` | direct-unit | `test_hpc_job_triage` | - | unit |
+| `hpc/hpc_queue_state.m` | direct-unit | `test_hpc_auto_cores` | 22: `test_babelbrain_modes`, `test_handoff_guards`, `test_hpc_submit` +19 more | acoustic, demo_acoustic, demo_thermal, standalone, thermal, unit, water |
 | `hpc/hpc_scratch_finalize.m` | indirect-unit only | - | 16: `test_babelbrain_modes`, `test_handoff_guards`, `test_hpc_scratch` +13 more<br>via `test_hpc_scratch` → `hpc_scratch_setup` → `hpc_scratch_finalize` | acoustic, demo_acoustic, demo_thermal, standalone, thermal, unit, water |
 | `hpc/hpc_scratch_setup.m` | direct-unit | `test_hpc_scratch` | 15: `test_babelbrain_modes`, `test_handoff_guards`, `test_integration_demo` +12 more | acoustic, demo_acoustic, demo_thermal, standalone, thermal, unit, water |
 | `hpc/hpc_setup_temp_files.m` | indirect-unit only | - | 21: `test_babelbrain_modes`, `test_handoff_guards`, `test_integration_demo` +18 more<br>via `test_legacy_bridge` → `prestus_pipeline_start` → `hpc_setup_temp_files` | acoustic, demo_acoustic, demo_thermal, standalone, thermal, unit, water |
@@ -464,6 +469,7 @@ direct-unit: 10 | indirect-unit only: 7
 | `hpc/hpc_submit_report_job.m` | indirect-unit only | - | 15: `test_babelbrain_modes`, `test_handoff_guards`, `test_integration_demo` +12 more<br>via `test_legacy_bridge` → `prestus_pipeline_start` → `hpc_submit_report_job` | acoustic, demo_acoustic, demo_thermal, standalone, thermal, unit, water |
 | `hpc/hpc_validate_parameters.m` | direct-unit | `test_hpc_submit` | 21: `test_babelbrain_modes`, `test_handoff_guards`, `test_integration_demo` +18 more | acoustic, demo_acoustic, demo_thermal, standalone, thermal, unit, water |
 | `hpc/hpc_wait_for_completion.m` | direct-unit | `test_hpc_submit`, `test_pct_paths`, `test_transducer_positioning_start` | 20: `test_babelbrain_modes`, `test_handoff_guards`, `test_integration_demo` +17 more | acoustic, demo_acoustic, demo_thermal, standalone, thermal, unit, water |
+| `hpc/hpc_walltime_seconds.m` | direct-unit | `test_hpc_auto_cores` | 22: `test_babelbrain_modes`, `test_handoff_guards`, `test_hpc_submit` +19 more | acoustic, demo_acoustic, demo_thermal, standalone, thermal, unit, water |
 | `hpc/parse_sbatch_job_id.m` | direct-unit | `test_hpc_submit` | 21: `test_babelbrain_modes`, `test_handoff_guards`, `test_integration_demo` +18 more | acoustic, demo_acoustic, demo_thermal, standalone, thermal, unit, water |
 
 ## jwave
@@ -1020,6 +1026,8 @@ A pytest file counts as direct when it imports the module, indirect when it impo
 | `test_head_preprocessing` | unit | 7 |
 | `test_helper` | unit | 14 |
 | `test_heuristic_candidate` | unit | 2 |
+| `test_hpc_auto_cores` | unit | 4 |
+| `test_hpc_job_cores` | unit | 2 |
 | `test_hpc_job_report` | slurm_live, unit | 2 |
 | `test_hpc_job_triage` | unit | 2 |
 | `test_hpc_scratch` | unit | 1 |
