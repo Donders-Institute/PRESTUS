@@ -9,7 +9,8 @@ function [parameters, info] = pct_ute_preset(parameters)
 % image (path.anat, path.t2_pattern): first its JSON sidecar (the dcm2niix/BIDS
 % fields SequenceName, PulseSequenceName, PulseSequenceDetails, ProtocolName and
 % SeriesDescription), then its file name, each searched for 'petra' or 'zte'.
-% Keys already set are kept. When the sequence cannot be found the keys stay
+% Keys already set are kept; empty strings ("" from a YAML '') count as unset
+% and are returned as ''. When the sequence cannot be found the keys stay
 % empty; PCT_SIGNATURE then stops and asks for pct.ute_sequence.
 %
 % Use as:
@@ -30,6 +31,14 @@ end
 
     info = struct('sequence', '', 'source', '');
     keys = {'skull_mapping', 'ute_normalisation', 'ute_invert'};
+    % yaml.load reads a quoted '' in a config file as the string "", which
+    % isempty does not catch: store it as '' so every later check sees it unset
+    for k = [keys, {'ute_sequence'}]
+        v = get_field(parameters, {'pct', k{1}}, []);
+        if isstring(v) && all(strlength(v) == 0)
+            parameters.pct.(k{1}) = '';
+        end
+    end
     pct = get_field(parameters, {'pct'}, struct());
     unset = cellfun(@(k) isempty(get_field(pct, {k}, [])), keys);
     if ~any(unset)

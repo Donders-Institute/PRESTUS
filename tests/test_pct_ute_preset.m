@@ -67,6 +67,27 @@ classdef (SharedTestFixtures = {prestus_paths}, TestTags = {'unit'}) test_pct_ut
             tc.verifyEqual(m, 'kosciessa');
         end
 
+        function test_yaml_empty_strings_unset(tc)
+            % A config file's '' reaches PRESTUS as the string "" (yaml.load):
+            % it must count as unset, as the char '' does
+            p = make_params(tc, 'sub-001_ute.nii.gz', '');               % no sequence found
+            p.pct.ute_sequence = "auto";
+            p.pct.skull_mapping = "miscouridou";
+            p.pct.ute_normalisation = "";
+            [~, m, ute] = pct_signature(p);
+            tc.verifyEqual({m, ute.normalisation, ute.invert}, {'miscouridou', 'soft_tissue_peak', 0});
+            p.pct.skull_mapping = "";                                    % nothing to fill it: stops
+            tc.verifyError(@() pct_signature(p), 'prestus:pct:noSkullMapping');
+            p = make_params(tc, 'sub-001_acq-zte_T1w.nii.gz', '');       % sequence from the file name
+            p.pct.skull_mapping = "";
+            p.pct.ute_normalisation = "";
+            [~, m, ute] = pct_signature(p);
+            tc.verifyEqual({m, ute.normalisation, ute.invert}, {'miscouridou', 'brain_percentile', 1});
+            p.pct.ute_sequence = "";                                     % "" behaves as 'auto'
+            q = pct_ute_preset(p);
+            tc.verifyEqual(q.pct.ute_normalisation, 'brain_percentile');
+        end
+
         function test_bad_sequence_stops(tc)
             p = make_params(tc, 'sub-001_ute.nii.gz', '');
             p.pct.ute_sequence = 'mprage';
