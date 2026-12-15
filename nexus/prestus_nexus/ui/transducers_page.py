@@ -228,22 +228,13 @@ class TransducersPage(QWidget):
         dv.setSpacing(4)
         (dv if embedded else v).addWidget(orient)
 
-        # (c) coupling: the async grid mode (the coupling card itself lives on the Simulation tab)
+        # (c) coupling: what it means for the grid (the choice is on Sonication › Stances and firing)
         coupling = _Card("Coupling", "How the transducers are combined (simulation.transducer_coupling).",
                          plain=embedded)
         self.coupling_text = QLabel()
         self.coupling_text.setWordWrap(True)
         self.coupling_text.setTextFormat(Qt.TextFormat.RichText)
         coupling.body.addWidget(self.coupling_text)
-        self.async_row = QWidget()
-        ag = QGridLayout(self.async_row)
-        ag.setContentsMargins(0, 0, 0, 0)
-        ag.setColumnStretch(1, 1)
-        ag.addWidget(QLabel("Async grid mode"), 0, 0, Qt.AlignmentFlag.AlignTop)
-        self.async_editor = ChoiceEditor(model.schema.get("grid.async_layout"))
-        self.async_editor.edited.connect(lambda val: self._set("grid.async_layout", val))
-        ag.addWidget(self.async_editor, 0, 1)
-        coupling.body.addWidget(self.async_row)
         self.coupling_box = coupling.body           # MainWindow may add the coupling card here
         (dv if embedded else v).addWidget(coupling)
 
@@ -435,21 +426,20 @@ class TransducersPage(QWidget):
                             f"41° off axis at 2.5 points per wavelength (2 mm, 300 kHz; "
                             f"doc_multitransducer_async.md). The Nexus flags tilts from "
                             f"{mt.TILT_WARN_DEG:g}° below {mt.PPW_WARN:g} points per wavelength. A finer "
-                            "grid, or async coupling with per_transducer grids, keeps each beam "
-                            "on its own axis."))
+                            "grid, or stances that take turns on one grid per stance (Sonication › "
+                            "Stances and firing), keeps each beam on its own axis."))
         self.orient_note.show_lines(warn)
 
     def _fill_coupling(self) -> None:
         m = self.model
         coupling = m.get("simulation.transducer_coupling") or "coherent"
         if coupling == "async":
+            from .. import sequence as sq
+            layout = sq.GRID_LABELS.get(m.get("grid.async_layout") or "shared", "")
             self.coupling_text.setText(
-                "<b>async</b>: one acoustic run per transducer, combined afterwards (no interference).")
-            self.async_row.show()
-            self.async_editor.set_value(m.get("grid.async_layout"),
-                                        m.baseline("grid.async_layout"))
+                f"<b>async</b>: one acoustic run per stance, combined afterwards. {layout}; "
+                "set on Sonication › Stances and firing.")
         else:
             self.coupling_text.setText(
                 f"<b>{coupling}</b>: all transducers in one run on one grid, oriented by grid.mode "
-                "above. " + muted("The async grid mode applies to async coupling only."))
-            self.async_row.hide()
+                "above.")

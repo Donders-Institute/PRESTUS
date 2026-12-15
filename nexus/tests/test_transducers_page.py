@@ -57,16 +57,17 @@ def test_table_tilts_and_mode_change(app, schema):
     assert rows == [1]
 
 
-def test_async_layout_row_follows_coupling(app, schema):
+def test_coupling_names_the_grid_chosen_on_the_stances_card(app, schema):
+    # the grid choice lives on Sonication › Stances and firing; this card only names it
     m = _model(schema)
     page = TransducersPage(m)
     page.refresh()
-    assert page.async_row.isHidden()
+    assert not hasattr(page, "async_editor")
+    assert "one grid" in page.coupling_text.text()
     m.set("simulation.transducer_coupling", "async")
+    m.set("grid.async_layout", "per_transducer")
     page.refresh()
-    assert not page.async_row.isHidden()
-    page.async_editor.edited.emit("per_transducer")
-    assert m.get("grid.async_layout") == "per_transducer"
+    assert "One grid per stance" in page.coupling_text.text()
 
 
 def test_coarse_tilted_beams_are_flagged(app, schema):

@@ -79,7 +79,7 @@ LOAD_TABS = ("transducer", "medium", "sonication", "solver", "run")
 
 
 # keys the Sonication › Stances and firing card sets from its steps (sequence.write)
-STANCE_MANAGED = ("simulation.transducer_coupling", "timing.async_schedule",
+STANCE_MANAGED = ("simulation.transducer_coupling", "timing.async_schedule", "grid.async_layout",
                   "transducer.timing_offset_s", "transducer.timing.pd", "transducer.timing.pri",
                   "transducer.timing.ptd", "transducer.timing.ptri", "transducer.timing.ptrd")
 

@@ -182,7 +182,9 @@ Each example below is one config and one async run, so [uncertainty mode](doc_un
       async_layout: per_transducer   # default: 'shared'
     ```
 
-    In `shared` mode an off-axis beam is voxelised at an angle, so its per-transducer results can differ from a solo run. The difference shrinks with resolution; at 2 mm (2.5 points per wavelength at 300 kHz) a beam 41° off axis lost 16% of its free-water I<sub>SPPA</sub>. In `per_transducer` mode the resampling (linear interpolation; parts outside transducer(1)'s grid are dropped) costs accuracy instead. `per_transducer` scales better with N: each grid stays sized to its own transducer, at the cost of N preproc jobs.
+    In `shared` mode an off-axis beam is voxelised at an angle, so its per-transducer results can differ from a solo run. The difference shrinks with resolution; at 2 mm (2.5 points per wavelength at 300 kHz) a beam 41° off axis lost 16% of its free-water I<sub>SPPA</sub>. In `per_transducer` mode the resampling (linear interpolation; parts outside transducer(1)'s grid are dropped) costs accuracy instead. `per_transducer` scales better with N: each grid stays sized to its own transducer, at the cost of one preproc job per distinct stance: a transducer entry that repeats an earlier one (same position, device, and settings) uses its grid and field.
+
+    In the Nexus, choose it as *Simulation grid* on Sonication › Stances and firing. The choice appears only where the design runs as one async run; otherwise the card says which grid PRESTUS builds.
 
 # Output Files
 
@@ -211,7 +213,7 @@ sub-001_layered_report_desc-asyncJoint.html
 ??? note "Pipeline stages, HPC options, and provenance"
     | Stage | Count | Affix |
     |---|---|---|
-    | Preproc | 1 (`shared`) or N (`per_transducer`, parallel) | `_desc-asyncPreproc-t01`, …, `-tNN` (`per_transducer`) |
+    | Preproc | 1 (`shared`) or one per distinct stance (`per_transducer`, parallel) | `_desc-asyncPreproc-t01`, …, `-tNN` (`per_transducer`) |
     | Acoustic, at configured `elem_p_amp`, with water baseline | N (parallel) | `_trans-01`, …, `_trans-NN` |
     | Combine: scale each field to target, write `p_max_all` and `p_max_async` | M sweep points | `_desc-asyncCombined` (M=1) or `_desc-asyncCombinedS01`… |
     | Thermal (`kWaveDiffusion`) and report | M | `_desc-asyncJoint` (M=1) or `_desc-asyncJointS01`… |

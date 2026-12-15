@@ -87,6 +87,24 @@ classdef (SharedTestFixtures = {prestus_paths}, TestTags = {'unit'}) test_acoust
             tc.verifyEqual(k1{1}, k1{3});
         end
 
+        function test_own_grid_name_does_not_split_a_stance(tc)
+            % per_transducer: each entry's acoustic run names its own grid
+            % (io.preproc_affix _desc-asyncPreproc-tNN). The key must ignore that
+            % name, because a returning stance is simulated on its first entry's grid
+            p = tc.params();
+            p.grid.async_layout = 'per_transducer';
+            key = cell(1, 3);
+            for ti = 1:3
+                pa = p;
+                pa.transducer = p.transducer(ti);
+                pa.transducer.target_isppa_wcm2 = NaN;     % as make_acoustic_params
+                pa.io.preproc_affix = sprintf('_desc-asyncPreproc-t%02d', ti);
+                key{ti} = acoustic_store_key(p, ti, pa);
+            end
+            tc.verifyEqual(key{3}, key{1});
+            tc.verifyNotEqual(key{2}, key{1});     % negative control: another stance
+        end
+
         function test_resolved_placement_is_never_shared(tc)
             % Positions resolved per index at run time: every entry its own field
             for mode = {'mni', 'heuristic', 'localite', 'plantus', 'tus_entry'}

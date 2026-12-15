@@ -341,6 +341,22 @@ def test_main_window_has_the_card(app, schema, prestus_root, tmp_path):
         w.close()
 
 
+def test_simulation_grid_is_chosen_only_for_an_async_run(app, schema):
+    m = _model(schema)
+    card = SequenceCard(m)
+    assert card.grid_combo.isHidden() and "one stance" in card.grid_text.text()
+    ti = sq.add_step(m, 5.0)                             # two stances, two steps: async
+    m.set("transducer.trans_pos", [40, 20, 30], ti)
+    card.refresh()
+    assert not card.grid_combo.isHidden()
+    assert card.grid_combo.currentData() == "shared"
+    card.grid_combo.setCurrentIndex(card.grid_combo.findData("per_transducer"))
+    assert m.get("grid.async_layout") == "per_transducer"
+    sq.join_previous(m, 1)                               # fire together: one coherent run
+    card.refresh()
+    assert card.grid_combo.isHidden() and "together" in card.grid_text.text()
+
+
 def test_card_toggles_open_and_closed(app, schema):
     """Open by default; the toggle closes and reopens it."""
     m = _model(schema)

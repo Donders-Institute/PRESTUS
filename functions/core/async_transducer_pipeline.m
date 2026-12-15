@@ -79,7 +79,9 @@ function jobs = async_transducer_pipeline(parameters, options)
 %                grid.mode (default 'focal_axis': mean beam axis); or
 %                'per_transducer' — each transducer gets its own optimally
 %                aligned, minimally cropped grid, resampled onto
-%                transducer(1)'s grid at combine time. See doc_multitransducer.md.
+%                transducer(1)'s grid at combine time; an entry that repeats
+%                a stance (same ACOUSTIC_STORE_KEY) uses its first entry's
+%                grid. See doc_multitransducer.md.
 %   options    - (optional) struct with HPC knobs:
 %                .acoustic_timelimit   wall time per acoustic job ('06:00:00')
 %                .combine_timelimit    wall time per combine job  ('00:30:00')
@@ -367,6 +369,10 @@ for ti = find(is_ac_rep)
 end
 for ti = find(~is_ac_rep)
     files_acoustic{ti} = files_acoustic{ac_rep(ti)};
+    if per_transducer_grid           % same stance and grid settings: same grid
+        affix_preproc{ti} = affix_preproc{ac_rep(ti)};
+        files_preproc{ti} = files_preproc{ac_rep(ti)};
+    end
     fprintf('[async] Transducer %d has the acoustic field of transducer %d (same stance and settings).\n', ...
         ti, ac_rep(ti));
 end
@@ -435,7 +441,7 @@ switch platform
     % ---------------------------------------------------------------------
 
         if per_transducer_grid
-            for ti = 1:N
+            for ti = find(is_ac_rep)     % a repeated stance uses its first entry's grid
                 run_stage(ti, sprintf('Preproc — transducer %d/%d (own grid)', ti, N), ...
                           @() prestus_pipeline(make_preproc_params(parameters, affix_preproc{ti}, ti, ow)));
             end
@@ -495,7 +501,7 @@ switch platform
         preproc_submitted = false(1, N);
 
         if per_transducer_grid
-            for ti = 1:N
+            for ti = find(is_ac_rep)     % a repeated stance uses its first entry's grid
                 fprintf('[Stage 0.%d] Preproc — transducer %d/%d (own grid)\n', ti, ti, N);
                 if isfile(files_preproc{ti}) && ~ow.rerun_intermediates
                     fprintf('             Cache exists — skipping.\n');
@@ -511,6 +517,8 @@ switch platform
                     fprintf('             → job %s\n', num2str(job_ids_preproc(ti)));
                 end
             end
+            job_ids_preproc(~is_ac_rep)   = job_ids_preproc(ac_rep(~is_ac_rep));
+            preproc_submitted(~is_ac_rep) = preproc_submitted(ac_rep(~is_ac_rep));
         else
             fprintf('[Stage 0] Preproc — shared grid\n');
             if isfile(files_preproc{1}) && ~ow.rerun_intermediates

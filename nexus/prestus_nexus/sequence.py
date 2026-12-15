@@ -849,9 +849,49 @@ def has_together_steps(model: ConfigModel) -> bool:
     return any(s.together for s in steps(model))
 
 
+# the simulation grid: grid.async_layout, named after stances
+GRID_LAYOUTS = ("shared", "per_transducer")
+GRID_LABELS = {"shared": "One grid for all stances", "per_transducer": "One grid per stance"}
+GRID_HELP = {
+    "shared": "One grid sized for every stance and oriented by the grid orientation setting. "
+              "Fields that fire together or overlap are summed without resampling.",
+    "per_transducer": "Each stance gets its own grid, aligned with its beam and cropped to it, "
+                      "as a run of that stance alone would. A repeated stance reuses its grid. "
+                      "The fields are resampled onto stance A's grid to combine them, and heat "
+                      "outside that grid is dropped."}
+
+
+@dataclass
+class GridChoice:
+    """How the design's grid is set: ``text`` says what PRESTUS builds; ``choice`` is True
+    when grid.async_layout applies (the Nexus compiles the design to an async run)."""
+    text: str
+    choice: bool
+
+
+def grid_choice(model: ConfigModel, preference: str = "auto") -> GridChoice:
+    """The simulation grid of the stances as the Nexus compiles them (write()): one stance or a
+    run where all stances fire together is one coherent run on one grid; a chain gives each
+    step its own run (chain_configs resets grid.async_layout); every other design is an async
+    run, whose grid layout is the user's choice."""
+    if len(stances(model)) <= 1:
+        return GridChoice("One grid, oriented by the grid orientation setting: there is one stance.",
+                          False)
+    pl = plan(model, preference)
+    if pl is not None and pl.backend == "chain":
+        return GridChoice("Each step of the chain is its own run, on one grid for that step's "
+                          "stances.", False)
+    if model.get("simulation.transducer_coupling") != "async":
+        return GridChoice("One grid for all stances, oriented by the grid orientation setting: "
+                          "stances that fire together are simulated in one run.", False)
+    return GridChoice("Each stance is simulated on its own; choose the grid they share or "
+                      "get each.", True)
+
+
 __all__ = ["Plan", "Step", "StepSpec", "SequenceError", "MODES", "CHOICES", "MODE_LABELS", "MODE_HELP",
            "is_sequence", "steps", "combinations", "turn_offsets", "stance_ids", "stance_letter",
            "stance_label", "stance_mates", "stances", "plan", "mode_issues", "specs", "write",
            "make_sequence", "add_step", "add_to_step", "set_mode", "set_delays", "default_delays", "delay_problem", "set_pause", "set_timing",
            "join_previous", "separate", "remove_transducers", "remove_step", "chain_configs", "write_chain", "launch_target",
-           "load_backend", "save_backend", "sequence_issues", "whole_trains", "fmt_s"]
+           "load_backend", "save_backend", "sequence_issues", "whole_trains", "fmt_s",
+           "GridChoice", "GRID_LAYOUTS", "GRID_LABELS", "GRID_HELP", "grid_choice"]

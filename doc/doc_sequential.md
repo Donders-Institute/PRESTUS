@@ -26,10 +26,10 @@ The card writes the coupling keys. One step with all stances together is a coher
 | Choice | How it runs | Possible when |
 |---|---|---|
 | One joint run | The config as it is: one acoustic simulation per transducer and one thermal simulation for the whole sequence. The transducers of a step fire together as a [firing group](doc_multitransducer_async.md#firing-schedule): their fields are summed coherently, and steps whose pulses partly overlap interfere while both are on. | Always. |
-| Chain of runs | One config per step (`<config>_step-<k>.yaml`, written when you run), chained as sequential follow-ups. Each pause becomes the previous step's `timing.post_ptri_dur`, and each step gets its own grid. A step with several transducers is one coherent run. | Steps do not overlap; each pause is a whole number of `timing.post_pt_timestep`; no uncertainty mode and no list of target I<sub>SPPA</sub>s. |
+| Chain of runs | One config per step (`<config>_step-<k>.yaml`, written when you run), chained as sequential follow-ups. Each pause becomes the previous step's `timing.post_ptri_dur`, and each step gets its own grid. A step whose stances fire together is one coherent run; a step whose stances take turns is an async run on one shared grid. | Steps do not overlap; each pause is a whole number of `timing.post_pt_timestep`; no uncertainty mode and no list of target I<sub>SPPA</sub>s. |
 | Automatic (default) | One joint run. | |
 
-With one joint run and `grid.async_layout: per_transducer`, heat outside transducer 1's grid is lost; use the shared grid or a chain for stances far apart. The card lists what stops a choice, and so does the Issues panel for the automatic choice. [Example Protocols](doc_multitransducer_async.md#example-protocols) shows sequences, transducers firing together, interleaved pulses, and a mixed protocol with uncertainty as the card draws them.
+The card's *Simulation grid* line shows the grid each design uses; for one joint run it offers one grid for all stances (`grid.async_layout: shared`) or one grid per stance (`per_transducer`). With one grid per stance, heat outside transducer 1's grid is lost; use the shared grid or a chain for stances far apart. The card lists what stops a choice, and so does the Issues panel for the automatic choice. [Example Protocols](doc_multitransducer_async.md#example-protocols) shows sequences, transducers firing together, interleaved pulses, and a mixed protocol with uncertainty as the card draws them.
 
 ## Basic Usage
 

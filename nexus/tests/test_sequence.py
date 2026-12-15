@@ -185,6 +185,27 @@ def test_joint_warns_about_per_transducer_grids(schema):
     assert not any(i.path == "grid.async_layout" for i in sq.plan(m, "chain").issues)
 
 
+def test_grid_choice_follows_how_the_stances_fire(schema):
+    # grid.async_layout applies only where the Nexus compiles the design to an async run
+    one = _model(schema, 1)
+    assert not sq.grid_choice(one).choice
+    sq.add_step(one, 5.0, repeat=0)                      # one stance, twice: still one grid
+    assert len(sq.stances(one)) == 1 and not sq.grid_choice(one).choice
+
+    m = _model(schema)                                   # two steps: async custom
+    assert m.get("simulation.transducer_coupling") == "async"
+    assert sq.grid_choice(m).choice
+    assert not sq.grid_choice(m, "chain").choice         # each step is its own run
+    assert "chain" in sq.grid_choice(m, "chain").text
+
+    sq.join_previous(m, 1)                               # one step, together: coherent
+    assert m.get("simulation.transducer_coupling") == "coherent"
+    gc = sq.grid_choice(m)
+    assert not gc.choice and "together" in gc.text
+    sq.set_mode(m, 0, "pulses")                          # the same step taking turns: async
+    assert m.get("simulation.transducer_coupling") == "async" and sq.grid_choice(m).choice
+
+
 def test_heating_off_warns(schema):
     m = _model(schema)
     m.set("modules.run_heating_sims", 0)

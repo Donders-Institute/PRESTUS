@@ -524,6 +524,23 @@ class SequenceCard(QFrame):
         brow.addWidget(self.backend)
         brow.addStretch(1)
         cv.addWidget(self.backend_row)
+
+        self.grid_row = QWidget()                 # the grid the stances are simulated on
+        grow = QHBoxLayout(self.grid_row)
+        grow.setContentsMargins(0, 0, 0, 0)
+        grow.addWidget(QLabel("Simulation grid"))
+        self.grid_combo = QComboBox()
+        for key in sq.GRID_LAYOUTS:
+            self.grid_combo.addItem(sq.GRID_LABELS[key], key)
+            self.grid_combo.setItemData(self.grid_combo.count() - 1, sq.GRID_HELP[key],
+                                        Qt.ItemDataRole.ToolTipRole)
+        self.grid_combo.currentIndexChanged.connect(self._grid_changed)
+        grow.addWidget(self.grid_combo)
+        self.grid_text = QLabel()
+        self.grid_text.setObjectName("CardSub")
+        self.grid_text.setWordWrap(True)
+        grow.addWidget(self.grid_text, 1)
+        cv.addWidget(self.grid_row)
         self.status = QLabel()
         self.status.setWordWrap(True)
         self.status.setTextFormat(Qt.TextFormat.RichText)
@@ -613,6 +630,7 @@ class SequenceCard(QFrame):
         self.backend_row.setVisible(sequence)
         if sequence:
             self._set_backend(pl.preference)
+        self._fill_grid()
         self._place_note()
         self._show_how(stps, ids)
         self._mode_note(stps)
@@ -638,6 +656,23 @@ class SequenceCard(QFrame):
         self.backend.blockSignals(True)
         self.backend.setCurrentIndex(max(0, self.backend.findData(pref)))
         self.backend.blockSignals(False)
+
+    def _fill_grid(self) -> None:
+        gc = sq.grid_choice(self.model, self.preference())
+        self.grid_combo.setVisible(gc.choice)
+        self.grid_text.setText(gc.text)
+        if gc.choice:
+            layout = self.model.get("grid.async_layout") or "shared"
+            self.grid_combo.blockSignals(True)
+            self.grid_combo.setCurrentIndex(max(0, self.grid_combo.findData(layout)))
+            self.grid_combo.blockSignals(False)
+            self.grid_combo.setToolTip(sq.GRID_HELP.get(layout, ""))
+
+    def _grid_changed(self, _i: int) -> None:
+        layout = self.grid_combo.currentData()
+        if layout in sq.GRID_LAYOUTS and layout != (self.model.get("grid.async_layout") or "shared"):
+            self.model.set("grid.async_layout", layout)
+            self._done()
 
     def _status(self, pl: sq.Plan | None, stps: list[sq.Step]) -> None:
         c = style.active()
