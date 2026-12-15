@@ -14,6 +14,10 @@ function s = hpc_walltime_seconds(t)
 %
 % See also: HPC_SUBMIT_JOB, HPC_QUEUE_STATE, HPC_AUTO_CORES
 
+arguments
+    t (1,1) string   % char, string, or a number of minutes
+end
+
 t = strtrim(char(string(t)));
 if any(strcmpi(t, {'infinite', 'unlimited'}))
     s = Inf;
