@@ -58,7 +58,7 @@ This writes two files:
 - `config_default.yaml`, a copy of the toolbox defaults (layer 2). It keeps your project's baseline fixed when PRESTUS changes its defaults later, which matters for reproducibility.
 - `config_projectX.yaml`, an empty study config (layer 3) for your own values.
 
-Load them with `load_parameters('config_projectX.yaml', '/path/to/project/config')`. PRESTUS looks for the project `config_default.yaml` next to the study config, else in the folder you pass, else in the current folder (with the warning `prestus:cwdDefault`).
+Load them with `load_parameters('config_projectX.yaml', '/path/to/project/config')`. PRESTUS looks for the project `config_default.yaml` next to the study config, else in the folder you pass, else in the current folder (with the warning `prestus:cwdDefault`). Without a project copy, the toolbox defaults are used directly, which is a valid setup: each run saves its merged parameters either way.
 
 ??? note "Updating a project copy of the defaults"
     When PRESTUS later adds new settings, a project copy made earlier does not contain them. They then take their toolbox default, and `load_parameters` warns (`prestus:staleProjectDefault`). `prestus_config_upgrade(folder)` replaces the copy with the current toolbox default, keeps a dated backup, and can first write the values your copy pinned differently into the study config, so the simulation settings stay the same. The Nexus offers the same under **Tools ▸ Update project defaults…**.

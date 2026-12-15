@@ -4,7 +4,7 @@ classdef (SharedTestFixtures = {prestus_paths}, TestTags = {'unit'}) test_config
 % Covers LOAD_PARAMETERS' three-layer merge (toolbox default, project copy of
 % config_default.yaml, study config), the stale-project-default and
 % unknown-key warnings (CONFIG_UNKNOWN_KEYS, CONFIG_KNOWN_EXTRA_KEYS), the
-% current-folder default warning, non-interactive handling of missing paths,
+% current-folder default warning, the info line without a project copy, non-interactive handling of missing paths,
 % PRESTUS_CONFIG_UPGRADE and GET_PRESTUS_PATH. Writes only to temporary folders.
 %
 %   results = runtests('tests/test_config_layering.m');
@@ -99,6 +99,24 @@ classdef (SharedTestFixtures = {prestus_paths}, TestTags = {'unit'}) test_config
             tc.applyFixture(matlab.unittest.fixtures.CurrentFolderFixture(tc.Dir));
             tc.verifyWarning(@() load_parameters(struct('simulation', struct('debug', 0))), ...
                 'prestus:cwdDefault');
+        end
+
+        function test_no_project_copy_is_info_not_warning(tc)
+            % A study folder without config_default.yaml is a normal setup:
+            % one info line, no prestus:toolboxDefault warning
+            d = tempname;
+            mkdir(d);
+            tc.addTeardown(@() rmdir(d, 's'));
+            write_text(fullfile(d, 'config_study.yaml'), {'subject_id: 7'});
+            tc.applyFixture(matlab.unittest.fixtures.CurrentFolderFixture(d));
+            s = warning('off', 'all');
+            warning('error', 'prestus:toolboxDefault');   % fails the call if raised
+            tc.addTeardown(@() warning(s));
+            p = [];
+            out = evalc('p = load_parameters(''config_study.yaml'', d);');
+            tc.verifyEqual(p.subject_id, 7);
+            tc.verifySubstring(out, 'Defaults: PRESTUS config_default.yaml');
+            tc.verifyFalse(contains(out, 'Project defaults:'));
         end
 
         function test_missing_charm_warns_instead_of_dialog(tc)

@@ -105,19 +105,15 @@ function parameters = load_parameters(varargin)
         using_toolbox_default = true;
     end
 
-    if using_toolbox_default
-        warning('prestus:toolboxDefault', ...
-            ['Loading config_default.yaml from the PRESTUS toolbox directory.\n' ...
-             'For reproducible, project-specific setups, run prestus_config_init() once:\n' ...
-             '  prestus_config_init(''/path/to/project/config'', project_name=''projectX'');\n' ...
-             'Then load parameters with:\n' ...
-             '  parameters = load_parameters(''config_projectX.yaml'', ''/path/to/project/config'');']);
-    end
-
     % Toolbox defaults are always the base layer; a project copy of
     % config_default.yaml (prestus_config_init) pins its values on top.
+    % No copy is a normal setup (the run saves its merged parameters), so
+    % this is an info line, not a warning.
     parameters = yaml_load_validated(toolbox_default);
-    if ~using_toolbox_default
+    if using_toolbox_default
+        fprintf(['Defaults: PRESTUS config_default.yaml (no project copy; ' ...
+                 'prestus_config_init pins one).\n']);
+    else
         fprintf('Project defaults: %s\n', default_config_path);
         project_defaults = yaml_load_validated(default_config_path);
         project_defaults = upgrade_config_keys(project_defaults, default_config_path);
