@@ -42,5 +42,55 @@ classdef (SharedTestFixtures = {prestus_paths}, TestTags = {'unit'}) test_instal
             tc.verifyEqual(tried(1).python, 'prestus-no-such-python');
             tc.verifyFalse(tried(1).ok);
         end
+
+        function test_submodule_fetched_without_git_submodule(tc)
+            % prestus_setup's fallback: an empty submodule folder is filled at
+            % the commit the superproject pins (not the upstream's latest),
+            % with git's built-in commands only; a path that is not a
+            % submodule is reported, not fetched
+            tc.assumeEqual(run_command({'git', '--version'}), 0, 'git not found');
+            work = tc.applyFixture(matlab.unittest.fixtures.TemporaryFolderFixture).Folder;
+            up = fullfile(work, 'upstream');
+            super = fullfile(work, 'super');
+            mkdir(up); mkdir(super);
+            g = @(varargin) git_ok(tc, varargin{:});
+            id = {'-c', 'user.name=t', '-c', 'user.email=t@example.org'};
+
+            g('-C', up, 'init', '-q');
+            write_text(fullfile(up, 'a.txt'), 'pinned');
+            g('-C', up, 'add', 'a.txt');
+            g('-C', up, id{:}, 'commit', '-q', '-m', 'pinned');
+            pinned = strtrim(g('-C', up, 'rev-parse', 'HEAD'));
+            write_text(fullfile(up, 'a.txt'), 'later');
+            g('-C', up, id{:}, 'commit', '-q', '-am', 'later');
+
+            g('-C', super, 'init', '-q');
+            g('-C', super, 'config', '-f', '.gitmodules', 'submodule.external/sub.path', 'external/sub');
+            g('-C', super, 'config', '-f', '.gitmodules', 'submodule.external/sub.url', up);
+            g('-C', super, 'add', '.gitmodules');
+            g('-C', super, 'update-index', '--add', '--cacheinfo', ['160000,' pinned ',external/sub']);
+            g('-C', super, id{:}, 'commit', '-q', '-m', 'superproject');
+            mkdir(fullfile(super, 'external', 'sub'));
+
+            ok = fetch_submodules_direct(super, {'external/sub'});
+            tc.verifyTrue(ok);
+            tc.verifyEqual(strtrim(fileread(fullfile(super, 'external', 'sub', 'a.txt'))), 'pinned');
+            tc.verifyEqual(strtrim(g('-C', super, 'config', 'submodule.external/sub.url')), up);
+
+            ok = tc.verifyWarning(@() fetch_submodules_direct(super, {'external/none'}), ...
+                'prestus:submodules');
+            tc.verifyFalse(ok);
+        end
     end
+end
+
+function out = git_ok(tc, varargin)
+    [status, out] = run_command([{'git'}, varargin]);
+    tc.assertEqual(status, 0, sprintf('git %s: %s', strjoin(varargin, ' '), out));
+end
+
+function write_text(f, txt)
+    fid = fopen(f, 'w');
+    fprintf(fid, '%s\n', txt);
+    fclose(fid);
 end

@@ -89,9 +89,23 @@ function fetch_submodules(root, missing)
     if status == 127
         fprintf('git was not found; install git or download the submodules by hand.\n');
     elseif status ~= 0
-        warning('prestus:submodules', 'git submodule update failed (exit %d):\n%s', ...
+        % 'git submodule' is a shell script; on Windows, started from MATLAB, it
+        % can fail to find git-sh-setup. Fetch the pinned commits with git's
+        % built-in commands instead.
+        fprintf('git submodule update failed (exit %d):\n%s\nFetching the pinned commits directly.\n', ...
             status, strtrim(out));
+        empty = missing(cellfun(@(p) is_empty_folder(fullfile(root, p)), missing));
+        ok = fetch_submodules_direct(root, empty, Git=git, Env=env);
+        if ~all(ok)
+            warning('prestus:submodules', 'Could not fetch %s; see the report below.', ...
+                strjoin(empty(~ok), ', '));
+        end
     end
+end
+
+function tf = is_empty_folder(d)
+    listing = dir(d);
+    tf = ~isfolder(d) || all(ismember({listing.name}, {'.', '..'}));
 end
 
 function [git, env] = git_program()
