@@ -16,7 +16,9 @@ each sometimes followed by a stack line ``[> In path (line 109)]``.
 
 from __future__ import annotations
 
-import os
+import ntpath
+import posixpath
+import re
 
 HEAD = "Name is nonexistent or not a directory:"
 
@@ -82,11 +84,15 @@ class PathWarningFilter:
             return []
         n, folders = len(self.folders), self.folders
         self.folders = []
+        # the folders are MATLAB's, so take their path style, not this computer's
+        windows = any("\\" in f or re.match(r"[A-Za-z]:", f) for f in folders)
+        path = ntpath if windows else posixpath
         try:
-            common = os.path.commonpath(folders)
-        except ValueError:
+            common = path.commonpath(folders)
+        except ValueError:                # different drives, or relative and absolute mixed
             common = ""
-        where = f"under {common}" if common and common != os.sep and n > 1 else f"e.g. {folders[0]}"
+        at_root = common == path.dirname(common)
+        where = f"under {common}" if common and not at_root and n > 1 else f"e.g. {folders[0]}"
         return [f"MATLAB's saved path lists {n} folder{'s' if n != 1 else ''} that do not exist ({where}). "
                 f"Harmless; hidden here, kept by Save log. To remove them, see Troubleshooting "
                 f"(MATLAB path warnings)."]

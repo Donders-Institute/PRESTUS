@@ -103,3 +103,18 @@ def test_run_tab_log_and_saved_log(schema, prestus_root, tmp_path, monkeypatch):
     assert text.startswith(log) and text.count("Name is nonexistent or not a directory") == 4
     w.close()
     app.processEvents()
+
+
+@pytest.mark.parametrize("folders, where", [
+    (["/share/repo/.git/objects/af", "/share/repo/.git/objects/b0"], "under /share/repo/.git/objects"),
+    ([r"C:\Users\me\PRESTUS\.git\objects\af", r"C:\Users\me\PRESTUS\.git\objects\b0"],
+     r"under C:\Users\me\PRESTUS\.git\objects"),
+    ([r"\\server\share\repo\x", r"\\server\share\repo\y"], r"under \\server\share\repo"),
+    (["/af", "/b0"], "e.g. /af"),                             # only the root in common
+    ([r"C:\af", r"D:\b0"], r"e.g. C:\af"),                    # different drives
+])
+def test_common_folder_keeps_matlabs_path_style(folders, where):
+    """The summary names the folders as MATLAB printed them, whatever system the Nexus runs on."""
+    text = "".join(f"[Warning: Name is nonexistent or not a directory: {d}] \n" for d in folders) + "next\n"
+    shown, _ = _run([text])
+    assert f"({where})" in shown
