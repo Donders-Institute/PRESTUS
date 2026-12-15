@@ -122,7 +122,7 @@ Results from v0.6.x change if your runs used any of the following. Fixes to feat
 **Placement**
 
 - New modes `mni` (entry and focus in MNI mm) and `tus_entry` (TUS_entry toolbox); `placement.manual.coordinate_space` (`voxel`, `ras`, `mni`)
-- PlanTUS 2.0 support, a distance window, and placement at a chosen vertex; heuristic placement of a chosen candidate
+- PlanTUS 2.0 support, a distance window, a hemisphere restriction, and placement at a chosen vertex; heuristic placement of a chosen candidate
 - A placement report for every mode; placement runs are recorded and reused (`path.placement`, `placement.reuse`)
 - Localite: batch ingestion, target resolution and label maps, multi-coil and bilateral setups (`neuronav.*`, `path.localite_*`)
 - Localite planning T1 and the planned positions in its coordinates for every placement mode (`placement.save_localite_t1`)
@@ -344,6 +344,7 @@ Results from v0.6.x change if your runs used any of the following. Fixes to feat
     - PlanTUS 2.0 support (Workbench-free). New `placement.plantus.skin_smoothing_iterations` (default 2, as in PlanTUS 2.0)
     - ⚠️ **Changed:** with PlanTUS 2.0, the skin surface is smoothed and the beam aims at the target centre; placements can differ from earlier PlanTUS runs. Set `skin_smoothing_iterations: 0` to keep the raw surface.
     - New `placement.plantus.vertex`: places a chosen skin vertex on the maps of an earlier run without recomputing them
+    - New `placement.plantus.hemisphere` (`''`, `'target'`, `'left'`, `'right'`) and `hemisphere_margin_mm`: PlanTUS places the transducer only on the chosen side of the midline; the Nexus PlanTUS page offers the side and refuses a vertex on the other side
     - New `placement.heuristic.candidate`: places a chosen candidate of the heuristic's table instead of applying its criteria
     - Fixed: heuristic placement without `transducer.focal_distance_ep` / `focal_distance_bowl` never finished; it now stops with a message
     - ⚠️ **Fixed:** the heuristic placement's Localite mm export (`loc_*_mm`) was one voxel high along each axis; re-export heuristic positions before entering them in Localite
