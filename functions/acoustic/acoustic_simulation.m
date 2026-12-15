@@ -386,7 +386,9 @@ function sensor_data = fit_complex(sensor_data, kgrid, p_complex_freqs, p_window
                     f{1}, numel(sensor_data.(f{1})), numel(amp));
             end
             sgn = 1 - 2 * strcmp(f{1}, 'p_min_all');
-            sensor_data.(f{1}) = cast(sgn * reshape(amp, size(sensor_data.(f{1}))), class(sensor_data.(f{1})));
+            % 'like' keeps both the numeric type and gpuArray-ness (class() of a gpuArray is
+            % 'gpuArray', which cast cannot take as a type name).
+            sensor_data.(f{1}) = cast(sgn * reshape(amp, size(sensor_data.(f{1}))), 'like', sensor_data.(f{1}));
         end
         fprintf(['[acoustic_simulation] p_complex: fitted over the last quarter period (%d samples, %.1f per period); ' ...
                  'p_max_all / p_min_all are +/- the fitted amplitude.\n'], p_window.n_samples, p_window.points_per_period);
