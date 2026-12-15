@@ -7,10 +7,12 @@ function sched = thermal_schedule(parameters, n_sources, opts)
 % Q = sum of Q_i over the sources on. THERMAL_SIMULATION steps through the
 % segments in order.
 %
-% One source reproduces the hierarchy of THERMAL_PARAMETERS exactly: one
-% segment per pulse ON and per pulse OFF inside a pulse train (pt_timestep
-% steps when timing.equal_step_duration is 1, else one step), and one segment
-% per post_pt_timestep step between trains and after the PTRD.
+% One source follows the hierarchy of THERMAL_PARAMETERS: one segment per
+% pulse ON and per pulse OFF inside a pulse train (pt_timestep steps when
+% timing.equal_step_duration is 1, else one step), and one segment per
+% post_pt_timestep step between trains and after the PTRD. A pulse or gap
+% longer than post_pt_timestep is split into recorded segments of at most
+% post_pt_timestep, so temperature maxima inside it are recorded.
 %
 % Several sources (async coupling) follow timing.async_schedule:
 %   'pulses' (default) - every transducer uses the timing block; transducer i
@@ -324,25 +326,38 @@ end
 %% Time steps
 eq_steps = isfield(timing, 'equal_step_duration') && ~isempty(timing.equal_step_duration) && ...
     timing.equal_step_duration;
-n_steps = ones(numel(t0), 1);
-if eq_steps
-    n_steps(fine) = max(1, round(dur(fine) / timing.pt_timestep));
-end
-% Coarse segments (and train-averaged trains): one recorded segment per post_pt_timestep step
+% Recorded segments: coarse segments (and train-averaged trains) one per
+% post_pt_timestep step; resolved pulses and gaps longer than post_pt_timestep
+% are split as well, so the peak temperature and ISO CEM43, updated once per
+% recorded segment (THERMAL_SIMULATION), are sampled at least every
+% post_pt_timestep. Otherwise a maximum reached inside a long gap (tissue
+% heated by conduction keeps warming after the pulse) is not recorded.
 n_rec = ones(numel(t0), 1);
 coarse = ~fine | averaged;
 n_rec(coarse) = max(1, round(dur(coarse) / timing.post_pt_timestep));
+resolved = fine & ~averaged;
+n_rec(resolved) = max(1, ceil(dur(resolved) / timing.post_pt_timestep - 1e-9));
 idx = repelem((1:numel(t0))', n_rec);
 first = cumsum([1; n_rec(1:end-1)]);
 kk = (1:numel(idx))' - first(idx);                     % 0-based step within its segment
 sub_dur = dur(idx) ./ n_rec(idx);
+% Diffusion steps per recorded segment: one, or (equal_step_duration 1) the
+% nearest whole number of pt_timestep steps per pulse or gap (as
+% THERMAL_PARAMETERS), shared out over its recorded segments
+n_steps = ones(numel(idx), 1);
+if eq_steps
+    for g = find(fine)'
+        n_tot = max(n_rec(g), round(dur(g) / timing.pt_timestep));
+        n_steps(first(g) + (0:n_rec(g)-1)) = diff(round(linspace(0, n_tot, n_rec(g) + 1)));
+    end
+end
 
 sched = struct();
 sched.mode         = mode;
 sched.n_sources    = n;
 sched.t0           = t0(idx) + kk .* sub_dur;
 sched.dur          = sub_dur;
-sched.n_steps      = n_steps(idx);
+sched.n_steps      = n_steps;
 sched.step_dur     = sched.dur ./ sched.n_steps;
 sched.active       = active(idx, :);
 sched.weight       = double(sched.active) .* [src.heat_weight];   % heat-source weight per source

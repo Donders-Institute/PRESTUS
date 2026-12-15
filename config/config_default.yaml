@@ -716,7 +716,7 @@ timing:
   ptri: 0          # Pulse Train Repetition Interval (PTRI) [s]
   ptrd: 0          # Pulse Train Repetition Duration (PTRD) [s]
   post_ptri_dur: 0 # Steady-state period after the PTRD [s]
-  post_pt_timestep: 1 # Modelling time step between pulse trains and after the PTRD [s]
+  post_pt_timestep: 1 # Modelling time step between pulse trains and after the PTRD [s]; pulse_resolved also records temperatures inside long pulses and gaps at this interval
   equal_step_duration: 0 # 1: on and off cycles in steps of pt_timestep; 0: one step each. pulse_resolved splits steps longer than 0.1*dx^2/max diffusivity
   async_schedule: pulses # Async coupling (simulation.transducer_coupling: async): when each transducer fires:
                          #   'pulses' — all use this block, taking turns within each PRI (N x PD <= PRI)

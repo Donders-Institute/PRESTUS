@@ -57,13 +57,14 @@ classdef (SharedTestFixtures = {prestus_paths}, TestTags = {'unit'}) test_therma
         end
 
         function test_default_steps_split(tc)
-            % equal_step_duration 0: a 3 s pulse and a 7 s gap become
-            % ceil(3/0.173) = 18 and ceil(7/0.173) = 41 steps
+            % equal_step_duration 0: each 3 s pulse and 7 s gap is recorded in 1 s
+            % segments (post_pt_timestep), each split into ceil(1/0.173) = 6 steps:
+            % 2 pulses x 3 x 6 = 36 and 2 gaps x 7 x 6 = 84 steps
             s = thermal_step_limit(thermal_schedule(tc.base), tc.DT_MAX);
             on = s.fine & any(s.active, 2);
             off = s.fine & ~any(s.active, 2);
-            tc.verifyEqual(unique(s.n_steps(on)), 18);
-            tc.verifyEqual(unique(s.n_steps(off)), 41);
+            tc.verifyEqual(unique(s.n_steps(s.fine)), 6);
+            tc.verifyEqual([sum(s.n_steps(on)), sum(s.n_steps(off))], [36, 84]);
         end
 
         function test_finer_pt_timestep_kept(tc)

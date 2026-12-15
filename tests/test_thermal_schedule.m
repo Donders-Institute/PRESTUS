@@ -32,6 +32,42 @@ classdef (SharedTestFixtures = {prestus_paths}, TestTags = {'unit'}) test_therma
 
     methods (Test)
 
+        function test_long_pulses_recorded_every_post_step(tc)
+            % pulse_resolved: pulses and gaps longer than post_pt_timestep are split
+            % into recorded segments of at most post_pt_timestep, for both step modes;
+            % total duration, on-time, and (equal_step_duration 1) the step count per
+            % pulse and gap are kept. Negative controls: short pulses and
+            % train_averaged trains are unchanged.
+            p = tc.base;
+            p.timing = struct('pd', 3, 'pri', 10, 'ptd', 20, 'ptri', 20, 'ptrd', 20, ...
+                'pt_timestep', 0.02, 'post_pt_timestep', 1, 'post_ptri_dur', 10, 'equal_step_duration', 0);
+            p.transducer = p.transducer(1);
+            p.thermal.pulse_model = 'pulse_resolved';
+            for eq = [0, 1]
+                p.timing.equal_step_duration = eq;
+                s = thermal_schedule(p);
+                lab = sprintf('equal_step_duration %d', eq);
+                tc.verifyLessThanOrEqual(max(s.dur), 1 + 1e-9, lab);
+                tc.verifyEqual(sum(s.dur), 30, 'AbsTol', 1e-9, lab);
+                tc.verifyEqual(sum(s.dur(any(s.active, 2))), 6, 'AbsTol', 1e-9, lab);
+                tc.verifyEqual(nnz(s.fine), 2 * (3 + 7), lab);      % 1 s segments in the train
+                if eq
+                    tc.verifyEqual(sum(s.n_steps(s.fine)), 20 / 0.02, lab);
+                    tc.verifyEqual(s.step_dur(s.fine), repmat(0.02, nnz(s.fine), 1), 'AbsTol', 1e-12, lab);
+                end
+            end
+            % negative control: pulses and gaps shorter than post_pt_timestep keep one segment each
+            p.timing.pd = 0.06;  p.timing.pri = 0.2;  p.timing.equal_step_duration = 0;
+            s = thermal_schedule(p);
+            tc.verifyEqual(nnz(s.fine), 2 * 100);
+            % negative control: train_averaged keeps one recorded segment per post_pt_timestep
+            p.thermal.pulse_model = 'train_averaged';
+            p.timing.pd = 3;  p.timing.pri = 10;
+            s = thermal_schedule(p);
+            tc.verifyEqual(nnz(s.fine), 20);
+            tc.verifyEqual(s.weight(s.fine), repmat(0.3, 20, 1), 'AbsTol', 1e-12);
+        end
+
         function test_ramp_factor_per_source_pd(tc)
             % custom schedule, transducer 2 with its own PD: each source gets the ramp
             % factor of its own PD; without a ramp all factors are 1; a ramp longer
