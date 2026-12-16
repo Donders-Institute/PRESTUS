@@ -4,6 +4,7 @@ names a SimNIBS folder this computer does not have."""
 
 import os
 import stat
+import sys
 import time
 
 import pytest
@@ -65,6 +66,11 @@ def _window(schema, prestus_root, tmp_path, monkeypatch, session_values=None, **
     return app, window, window.pages[START], window.pages[RUN]
 
 
+# Tests that run the fake ssh: it is a POSIX shell script on a ':'-separated PATH, which
+# Windows can neither run nor find (the runner's own ssh.exe answers instead).
+uses_fake_ssh = pytest.mark.skipif(sys.platform == "win32", reason="fake ssh is a POSIX shell script")
+
+
 def _ssh_on(start, host="me@login"):
     start.infra_ssh.setChecked(True)
     start.infra_host.setText(host)
@@ -97,6 +103,7 @@ def test_card_and_run_tab_hold_the_same_settings(schema, prestus_root, tmp_path,
     window.close()
 
 
+@uses_fake_ssh
 def test_connect_scans_the_cluster(schema, prestus_root, tmp_path, monkeypatch):
     app, window, start, run = _window(schema, prestus_root, tmp_path, monkeypatch)
     _ssh_on(start)
@@ -114,6 +121,7 @@ def test_connect_scans_the_cluster(schema, prestus_root, tmp_path, monkeypatch):
     window.close()
 
 
+@uses_fake_ssh
 def test_cluster_simnibs_folder_is_scanned_once(schema, prestus_root, tmp_path, monkeypatch):
     local_bin = tmp_path / "simnibs_local"
     local_bin.mkdir()
@@ -140,6 +148,7 @@ def test_cluster_simnibs_folder_is_scanned_once(schema, prestus_root, tmp_path, 
     window.close()
 
 
+@uses_fake_ssh
 def test_failed_scan_is_reported_and_not_repeated(schema, prestus_root, tmp_path, monkeypatch):
     monkeypatch.setenv("SCAN_FAIL", "1")
     app, window, start, run = _window(schema, prestus_root, tmp_path, monkeypatch,
