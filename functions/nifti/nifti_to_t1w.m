@@ -116,10 +116,9 @@ end
 end
 
 function niftiwrite_gz(data, filepath, hdr)
-% Write NIfTI then compress with system gzip to avoid MATLAB's Java-based
-% compressgz which fails under macOS Full Disk Access restrictions.
+% Write NIfTI, then compress it (GZIP_NIFTI_FILE: system gzip, because MATLAB's
+% Java-based compression fails under macOS Full Disk Access; MATLAB's on Windows).
 nii_path = [filepath '.nii'];
-gz_path  = [filepath '.nii.gz'];
 % Pass the full .nii name: without it niftiwrite treats any dot in the
 % name (e.g. affix '_th0.50mm') as the extension and truncates there.
 if nargin < 3
@@ -127,11 +126,5 @@ if nargin < 3
 else
     niftiwrite(data, nii_path, hdr);
 end
-if exist(gz_path, 'file'), delete(gz_path); end
-% run_command invokes gzip directly via argv, no shell at all -- nii_path
-% reaches the process as a literal argument regardless of its contents.
-[status, msg] = run_command({'gzip', '-f', nii_path});
-if status ~= 0
-    error('niftiwrite_gz:gzipFailed', 'gzip failed for %s: %s', nii_path, msg);
-end
+gzip_nifti_file(nii_path);
 end

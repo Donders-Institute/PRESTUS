@@ -306,6 +306,7 @@ On this page:
 | `default_log_file`                      | Timestamped pipeline log (diary) path for a run |
 | `distribution_stats`                    | Summary statistics and histogram of a numeric vector |
 | `ensure_hdf5_plugin_path`               | Set HDF5_PLUGIN_PATH so MATLAB's h5read/h5write don't fail |
+| `fetch_submodules_direct`               | Check out submodules at their pinned commits without 'git submodule' |
 | `fft_grid_size`                         | Grid size and PML thickness chosen together for fast FFTs |
 | `fft_pml_size`                          | Thinnest PML that keeps grid + PML FFT-friendly, per dimension |
 | `find_min_factor`                       | Find the integer in a range whose largest prime factor is smallest |
@@ -504,6 +505,7 @@ On this page:
 |-----------------------------------------|-------------------------------------------------------------------------------------------------|
 | `acoustic_nifti_types`                  | Continuous acoustic maps NIFTI_ACOUSTIC writes, from the io.save_* flags |
 | `get_t1_mni_file`                       | Path of a subject's T1-in-MNI image, outside the SimNIBS m2m folder |
+| `gzip_nifti_file`                       | Compress a written .nii to .nii.gz in place and remove the .nii |
 | `nifti_acoustic`                        | Export acoustic-stage data to NIfTI in T1 and MNI space |
 | `nifti_medium`                          | Export medium-stage data to NIfTI |
 | `nifti_medium_masks`                    | Write medium_masks pipeline output to NIfTI |
