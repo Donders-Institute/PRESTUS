@@ -35,7 +35,7 @@ Levels are attributed per `methods (Test, TestTags = ...)` block (its own plus t
 | [legacy](#legacy) | 9 | 6 | 3 | 0 | 0 | 0 |
 | [medium](#medium) | 14 | 11 | 3 | 0 | 0 | 0 |
 | [neuronav](#neuronav) | 45 | 20 | 14 | 0 | 1 | 10 |
-| [nifti](#nifti) | 14 | 5 | 9 | 0 | 0 | 0 |
+| [nifti](#nifti) | 15 | 6 | 9 | 0 | 0 | 0 |
 | [pct](#pct) | 23 | 15 | 3 | 0 | 0 | 5 |
 | [plot](#plot) | 11 | 4 | 7 | 0 | 0 | 0 |
 | [report](#report) | 22 | 16 | 5 | 0 | 0 | 1 |
@@ -46,7 +46,7 @@ Levels are attributed per `methods (Test, TestTags = ...)` block (its own plus t
 | [transform](#transform) | 23 | 16 | 5 | 0 | 0 | 2 |
 | [uncertainty](#uncertainty) | 7 | 6 | 1 | 0 | 0 | 0 |
 | [(top level)](#top-level) | 1 | 1 | 0 | 0 | 0 | 0 |
-| **all** | **611** | **391** | **181** | **0** | **1** | **38** |
+| **all** | **612** | **392** | **181** | **0** | **1** | **38** |
 
 Nexus modules (130): direct 108, indirect only 21, MATLAB-marked tests only 0, none 1.
 
@@ -418,7 +418,7 @@ direct-unit: 65 | indirect-unit only: 33 | none: 4
 | `helper/resolve_python_env.m` | direct-unit | `test_helper` | 19: `test_babelbrain`, `test_babelbrain_modes`, `test_handoff_guards` +16 more | acoustic, demo_acoustic, demo_thermal, standalone, thermal, unit, water |
 | `helper/reuse_upstream_cache.m` | indirect-unit only | - | 16: `test_axisymmetric_phantom`, `test_babelbrain_modes`, `test_handoff_guards` +13 more<br>via `test_axisymmetric_phantom` → `grid_tissue_setup` → `preproc_head` → `reuse_upstream_cache` | acoustic, demo_acoustic, demo_head, demo_thermal, head, standalone, thermal, unit, water |
 | `helper/round_if_integer.m` | direct-unit | `test_helper` | - | unit |
-| `helper/run_command.m` | direct-unit | `test_hpc_submit`, `test_install_check`, `test_pct_paths`, `test_run_command` | 47: `test_axisymmetric_phantom`, `test_babelbrain`, `test_babelbrain_modes` +44 more | acoustic, demo_acoustic, demo_head, demo_thermal, head, physics_axisym, slurm_live, standalone, telemetry_live, thermal, unit, water |
+| `helper/run_command.m` | direct-unit | `test_hpc_submit`, `test_install_check`, `test_pct_paths`, `test_run_command` | 48: `test_axisymmetric_phantom`, `test_babelbrain`, `test_babelbrain_modes` +45 more | acoustic, demo_acoustic, demo_head, demo_thermal, head, physics_axisym, slurm_live, standalone, telemetry_live, thermal, unit, water |
 | `helper/run_shell_script.m` | direct-unit | `test_run_command` | 15: `test_babelbrain_modes`, `test_handoff_guards`, `test_integration_demo` +12 more | acoustic, demo_acoustic, demo_thermal, standalone, thermal, unit, water |
 | `helper/run_stats.m` | direct-unit | `test_run_stats` | 23: `test_axisymmetric_phantom`, `test_babelbrain_modes`, `test_handoff_guards` +20 more | acoustic, demo_acoustic, demo_head, demo_thermal, head, standalone, thermal, unit, water |
 | `helper/safe_addpath.m` | indirect-unit only | - | 22: `test_babelbrain_modes`, `test_handoff_guards`, `test_integration_demo` +19 more<br>via `test_legacy_bridge` → `prestus_pipeline` → `safe_addpath` | acoustic, demo_acoustic, demo_thermal, standalone, thermal, unit, water |
@@ -572,12 +572,13 @@ direct-unit: 20 | indirect-unit only: 14 | non-CI levels only: 1 | none: 10
 
 ## nifti
 
-direct-unit: 5 | indirect-unit only: 9
+direct-unit: 6 | indirect-unit only: 9
 
 | File | Status | Direct tests | Indirect tests | Levels |
 |---|---|---|---|---|
 | `nifti/acoustic_nifti_types.m` | direct-unit | `test_acoustic_nifti_types` | 15: `test_babelbrain_modes`, `test_handoff_guards`, `test_integration_demo` +12 more | acoustic, demo_acoustic, demo_thermal, standalone, thermal, unit, water |
 | `nifti/get_t1_mni_file.m` | direct-unit | `test_get_t1_mni_file` | 15: `test_babelbrain_modes`, `test_handoff_guards`, `test_integration_demo` +12 more | acoustic, demo_acoustic, demo_thermal, standalone, thermal, unit, water |
+| `nifti/gzip_nifti_file.m` | direct-unit | `test_gzip_nifti_file` | 17: `test_babelbrain_modes`, `test_handoff_guards`, `test_integration_demo` +14 more | acoustic, demo_acoustic, demo_thermal, standalone, thermal, unit, water |
 | `nifti/nifti_acoustic.m` | indirect-unit only | - | 15: `test_babelbrain_modes`, `test_handoff_guards`, `test_integration_demo` +12 more<br>via `test_legacy_bridge` → `prestus_pipeline` → `nifti_acoustic` | acoustic, demo_acoustic, demo_thermal, standalone, thermal, unit, water |
 | `nifti/nifti_medium.m` | indirect-unit only | - | 15: `test_babelbrain_modes`, `test_handoff_guards`, `test_integration_demo` +12 more<br>via `test_legacy_bridge` → `prestus_pipeline` → `nifti_medium` | acoustic, demo_acoustic, demo_thermal, standalone, thermal, unit, water |
 | `nifti/nifti_medium_masks.m` | indirect-unit only | - | 15: `test_babelbrain_modes`, `test_handoff_guards`, `test_integration_demo` +12 more<br>via `test_legacy_bridge` → `prestus_pipeline` → `nifti_medium` → `nifti_medium_masks` | acoustic, demo_acoustic, demo_thermal, standalone, thermal, unit, water |
@@ -1023,6 +1024,7 @@ A pytest file counts as direct when it imports the module, indirect when it impo
 | `test_grid_mm_to_voxel` | unit | 1 |
 | `test_grid_remap` | unit | 3 |
 | `test_group` | unit | 2 |
+| `test_gzip_nifti_file` | unit | 1 |
 | `test_handoff_guards` | unit | 2 |
 | `test_head_preprocessing` | unit | 7 |
 | `test_helper` | unit | 14 |
