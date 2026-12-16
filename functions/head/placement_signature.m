@@ -45,6 +45,14 @@ end
     if isfield(s, 'candidate') && isempty(s.candidate)  % heuristic: no candidate chosen
         s = rmfield(s, 'candidate');
     end
+    % PlanTUS: no hemisphere restriction, as before the keys existed; the
+    % margin has no effect without a hemisphere
+    if isfield(s, 'hemisphere') && isempty(s.hemisphere)
+        s = rmfield(s, 'hemisphere');
+        if isfield(s, 'hemisphere_margin_mm')
+            s = rmfield(s, 'hemisphere_margin_mm');
+        end
+    end
     sig.settings = s;
     if isfield(parameters.placement, 'skin_gap_mm')
         sig.skin_gap_mm = parameters.placement.skin_gap_mm;
