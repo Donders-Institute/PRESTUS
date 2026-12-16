@@ -166,6 +166,9 @@ def test_dependent_fields(window):
     assert not m.is_visible("path.localite_post")                         # placement.mode manual
     m.set("placement.mode", "localite")
     assert m.is_visible("path.localite_post") and not m.is_visible("path.localite_export")
+    m.set("placement.save_localite_t1", True)                              # planning image, any mode
+    assert m.is_visible("path.localite_export")
+    m.set("placement.save_localite_t1", False)
     m.set("placement.mode", "heuristic")
     assert m.is_visible("path.localite_export") and not m.is_visible("path.localite_raw")
     assert not m.is_visible("pct.mapping_density")                        # pct.enabled 0
@@ -236,7 +239,8 @@ def test_medium_cards_regrouped(window):
     rows = lambda sec: [r.node.path for r in window.pages[sec].rows]
     assert rows("head_smoothing")[0] == "headmodel.smooth_method"
     assert "headmodel.smooth_properties" in rows("head_smoothing")
-    assert rows("grid_refinement")[0] == "headmodel.csf_expansion"
+    assert rows("grid_refinement")[0] == "headmodel.crop_region"   # head-crop card leads with the region
+    assert "headmodel.csf_expansion" in rows("grid_refinement")
     assert not any(p.startswith("headmodel.smooth") or p == "headmodel.csf_expansion" for p in rows("headmodel"))
     layers = window.pages["layers"]
     assert layers.lockable and layers.locked
@@ -419,7 +423,9 @@ def test_coupling_on_sonication_tab(window):
     assert not any(r.node.path == "simulation.transducer_coupling" for r in window.pages["simulation"].rows)
     assert any(r.node.path == "simulation.debug" for r in window.pages["modules"].rows)   # Run tab
     tab.refresh()
-    assert not page.isVisibleTo(tab)                           # one transducer: nothing to couple
+    assert page.isVisibleTo(tab)                               # one stance: the card adds more
+    assert not any(r.block.isVisibleTo(page) for r in page.rows
+                   if r.node.path == "simulation.transducer_coupling")   # set by the card
     window.pages["transducer"]._add_transducer()
     window._changed()
     tab.refresh()
@@ -695,3 +701,38 @@ def test_settings_subtab_only_while_it_shows_something(window):
     assert checked
     results = window.tab_pages["results"]
     assert not results.subtabs.isTabVisible(results.subtabs.indexOf(results.settings_page))
+
+
+def test_changed_dot_not_bold_and_has_own_tooltip(window, monkeypatch):
+    """Every changed field (rows of every card, the header selectors): the name stays plain, the
+    ● is an inline link whose hover shows 'Changed from the default (...)'; elsewhere on the
+    label its own help tooltip stays."""
+    from PyQt6.QtCore import QEvent, QPoint
+    from PyQt6.QtGui import QHelpEvent
+    from PyQt6.QtWidgets import QToolTip
+
+    from prestus_nexus.ui import changed_dot
+    from prestus_nexus.ui.section import SectionPage
+
+    monkeypatch.setattr(type(window.model), "is_modified", lambda self, path, ti=0: True)
+    labels = []
+    for page in window.findChildren(SectionPage):
+        page.refresh()
+        labels += [r.label for r in page.rows if r.block.isVisibleTo(page)]
+    for sel in (window.medium_selector, getattr(window, "placement_selector", None)):
+        if sel is not None:
+            sel.refresh()
+            labels.append(sel.label)
+    assert len(labels) > 20
+    for label in labels:
+        text = label.text()
+        assert "<b>" not in text, text
+        assert changed_dot.HREF in text, text
+        flt = label._dot_filter
+        assert label._dot_tip.startswith("Changed from the default (")
+        help_event = QHelpEvent(QEvent.Type.ToolTip, QPoint(1, 1), label.mapToGlobal(QPoint(1, 1)))
+        flt.hovered = ""                                     # negative control: not on the dot
+        assert flt.eventFilter(label, help_event) is False
+        flt.hovered = changed_dot.HREF                       # on the dot: its own tooltip
+        assert flt.eventFilter(label, help_event) is True
+    assert changed_dot.dot_tip("x" * 200).endswith("…)") and changed_dot.dot_tip("").endswith("(empty)")

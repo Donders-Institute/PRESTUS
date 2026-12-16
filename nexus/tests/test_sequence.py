@@ -158,15 +158,14 @@ def test_partial_trains_are_an_error_for_both_backends(schema):
     assert sq.whole_trains(5.0, 2.0) == pytest.approx(6.0)      # half up
 
 
-def test_chain_refuses_overlap_and_off_grid_pauses(schema):
+def test_chain_refuses_overlap_and_accepts_any_pause(schema):
     m = _model(schema)
     m.set("transducer.timing_offset_s", 5.0, 1)          # starts before step 1 ends
     assert sq.plan(m).backend == "joint"                 # joint: interleaved firing is fine
     assert any("before step 1 ends" in i.message for i in sq.plan(m, "chain").errors)
-    m = _model(schema, pause=2.5)                        # 2.5 s, time step 1 s
-    assert not sq.plan(m).errors
-    assert any("whole number of thermal time steps" in i.message
-               for i in sq.plan(m, "chain").errors)
+    m = _model(schema, pause=2.5)                        # 2.5 s, time step 1 s: thermal_parameters.m
+    assert not sq.plan(m).errors                         # fits it to 3 steps of 0.83 s
+    assert not sq.plan(m, "chain").errors
 
 
 def test_chain_refuses_uncertainty_and_isppa_sweeps(schema):
@@ -272,11 +271,14 @@ def test_chain_configs(schema, tmp_path):
 
 
 def test_chain_configs_refuse_errors(schema):
-    m = _model(schema, pause=2.5)
+    m = _model(schema)
+    m.set("transducer.timing_offset_s", 5.0, 1)          # step 2 starts before step 1 ends
     with pytest.raises(sq.SequenceError):
         sq.chain_configs(m, sq.plan(m, "chain"))
     with pytest.raises(sq.SequenceError):
         sq.chain_configs(m, sq.plan(m, "joint"))
+    m = _model(schema, pause=2.5)                        # off the 1 s step: fitted, so it builds
+    assert sq.chain_configs(m, sq.plan(m, "chain"))
 
 
 def test_launch_target(schema, tmp_path):
@@ -329,3 +331,147 @@ def test_checks_report_sequence_errors(schema):
     sq.join_previous(m, 2)
     m.set("transducer.timing.pd", 0.04, 2)
     assert any("different pulse timing" in i.message for i in checks.all_issues(m))
+
+
+# ── stance combinations: how co-occurring stances fire, and repeated stances ───
+
+def _two_together(schema) -> ConfigModel:
+    """One step of two stances at different positions (the protocol of _model)."""
+    m = _model(schema, 1)
+    ti = sq.add_to_step(m, 0)
+    m.set("transducer.trans_pos", [50, 20, 30], ti)
+    return m
+
+
+@pytest.mark.parametrize("coupling, schedule, mode", [("coherent", None, "together"),
+                                                      ("async", "pulses", "pulses"),
+                                                      ("async", "trains", "trains")])
+def test_combinations_of_a_plain_config(schema, coupling, schedule, mode):
+    # every multi-transducer config is one step; the mode follows the coupling keys
+    m = _two_together(schema)
+    m.set("simulation.transducer_coupling", coupling)
+    if schedule:
+        m.set("timing.async_schedule", schedule)
+    (s,) = sq.combinations(m)
+    assert s.transducers == [0, 1] and s.mode == mode and sq.plan(m) is None
+    p = s.protocol
+    assert s.offsets == pytest.approx(sq.turn_offsets(mode, p, 2))
+
+
+@pytest.mark.parametrize("mode, coupling, schedule", [("together", "coherent", None),
+                                                      ("pulses", "async", "pulses"),
+                                                      ("trains", "async", "trains")])
+def test_one_step_compiles_to_a_plain_run(schema, mode, coupling, schedule):
+    m = _two_together(schema)
+    sq.set_mode(m, 0, mode)
+    assert m.get("simulation.transducer_coupling") == coupling
+    assert (m.get("timing.async_schedule") == schedule) if schedule else \
+        not m.is_overridden("timing.async_schedule")
+    assert not any(m.is_overridden(f"transducer.{k}", ti) for ti in range(2)
+                   for k in ("timing_offset_s", "timing.pd", "timing.ptrd"))
+    assert [s.mode for s in sq.combinations(m)] == [mode]
+
+
+@pytest.mark.parametrize("mode", ["pulses", "trains"])
+def test_taking_turns_inside_a_sequence(schema, mode):
+    # step 1: two stances taking turns, PRI/N (PTRI/N) apart, as thermal_schedule.m's schedule;
+    # step 2 starts after the later stance's last train plus the pause
+    m = _two_together(schema)
+    sq.set_mode(m, 0, mode)
+    sq.add_step(m, pause_s=5.0)
+    assert m.get("timing.async_schedule") == "custom"
+    st = sq.steps(m)
+    assert [s.transducers for s in st] == [[0, 1], [2]] and [s.mode for s in st] == [mode, "together"]
+    p = st[0].protocol
+    half = (p.pri if mode == "pulses" else p.ptri) / 2
+    assert m.get("transducer.timing_offset_s", 1) == pytest.approx(half)
+    assert st[1].start_s == pytest.approx(half + 10.0 + 5.0)
+    assert sq.pauses(st) == pytest.approx([5.0])
+    # the schedule PRESTUS builds has no overlap and no firing group of the two
+    sched = tm.AsyncSchedule.from_model(m)
+    assert sched.groups() == [0, 1, 2] and not sched.problems()
+    # editing another step keeps the mode
+    sq.set_pause(m, 0, 8.0)
+    assert [s.mode for s in sq.steps(m)] == [mode, "together"]
+    assert not sq.plan(m).errors and not sq.plan(m, "chain").errors
+
+
+def test_taking_turns_needs_room_in_the_cycle(schema):
+    m = _two_together(schema)
+    sq.add_step(m)
+    sq.set_mode(m, 0, "pulses")
+    sq.set_timing(m, 0, {"pd": 0.08})             # 2 × 80 ms > PRI 100 ms
+    assert any("2 × PD ≤ PRI" in i.message for i in sq.plan(m).errors)
+    sq.set_mode(m, 0, "together")                 # negative control
+    assert not sq.plan(m).errors
+
+
+def test_chain_step_taking_turns_is_a_plain_async_run(schema):
+    m = _two_together(schema)
+    sq.set_mode(m, 0, "trains")
+    sq.add_step(m)
+    children = sq.chain_configs(m, sq.plan(m, "chain"))
+    assert children[0].get("simulation.transducer_coupling") == "async"
+    assert children[0].get("timing.async_schedule") == "trains"
+    assert children[0].n_transducers == 2 and children[1].n_transducers == 1
+
+
+def test_repeated_stance(schema):
+    m = _model(schema, 2)                          # T1, T2 at different positions
+    ti = sq.add_step(m, repeat=1)                  # step 3 returns to T2's stance
+    assert sq.stance_ids(m) == [0, 1, 1]
+    assert [sq.stance_label(m, i) for i in range(3)] == ["A", "B", "B"]
+    assert sq.stance_mates(m, 1) == [ti] and sq.stances(m) == [0, 1]
+    assert m.get("transducer.trans_pos", ti) == m.get("transducer.trans_pos", 1)
+    # its own start, not T2's
+    assert m.get("transducer.timing_offset_s", ti) > m.get("transducer.timing_offset_s", 1)
+    # a repeat of transducer 1 inherits it
+    t1 = sq.add_to_step(m, 1, repeat=0)
+    assert sq.stance_ids(m)[t1] == 0
+    # timing, name, and target ISPPA are not part of a stance; the position is
+    m.set("transducer.target_isppa_wcm2", 10, ti)
+    assert sq.stance_ids(m)[ti] == 1
+    m.set("transducer.trans_pos", [70, 20, 30], ti)
+    assert sq.stance_ids(m)[ti] == 2
+
+
+def test_remove_transducers_reindexes_the_steps(schema):
+    m = _model(schema, 3)
+    assert sq.add_to_step(m, 1) == 3               # step 2: T2 + T4
+    sq.set_mode(m, 1, "pulses")
+    sq.remove_transducers(m, [1])                  # T3 -> T2, T4 -> T3
+    st = sq.steps(m)
+    assert m.n_transducers == 3 and [s.transducers for s in st] == [[0], [2], [1]]
+    sq.remove_transducers(m, [0])                  # transducer 1 stays
+    assert m.n_transducers == 3
+
+
+def test_custom_offsets_survive_other_edits(schema):
+    m = _model(schema, 2)
+    t = sq.add_to_step(m, 0)
+    m.set("transducer.timing_offset_s", 0.03, t)    # irregular: not PRI/2 = 50 ms
+    st = sq.steps(m)
+    assert st[0].mode == "custom" and st[0].offsets == pytest.approx([0.0, 0.03])
+    sq.set_pause(m, 0, 7.0)
+    assert m.get("transducer.timing_offset_s", t) == pytest.approx(0.03)
+    assert sq.steps(m)[0].mode == "custom"
+    assert any("own start delays" in i.message for i in sq.plan(m, "chain").errors)
+
+
+def test_own_start_delays(schema):
+    """set_delays: typed delays into transducer.timing_offset_s; regular ones read back as
+    'pulses', zeros as 'together'; delays that would start a step of their own are refused."""
+    m = _model(schema, 1)
+    sq.add_to_step(m, 0)
+    sq.set_delays(m, 0, [0.0, 0.03])
+    st = sq.combinations(m)
+    assert len(st) == 1 and st[0].mode == "custom" and st[0].offsets == pytest.approx([0.0, 0.03])
+    assert m.get("timing.async_schedule") == "custom"
+    sq.set_delays(m, 0, [0.0, 0.05])                 # PRI/2
+    assert sq.combinations(m)[0].mode == "pulses" and not sq.is_sequence(m)
+    sq.set_delays(m, 0, [0.0, 0.0])
+    assert sq.combinations(m)[0].mode == "together"
+    for bad in ([0.0, 2.0], [0.0, -0.01], [0.01, 0.02]):   # one PTRI; negative; nobody at 0
+        with pytest.raises(ValueError):
+            sq.set_delays(m, 0, bad)
+    assert sq.default_delays(sq.combinations(m)[0].protocol, 2) == pytest.approx([0.0, 0.05])

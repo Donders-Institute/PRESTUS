@@ -57,12 +57,14 @@ timing:
 
 **Post-stimulation period.** Heat dissipation continues after the final pulse. Run the simulation until a steady state is reached by setting `timing.post_ptri_dur`; its time step is `timing.post_pt_timestep`, separate from `pt_timestep`. For a continuous pulse train, a steady-state phase can also be part of an extended PTR interval; `post_ptri_dur` also gives protocols with repetitions a steady-state phase. For long intervals between pulse trains, a coarser `post_pt_timestep` may be sufficient.
 
+**Whole numbers.** PTD must be a whole multiple of PRI (the pulses per train), and PTRD a whole multiple of PTRI (the trains); otherwise the run stops. The gap between trains (PTRI − PTD) and `post_ptri_dur` need not be multiples of `post_pt_timestep`: each gets the nearest whole number of steps, lengthened or shortened to keep its duration, and the log notes the step used. For example, a 4.8 s gap with `post_pt_timestep: 1` runs as 5 steps of 0.96 s.
+
 ## Step, Temperature, and Sensor Settings
 
 | Parameter | Role |
 |---|---|
-| `timing.pt_timestep` | Step size for the on and off periods of each pulse within a pulse train. Used only with `equal_step_duration: 1`; PD and PRI − PD must be integer multiples of it. Only with `thermal.pulse_model: 'pulse_resolved'`; with the default `'train_averaged'` the in-train step follows from the grid (see [Pulse Model](#pulse-model)). |
-| `timing.equal_step_duration` | `1`: every on and off period is split into steps of `pt_timestep`. In the first example above (PD 20 ms, PRI 200 ms, PTD 20 s, `pt_timestep` 20 ms), each of the 100 pulses takes 1 step with stimulation and 9 without (10 × 100 = 1,000 steps). `0` (default): every on and off period is one simulation step (2 × 100 = 200 steps), which reduces the computational load. Only with `thermal.pulse_model: 'pulse_resolved'`; with the default `'train_averaged'` the in-train step follows from the grid (see [Pulse Model](#pulse-model)). |
+| `timing.pt_timestep` | Step size for the on and off periods of each pulse within a pulse train. Used only with `equal_step_duration: 1`; PD and PRI − PD each get the nearest whole number of steps, lengthened or shortened to fill them; steps longer than the diffusion step limit are split further (see [Pulse Model](#pulse-model)). Only with `thermal.pulse_model: 'pulse_resolved'`; with the default `'train_averaged'` the in-train step follows from the grid (see [Pulse Model](#pulse-model)). |
+| `timing.equal_step_duration` | `1`: every on and off period is split into steps of `pt_timestep`. In the first example above (PD 20 ms, PRI 200 ms, PTD 20 s, `pt_timestep` 20 ms), each of the 100 pulses takes 1 step with stimulation and 9 without (10 × 100 = 1,000 steps). `0` (default): every on and off period is one simulation step (2 × 100 = 200 steps), which reduces the computational load; on and off periods longer than the diffusion step limit are split further (see [Pulse Model](#pulse-model)). Only with `thermal.pulse_model: 'pulse_resolved'`; with the default `'train_averaged'` the in-train step follows from the grid (see [Pulse Model](#pulse-model)). |
 | `timing.post_ptri_dur` | Duration of the post-stimulation period after the PTRD. |
 | `thermal.temp_0` | Starting temperature in degrees, per tissue. |
 
@@ -71,6 +73,8 @@ timing:
 `thermal.pulse_model` sets how the pulses enter the simulation. `'train_averaged'` (default) heats through each pulse train with the heat source weighted by the duty cycle within the train (PD/PRI), as k-Plan does, and steps it at 0.1 · dx² / the largest thermal diffusivity. `'pulse_resolved'` heats during each pulse and cools during each gap, one segment each. Temperatures are recorded every `timing.post_pt_timestep`.
 
 A pulse cycle (PRI) of 0.1–1 s is short against tissue thermal time constants, so both give nearly the same temperatures: on a 150 s protocol in a head (sub-009, 0.5 mm grid), peak rises differed by at most 0.8 % and thermal dose by about 1 %, while heating took 116 s instead of 400 s. `'train_averaged'` does not show the temperature ripple within a train, and lowers the peak where a pulse is long against the time a hot spot takes to cool (a small, sharp hot spot, or pulses of hundreds of ms): there, use `'pulse_resolved'`. Async schedules that fire transducers in turn within a train always resolve the pulses.
+
+With `'pulse_resolved'`, no step inside a pulse train is longer than the diffusion step limit 0.1 · dx² / the largest thermal diffusivity (0.17 s on a 0.5 mm grid): each pulse and each gap gets at least ⌈duration / limit⌉ steps, and a finer `timing.pt_timestep` is kept. One step per pulse and per gap underestimated the brain peak by 6 to 10 % at PD 3 to 6 s; steps below the limit stayed within 0.1 % of 20 ms steps at PD 0.3 to 6 s (sub-602, 0.5 mm grid, duty cycle 0.3). The error of `'train_averaged'` in the skull peak grows with the gap between pulses, roughly (PRI − PD) / (2τ), where τ is the cooling time of the skull hot spot (about 20 s in that head): 1.5 % for a 0.7 s gap, 7 % for 3.5 s, 23 % for 14 s.
 
 The figure shows both for one point with a single thermal time constant τ, a schematic stand-in for diffusion and perfusion: change the timing to see when averaging departs from resolving the pulses (long pulses against τ).
 
@@ -144,7 +148,7 @@ cem43_iso(T >= 57 | T_max >= 57) = Inf;
 
 Both suffixes apply to NIfTI filenames (`sub-XXX_<medium>_T1w<affix>_CEM43_iso.nii.gz`, etc.) and to CSV columns (`CEM43_brain`, `CEM43iso_brain`, etc.).
 
-The maximum and end maps and the per-tissue time courses use every simulation step. The focal-plane time courses and the heating video (the plane through the transducer in 3D, the whole grid in 2D) keep every k-th step when all steps would exceed `thermal.max_focal_plane_gb` (default 2 GB; `0` keeps every step).
+The maximum and end maps and the per-tissue time courses use every simulation step. The temperature at each transducer's focus, and at any point in `thermal.record_pos` (T1 voxels), is also recorded at every step (`results_heating.timeseries.points`); the per-tissue time courses hold maxima, which can lie far from the target. The focal-plane time courses and the heating video (the plane through the transducer in 3D, the whole grid in 2D) keep every k-th step when all steps would exceed `thermal.max_focal_plane_gb` (default 2 GB; `0` keeps every step).
 
 ??? note "References"
     - Sapareto SA, Dewey WC (1984). Thermal dose determination in cancer therapy. *Int J Radiat Oncol Biol Phys* 10:787–800. https://doi.org/10.1016/0360-3016(84)90379-1

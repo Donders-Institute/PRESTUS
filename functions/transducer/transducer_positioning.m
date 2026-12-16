@@ -97,6 +97,9 @@ if confirm_overwriting(tpos_output_file, parameters)
     tpos = tp_evaluate_candidate_positions(...
         img, target_vox, parameters, voxel_size);
 
+    %% Internal air (sinuses) on each candidate's beam path
+    tpos = tp_air_path(tpos, img, img_header, parameters, m2m_folder, voxel_size);
+
     %% Save results table
 
     writetable(tpos, tpos_output_file, 'Delimiter', ',');
@@ -104,11 +107,14 @@ if confirm_overwriting(tpos_output_file, parameters)
 else
     fprintf('[transducer_positioning] Skipping positioning, loading existing output file...\n')
     tpos = readtable(tpos_output_file, 'Delimiter', ',');
+    if ~ismember('air_frac_max', tpos.Properties.VariableNames)   % table of an earlier version
+        tpos = tp_air_path(tpos, img, img_header, parameters, m2m_folder, voxel_size);
+    end
 end
 
-%% [Optional] Remove ear locations
+%% Outer ear under each candidate (placement.ears.avoid_in_heuristic removes those)
 
-[tpos] = tp_remove_ear_locations(parameters, tpos);
+tpos = tp_ear_candidates(tpos, img, img_header, parameters, m2m_folder, voxel_size);
 
 %% Select heuristic transducer position
 
@@ -138,22 +144,10 @@ fprintf('[transducer_positioning] ------------------------------------\n');
 fprintf('Heuristic transducer placement: %s (sub-%03d) → %s\n', ...
     target_name, subject_id, tpos_output_file);
 
-%% [Optional] Save T1w image with localite-ready header
-
-if isfield(parameters, 'placement') && isfield(parameters.placement, 'localite') && ...
-    isfield(parameters.placement.heuristic, 'save_localite_t1') && parameters.placement.heuristic.save_localite_t1 && ...
-    isfield(parameters, 'io') && isfield(parameters.io, 'dir_localite_export') && ~isempty(parameters.io.dir_localite_export)
-    fprintf('[transducer_positioning] Requested to transform T1 header for localite ...\n')
-    path_t1 = fullfile(m2m_folder, 'T1.nii.gz');
-    path_localite_out = fullfile(parameters.io.dir_localite_export, ...
-        ['sub-', sprintf('%03.0f_T1_forneuronav.nii', subject_id)]);
-    if confirm_overwriting(path_localite_out, parameters)
-        canonical_affine_transform(path_t1, path_localite_out);
-        fprintf('Localite-ready T1 (sub-%03d) → %s\n', subject_id, path_localite_out);
-    else
-        fprintf('[transducer_positioning] ... but localite T1 file already exists ... skipping.\n')
-    end
-end
+%% [Optional] Localite planning image (placement.save_localite_t1)
+% Also written by the placement stage; here for heuristic runs submitted as a
+% job, which end before it. The position table above holds the Localite mm.
+export_localite_planning(parameters, Positions=false);
 
 %% Finish
 

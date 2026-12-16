@@ -10,7 +10,7 @@ Every row names where its value comes from, because the overview mixes sources:
 - ``config``           the open config, as it is now (it may differ from what the run used)
 - ``library``          the equipment entry named by transducer.serial
 - ``T1w intensity map (Nexus)`` focal widths measured by the Nexus on the run's T1w
-  intensity map (focal_widths.py), for runs whose CSV has no focal_fwhm_* columns
+  intensity map (focal_widths.py), for runs whose CSV lacks the focal_fwhm_* or focal_6dB_* columns
 
 Values are shown as written, at 4 significant digits; unit conversions (Pa to MPa, Hz to
 kHz, s to ms) are the only arithmetic, apart from the pulse timing derived from the config
@@ -308,22 +308,28 @@ def _limit_row(label: str, key: str, metrics: dict, source: str, limits: dict, u
 
 
 def _width_rows(metrics: dict, measured) -> list[Row]:
-    """−3 dB focal widths: the CSV's focal_fwhm_* columns, else what the Nexus measured on
+    """−3 dB and −6 dB focal widths (ITRUSST: axial lengths and lateral widths at both
+    levels): the CSV's focal_fwhm_* / focal_6dB_* columns, else what the Nexus measured on
     the T1w intensity map (``measured``: FocalWidths, PENDING or None)."""
-    fw = fwm.from_csv(metrics)
-    if fw is None and measured == PENDING:
-        return [Row("Focal width, axial (−3 dB FWHM)", PENDING, fwm.SOURCE_MAP),
-                Row("Focal width, lateral (−3 dB FWHM), narrowest / widest", PENDING, fwm.SOURCE_MAP)]
-    if fw is None and isinstance(measured, fwm.FocalWidths):
-        fw = measured
-    if fw is None:
-        return [Row("Focal width, axial (−3 dB FWHM)", NA, ""),
-                Row("Focal width, lateral (−3 dB FWHM), narrowest / widest", NA, "")]
-    src = fw.source + (f" ({fw.note})" if fw.note else "")
-    lat = NA if fw.lateral_min_mm is None or fw.lateral_max_mm is None else \
-        f"{fmt(fw.lateral_min_mm)} / {fmt(fw.lateral_max_mm, 'mm')}"
-    return [Row("Focal width, axial (−3 dB FWHM)", fmt(fw.axial_mm, "mm"), src),
-            Row("Focal width, lateral (−3 dB FWHM), narrowest / widest", lat, src)]
+    rows = []
+    for level in fwm.LEVELS:
+        tag = "−3 dB FWHM" if level == "−3 dB" else level
+        ax_label = f"Focal width, axial ({tag})"
+        lat_label = f"Focal width, lateral ({tag}), narrowest / widest"
+        fw = fwm.from_csv(metrics, level)
+        if fw is None and measured == PENDING:
+            rows += [Row(ax_label, PENDING, fwm.SOURCE_MAP), Row(lat_label, PENDING, fwm.SOURCE_MAP)]
+            continue
+        if fw is None and isinstance(measured, fwm.FocalWidths):
+            fw = measured.at(level)
+        if fw is None:
+            rows += [Row(ax_label, NA, ""), Row(lat_label, NA, "")]
+            continue
+        src = fw.source + (f" ({fw.note})" if fw.note else "")
+        lat = NA if fw.lateral_min_mm is None or fw.lateral_max_mm is None else \
+            f"{fmt(fw.lateral_min_mm)} / {fmt(fw.lateral_max_mm, 'mm')}"
+        rows += [Row(ax_label, fmt(fw.axial_mm, "mm"), src), Row(lat_label, lat, src)]
+    return rows
 
 
 def run_duty_cycle(metrics: dict, model: ConfigModel | None) -> tuple[float | None, str]:
@@ -452,14 +458,15 @@ def _safety_section(metrics: dict, water: dict, layered: bool, iso: bool) -> tup
 
 def width_runs(run: rs.Run, runs: list[rs.Run]) -> list[rs.Run]:
     """The runs whose focal widths the overview of ``run`` needs measured on a T1w map: the
-    run itself (if layered) and its free-water run, when their CSV has no focal_fwhm_*
-    columns and they have an intensity map and a recorded transducer axis."""
+    run itself (if layered) and its free-water run, when their CSV lacks the focal_fwhm_* or
+    focal_6dB_* columns and they have an intensity map and a recorded transducer axis."""
     water = free_water_run(runs, run)
     out = []
     for r in ([run] if run.medium != "water" else []) + [water]:
         if r is None or any(r is o for o in out):
             continue
-        if fwm.from_csv(rs.read_metrics(r.csv)) is None and fwm.inputs_for(r) is not None:
+        m = rs.read_metrics(r.csv)
+        if any(fwm.from_csv(m, lv) is None for lv in fwm.LEVELS) and fwm.inputs_for(r) is not None:
             out.append(r)
     return out
 
@@ -468,7 +475,7 @@ def build(model: ConfigModel, run: rs.Run, runs: list[rs.Run],
           widths: dict | None = None) -> Report:
     """The overview of ``run``. ``widths`` maps a run's stem to the focal widths the Nexus
     measured on its T1w map (FocalWidths), or PENDING while that runs; runs whose CSV has
-    the focal_fwhm_* columns use those."""
+    the focal_fwhm_* / focal_6dB_* columns use those."""
     widths = widths or {}
     metrics = rs.read_metrics(run.csv)
     water_run = free_water_run(runs, run)

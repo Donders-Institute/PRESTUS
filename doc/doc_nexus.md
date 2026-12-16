@@ -106,6 +106,8 @@ When the study folder holds a copy of `config_default.yaml` (from *File ▸ New 
 
 ## A First Simulation
 
+To check your installation before you use a head image, start in free water: *Start from ▸ Free-water demo* at the top of QuickStart (or **File ▸ New free-water demo**) opens a ready study with the settings of `examples/example_progress_water.yaml`. QuickStart then shows three steps: *Folder* (`prestus_water_demo` beside the open study, else in your home folder; *Change…* picks another), *Transducer*, and *Check and run*, which writes `config_water_demo.yaml` to that folder and opens the Run tab. The demo needs no head image or target: it aims at the transducer's geometric focus. The run needs no MRI or SimNIBS and takes a few minutes on a CPU: the bowl is rotationally symmetric, so the acoustic simulation runs on a 2D axisymmetric grid, and the field is expanded to 3D for the thermal simulation. Both show in the live view. Results go to `prestus_sim` in that folder. *Start from ▸ Head image* returns to an empty study for your own participant.
+
 The steps below take one participant from a T1 image to results. The screenshots show the demo subject `sub-009`.
 
 ### 1. Fill In the QuickStart Tab
@@ -145,7 +147,7 @@ The error and warning counts in the header open the Issues panel. It lists what 
 
 ![Nexus Run tab with pipeline stages, HPC card, and run log](https://github.com/jkosciessa/PRESTUS_bin/raw/main/img/nexus_run_screenshot.png)
 
-The *Run* tab lists the pipeline stages, which you can switch off for partial runs, and where to run. *Run locally* runs MATLAB on this computer and streams its log. *Submit to cluster* submits from a cluster login node; *Submit over SSH* submits from a laptop with the project drive mounted. Submitted jobs appear under *Jobs*. *Review YAML* shows the exact config that will be written.
+The *Run* tab lists the pipeline stages, which you can switch off for partial runs, and where to run. *Run locally* runs MATLAB on this computer and streams its log; on a cluster login node it is refused, as simulations do not run there (start the Nexus inside an interactive job to run on a compute node). *Submit to cluster* submits from a cluster login node; *Submit over SSH* submits from a laptop with the project drive mounted. Submitted jobs appear under *Jobs*. *Review YAML* shows the exact config that will be written.
 
 The first run on a participant also creates the segmentation, so it takes longest.
 
@@ -167,7 +169,7 @@ The *Results* tab reads what the runs wrote to the subject's output folder. *Run
 | Set the sonication protocol, or exchange it with the TUS calculator | *Sonication* tab | [Timing diagram and TUS calculator](doc_nexus_tabs.md#timing-diagram-and-tus-calculator) |
 | Calibrate a transducer to your hydrophone profiles | *Transducer ▸ Calibration* | [Calibration page](doc_nexus_tabs.md#calibration-page) |
 | Ingest Localite neuronavigation recordings | *Placement ▸ Localite* | [Localite page](doc_nexus_tabs.md#localite-page) |
-| Submit from a laptop over SSH | *Run* tab | [Run tab](doc_nexus_tabs.md#run-tab) |
+| Submit from a laptop over SSH | *QuickStart* › *Infrastructure*; all settings on the *Run* tab | [Run tab](doc_nexus_tabs.md#run-tab) |
 | Rerun with another intensity, timing, or placement, or chain a sequential run | *Results ▸ Follow-up…* | [Follow-up runs](doc_nexus_tabs.md#follow-up-runs) |
 | Undo a change, find a setting, find a tab's docs, or export a figure | *Edit* and *Help* menus, a figure's download button | [Menus and shortcuts](doc_nexus_tabs.md#menus-and-shortcuts) |
 | See settings hidden as advanced | **Advanced** on any tab, or the advanced icon on a card | [Advanced options](doc_nexus_tabs.md#advanced-options) |

@@ -13,7 +13,7 @@ classdef (SharedTestFixtures = {prestus_paths}, TestTags = {'unit'}) test_instal
             c = prestus_check_install(Quiet=true, Nexus=false);
             tc.verifyNotEmpty(c);
             tc.verifyEqual(sort(fieldnames(c))', ...
-                sort({'name', 'required', 'ok', 'detail', 'fix', 'submodule'}));
+                sort({'name', 'required', 'ok', 'detail', 'fix', 'submodule', 'config'}));
             tc.verifyTrue(all(cellfun(@isempty, {c([c.ok]).fix})), ...
                 'a check that passed has no fix');
         end

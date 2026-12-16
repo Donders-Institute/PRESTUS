@@ -35,7 +35,7 @@ Give file and folder settings as absolute paths. A relative path in these settin
 | `localite_post` | Ingested Localite markers, `<localite_post>/sub-XXX/ses-XX/InstrumentMarker_sub-XXX_ses-XX.xml/.json`. | `''` | Written by `neuronav_ingest_markers` / `neuronav_gui`; read by `placement.mode: 'localite'` (automatic mode). |
 | `localite_t1` | Folder with the planning T1s loaded into Localite (`[sub-XXX/]<localite_t1_pattern>`). | `''` | Empty = `localite_raw`. |
 | `localite_t1_pattern` | File-name template of the planning T1; `%s` = `sub-XXX`. | `'%s_*T1*.nii*'` | Replaces `neuronav_t1_pattern` (still read). |
-| `localite_export` | Output folder for files to import into Localite (heuristic placement), per subject `sub-XXX/`. | `''` | Resolved into `io.dir_localite_export`. |
+| `localite_export` | Output folder for files to import into Localite (planning T1, positions, heuristic table), per subject `sub-XXX/`. | `''` | Resolved into `io.dir_localite_export`. |
 | `transducer_library` | Your own transducer library for every study of this project: equipment entries (`*_transducer.yaml`, `*_driver.yaml`), calibration entries, and `profiles/`. | `''` | A folder or a list of folders. Set it in the project copy of `config_default.yaml`. Checked after `transducer.library_path` and before the `PRESTUS_TRANSDUCER_LIBRARY` environment variable and the shipped library. See [Your own transducers and calibrations](doc_transducer_library.md#your-own-transducers-and-calibrations). |
 | `pct` | Pseudo-CT outputs, per subject `<pct>/sub-NNN/`. | `''` | Empty = `<parent of path.seg>/pct/sub-NNN/`, next to the SimNIBS folder (never inside it). Resolved into `io.dir_pct`. |
 | `acoustic_input` | Start from a prior pressure map instead of simulating: a peak-pressure NIfTI [Pa] in this subject's T1w space, e.g. an earlier run's `nii/*_T1w*_pressure.nii.gz`. | `''` | Its JSON sidecar is checked against the current settings and used to rescale the map to `transducer.target_isppa_wcm2`; acoustic analysis and thermal simulation then run as usual. Replaces `io.external_acoustic_nifti` (still read). See [Starting from earlier stage outputs](doc_outputs_reuse.md#starting-from-earlier-stage-outputs). |
@@ -81,8 +81,11 @@ Segmentation and MNI conversion need `startup.simnibs_bin_path`. The other paths
 | `transducer_nii_back_mm` | Thickness added behind the emitting face in the transducer NIfTI [mm]. | `3` | Display only, value `0.5`: the emitting face (value `1`) stays where PRESTUS places it. `0` gives the face alone. |
 | `save_MNI` | Save NIfTI outputs in MNI space in addition to native T1w space (requires SimNIBS m2m folder)? | `1` | Not affected by `save_matrices`. |
 | `save_heatingvideo` | Save a video of incremental heating? | `0` | `1 = yes`, `0 = no` |
+| `save_Itp` | Save the temporal-peak intensity (Itp) NIfTI map? | `1` | Still written when there is no Ipa map, for the intensity overlay plot. |
 | `save_Ipa` | Save the pulse-average intensity (Ipa) NIfTI map? | `1` | Suppressed automatically when `timing.pd` is absent. |
 | `save_Ita` | Save the temporal-average intensity (Ita) NIfTI map? | `1` | Suppressed automatically when `timing.pd`/`timing.pri` are absent. |
+| `save_MI` | Save the mechanical index (MI) NIfTI map? | `1` | |
+| `save_pressure` | Save the peak pressure NIfTI map and its JSON sidecar? | `1` | A later run that starts from this one ([`path.acoustic_input`](doc_outputs_reuse.md#starting-from-earlier-stage-outputs)) needs it. |
 | `save_p_complex` | Save the complex pressure field (`p_complex`) in the acoustic cache? | `0` | *Experimental* for superposition. Every backend. k-Wave only: fitted over the last quarter period, and `p_max_all`/`p_min_all` become ± the fitted amplitude ([Complex Pressure Field](doc_multitransducer.md#complex-pressure-field)). |
 | `deface_plots` | Remove facial anatomy from all QC figures? | `1` | `1 = yes`, `0 = no`. Uses the SimNIBS eye label to anchor the cut plane ~30 mm posterior to the eye socket (ear-canal level). Requires the SimNIBS segmentation (`path.seg`). Has no effect on saved NIfTIs; see `segmentation.deface` for that. |
 | `adopted_heatmap` | Path to an existing **temperature** heatmap NIfTI (`heating_end.nii.gz`) to use as the thermal starting point for a follow-up simulation. Set automatically by the sequential dispatcher; can be overridden manually. | none | Optional. Used for sequential multi-target runs. |
@@ -168,7 +171,10 @@ See [k-Wave](doc_kwave.md) and [HPC](doc_hpc.md).
 | `reservation` | Request a reserved queue. | `''` | |
 | `name` | Cluster presets. | `'default'` | `'snellius'` selects the [Snellius](https://www.surf.nl/en/services/compute/snellius-the-national-supercomputer) partition presets (`snellius.*`, below). |
 | `exclude` | Nodes to avoid, comma-separated (SLURM `sbatch --exclude`). | `''` | e.g. a node whose GPU is held by a stale process. |
-| `cores` | CPU cores per job (SLURM `--cpus-per-task`). | `[]` | `[]` = cluster default (often 1). The k-Wave CPU builds (`cpp_cpu`, `matlab_cpu`) use this many threads. Set by the presets with `hpc.name: 'snellius'`. |
+| `cores` | CPU cores per job (SLURM `--cpus-per-task`). | `[]` | `[]` = 8 cores for a CPU solver (`cpp_cpu`, `matlab_cpu`), else the cluster default (1 on the Donders cluster). The k-Wave CPU builds use this many threads: on the cluster nodes 8 cores run them about 4.5 to 6 times faster than 1 core, 16 cores about 6 to 9 times, with little gain beyond. A job waits until a node has this many cores free. GPU jobs gain little from more cores, because only the stages that do not simulate run on the CPU. Set by the presets with `hpc.name: 'snellius'`. `'auto'` (SLURM, opt-in): see [Load-aware core count](doc_hpc.md#load-aware-core-count). |
+| `auto_walltime_buffer` | With `cores: 'auto'`: wall time as a multiple of the predicted job time. | `1.5` | Used when `auto_predicted_s` is set. |
+| `auto_walltime_floor` | With `cores: 'auto'`: shortest wall time set from a prediction. | `'00:30:00'` | |
+| `auto_predicted_s` | With `cores: 'auto'`: predicted job time [s] on 1, 2, 4, 8, and 16 cores. | `[]` | The Nexus fills it when it submits. `[]` = `timelimit`, raised in proportion for fewer than 8 cores. |
 | `wait_for_job` | Block MATLAB until the submitted HPC job completes? | `false` | |
 | `timelimit` | Job time limit. | `'04:00:00'` | |
 | `memorylimit` | Memory limit [GB]. | `20` | |

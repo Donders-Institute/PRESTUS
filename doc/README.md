@@ -2,7 +2,7 @@
 title: PRESTUS - Ultrasound Simulation Toolbox
 ---
 
-[![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.15095860.svg)](https://doi.org/10.5281/zenodo.15095860)
+[10.5281/zenodo.15095860](https://doi.org/10.5281/zenodo.15095860){ .doi-badge title="Cite PRESTUS via Zenodo" }
 
 ![PRESTUS logo](https://github.com/jkosciessa/PRESTUS_bin/raw/main/img/logo_PRESTUS.png){ .logo }
 

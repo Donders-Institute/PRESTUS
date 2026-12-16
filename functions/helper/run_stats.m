@@ -22,9 +22,11 @@ function out = run_stats(action, varargin)
 % Output:
 %   out - the record struct ('get', 'write'); empty otherwise
 %
-% Record fields: timestamp, platform, hpc_name, hpc_partition, host,
+% Record fields: timestamp, prestus_ver, prestus_hash, prestus_commit_date
+% (the code that ran; prestus_ver and prestus_hash as in telemetry), platform, hpc_name, hpc_partition, host,
 % n_cpu, gpu_model, gpu_mem_gb, code_type, precision, acoustic_backend, medium,
-% resolution_mm, acoustic_voxels, acoustic_dims, acoustic_pml, axisymmetric,
+% resolution_mm, acoustic_voxels, acoustic_dims, acoustic_pml (largest),
+% acoustic_pml_axes (per axis), axisymmetric,
 % acoustic_nt, acoustic_s, thermal_voxels, thermal_steps, thermal_s, total_s,
 % peak_ram_gb, and stage_<label>_s per timed stage (LOG_TIMER labels, e.g.
 % stage_preproc_s, stage_freefield_baseline_s; summed over repeats), and the
@@ -32,7 +34,8 @@ function out = run_stats(action, varargin)
 % _p10/_median/_p90, skull_path_mm, skull_path_*_median), and queue_wait_s
 % (seconds the SLURM job waited; SLURM only). The acoustic fields describe the grid the solver ran on (the
 % 2D plane of an axisymmetric run; PML not included in voxels or dims).
-% n_cpu is the job's CPU allocation under SLURM, else the machine's cores.
+% n_cpu is the job's CPU allocation under SLURM, else the machine's cores; cores_auto
+% the hpc.cores 'auto' decision when one was made (PRESTUS_AUTO_CORES), else ''.
 % A stage that did not simulate (cache reuse, dry run, stage off) leaves its
 % fields out.
 %
@@ -85,11 +88,21 @@ end
 function rec = build_record(S, parameters, total_s)
 rec = struct();
 rec.timestamp        = char(datetime('now', 'TimeZone', 'UTC', 'Format', 'yyyy-MM-dd''T''HH:mm:ss''Z'''));
+% The code version: rates change between versions, so refits can select runs
+% by it (workload fit --version / --since). PATH_LOG_SETUP stores it.
+info = get_nonempty_field(parameters, {'io', 'prestus_version'}, struct());
+if ~isstruct(info) || ~isfield(info, 'version')
+    [~, ~, info] = prestus_version();
+end
+rec.prestus_ver         = char(get_nonempty_field(info, {'version'}, 'unknown'));
+rec.prestus_hash        = char(get_nonempty_field(info, {'commit'}, 'unknown'));
+rec.prestus_commit_date = char(get_nonempty_field(info, {'commit_date'}, ''));
 rec.platform         = char(get_nonempty_field(parameters, {'platform'}, 'matlab'));
 rec.hpc_name         = char(get_nonempty_field(parameters, {'hpc', 'name'}, ''));
 rec.hpc_partition    = char(get_nonempty_field(parameters, {'hpc', 'partition'}, ''));
 rec.host             = host_name();
 rec.n_cpu            = cpu_count();
+rec.cores_auto       = getenv('PRESTUS_AUTO_CORES');   % hpc.cores 'auto' decision (HPC_AUTO_CORES); '' otherwise
 rec.code_type        = char(get_nonempty_field(parameters, {'simulation', 'code_type'}, ''));
 rec.gpu_model        = '';
 if contains(rec.code_type, 'gpu')
@@ -142,10 +155,14 @@ end
 function [name, mem_gb] = gpu_name()
 name = '';
 mem_gb = NaN;
-if canUseGPU()   % false without a GPU or the Parallel Computing Toolbox
-    g = gpuDevice();
-    name = g.Name;
-    mem_gb = double(g.TotalMemory) / 1e9;   % a MIG slice reports its own memory
+try   % both calls error for R2024a/b on MIG GPUs; the record then has no GPU entry
+    if canUseGPU()   % false without a GPU or the Parallel Computing Toolbox
+        g = gpuDevice();
+        name = g.Name;
+        mem_gb = double(g.TotalMemory) / 1e9;   % a MIG slice reports its own memory
+    end
+catch
+    % GPU name/memory are optional run-record fields; a failed query leaves them empty
 end
 end
 

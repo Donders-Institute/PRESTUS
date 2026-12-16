@@ -22,6 +22,8 @@ from pathlib import Path
 
 import numpy as np
 
+from . import fov
+
 # ── Volumes ──────────────────────────────────────────────────────────────
 
 class Volume:
@@ -263,6 +265,46 @@ class Bowl:
                 "geom_focus": apex + axis * self.curv_radius}
 
 
+def is_fov_auto(v) -> bool:
+    return fov.is_auto(v)
+
+
+def acoustic_fov_on(diameter, length) -> bool:
+    """A partial acoustic FOV (fov.py): both grid.acoustic_fov_diameter_mm and
+    acoustic_fov_length_mm set, to a number or 'auto'. Otherwise the whole head grid."""
+    return fov.state(diameter, length) == fov.PARTIAL
+
+
+def resolve_acoustic_fov(diameter, length, trans, focus, aperture_mm: float | None,
+                         resolution_mm: float, z_beyond_mm: float | None = None
+                         ) -> tuple[float | None, float | None, bool, bool]:
+    """(diameter_mm, length_mm, diameter_is_auto, length_is_auto) of one transducer's acoustic
+    FOV box, resolved as resolve_acoustic_fov_params.m does; (None, None, False, False) for the
+    full grid (either key empty). 'auto' diameter = outer diameter + 4 grid voxels per side; a
+    numeric diameter below that is enlarged to it; 'auto' length = apex-to-focus distance +
+    z_beyond_focus_mm (default 40). A size that cannot be resolved (no geometry or positions) is
+    None."""
+    if not acoustic_fov_on(diameter, length):
+        return None, None, False, False
+    margin = 4.0 * resolution_mm
+    d_auto, l_auto = is_fov_auto(diameter), is_fov_auto(length)
+    min_d = aperture_mm + 2 * margin if aperture_mm is not None else None
+    if d_auto:
+        d = min_d
+    else:
+        d = float(diameter)
+        if min_d is not None and d < min_d:
+            d = min_d
+    if not l_auto:
+        ln = float(length)
+    elif trans is not None and focus is not None:
+        zbf = 40.0 if z_beyond_mm is None else float(z_beyond_mm)
+        ln = float(np.linalg.norm(np.asarray(focus, float) - np.asarray(trans, float))) + zbf
+    else:
+        ln = None
+    return d, ln, d_auto, l_auto
+
+
 def fov_box(trans, focus, diameter_mm: float, length_mm: float) -> dict[str, np.ndarray]:
     """Beam-aligned box for the acoustic FOV crop (doc_partial-fov.md): axial extent
     length_mm starting at the transducer centre, lateral extent diameter_mm (full
@@ -339,6 +381,53 @@ def snap_to_scalp(seg: Volume, focus, towards_transducer, bowl: Bowl, gap_mm: fl
         return None
     d = _unit(towards_transducer)
     return exit_pt + d * (gap_mm + bowl.offset)
+
+
+def head_clearance(seg: Volume, trans, focus, bowl: Bowl, behind_mm: float = 10.0,
+                   ahead_mm: float = 30.0, step: float = 1.0) -> float:
+    """Signed distance [mm] from the exit plane to the nearest head voxel (label > 0) within
+    the aperture, along the beam: negative when head tissue lies behind the exit plane
+    (inside the bowl or the housing, up to behind_mm behind the apex); nan when no head lies
+    within ahead_mm in front. The same measure as PRESTUS's tp_head_clearance, which stops
+    a run past placement.max_head_overlap_mm."""
+    trans = np.asarray(trans, float)
+    axis = _unit(np.asarray(focus, float) - trans)
+    u, v = _orthonormal(axis)
+    R = bowl.aperture / 2
+    r = np.arange(-R, R + 1e-9, step)
+    a, b = np.meshgrid(r, r, indexing="ij")
+    disk = a[a ** 2 + b ** 2 <= R ** 2], b[a ** 2 + b ** 2 <= R ** 2]
+    disk = np.outer(disk[0], u) + np.outer(disk[1], v)
+    s = np.arange(-(bowl.offset + behind_mm), ahead_mm + 1e-9, step / 2)
+    centres = trans + np.outer(bowl.offset + s, axis)
+    head = seg.sample((centres[:, None, :] + disk[None, :, :]).reshape(-1, 3)) > 0
+    head = head.reshape(len(s), len(disk)).any(axis=1)
+    return float(s[np.argmax(head)]) if head.any() else math.nan
+
+
+def keep_outside(seg: Volume, trans, focus, bowl: Bowl, gap_mm: float) -> tuple[np.ndarray, float] | None:
+    """When the exit plane lies inside the head (head_clearance < 0), the apex moved outward
+    along the beam axis so that the exit plane sits gap_mm (at least 0) off the skin, with
+    the distance moved [mm]; None when the transducer is outside the head (or no head is
+    in reach). The beam direction stays; the focus point is not moved."""
+    behind = 10.0
+    gap = head_clearance(seg, trans, focus, bowl, behind_mm=behind, ahead_mm=0.0)
+    if not math.isfinite(gap) or gap >= 0:
+        return None
+    trans = np.asarray(trans, float)
+    out = _unit(trans - np.asarray(focus, float))
+    target = max(gap_mm, 0.0)
+    moved = 0.0
+    for _ in range(40):
+        gap = head_clearance(seg, trans + out * moved, focus, bowl, behind_mm=behind,
+                             ahead_mm=target + 1.0)
+        if not math.isfinite(gap) or gap >= target - 0.5:
+            break
+        if gap <= -(bowl.offset + behind) + 1e-9:
+            moved -= gap       # head fills the checked depth: step back by it, measure again
+        else:
+            moved += target - gap
+    return trans + out * moved, moved
 
 
 # ── Beam QC (same measures as the placement comparison) ──────────────────

@@ -6,8 +6,8 @@
 %
 % Before running: set the four paths in example_sequence_ernie.yaml and run the segmentation
 % step of tutorial_ernie.m (the sequence reuses its m2m_sub-001 folder). The stances are given
-% in MNI mm and are not snapped to the scalp: open the config in the Nexus (prestus_nexus)
-% and check them in the Viewer first.
+% in mm of Ernie's T1 and clear Ernie's scalp; for another head, place them anew in the Nexus
+% (prestus_nexus) Viewer.
 %
 % Not yet run end to end; outputs are named with the affix '_desc-sequence'.
 

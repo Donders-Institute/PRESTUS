@@ -271,6 +271,10 @@ def parse_args():
                    help='--air_regions: keep air components that touch the domain boundary. By default '
                         'they are removed with the largest component, since cropping can split the '
                         'exterior air (and the coupling gap in front of the transducer) into pieces.')
+    p.add_argument('--air_mask',            action='store_true',
+                   help='Use <target>_<f>kHz_<ppw>PPW_AirRegions.nii.gz written by PRESTUS '
+                        '(headmodel.air_cavities.model pressure_off) as the reflector mask, on the '
+                        'CT path and on the label path; replaces --air_regions. Never for water-only runs.')
     p.add_argument('--use_petra',           action='store_true',
                    help="Pass bPETRA=True to __init__ -- uses Bjorn's density formula for "
                         'PETRA-sequence-derived pseudo-CT. Leave unset for ZTE/UTE pCT.')
@@ -1366,6 +1370,47 @@ def _load_prestus_materials(json_path):
     return mats
 
 
+def _patch_label_air_mask(bb_root, basedir, subject_id, target, freq, ppw):
+    """Give BabelBrain's label path PRESTUS's air mask as reflector mask.
+
+    BabelBrain builds the solver's ReflectorMask (SubAirRegions) in CreateMaterialMaps
+    only on the CT path (DensityCTMap set) and reads AIRMASK only there. This wraps
+    CreateMaterialMaps in babel_integration_base: when it returns no air on a
+    transcranial label-path run, the PRESTUS AirRegions.nii.gz (written on the
+    BabelViscoInput grid, loaded with the same axis-2 flip as CalculateCTDerivedInfo)
+    is cropped into the domain with the same offsets as the tissue map.
+    """
+    import nibabel as nib
+    freq_kHz = round(freq / 1e3)
+    path = os.path.join(basedir, subject_id, f'{target}_{freq_kHz}kHz_{ppw}PPW_AirRegions.nii.gz')
+    if not os.path.isfile(path):
+        raise FileNotFoundError(f'[run_babelbrain_case] --air_mask: {path} not found.')
+    BASE = importlib.import_module(BB_BASE)
+    if getattr(BASE, '_prestus_label_air', False):
+        return
+    orig = BASE.CreateMaterialMaps
+
+    def wrapped(N1, N2, N3, SkullMaskDataOrig, XLOffset, XROffset, YLOffset, YROffset, ZLOffset, ZROffset,
+                XShrink_L, upperXR, YShrink_L, upperYR, ZShrink_L, upperZR, *a, **kw):
+        out = orig(N1, N2, N3, SkullMaskDataOrig, XLOffset, XROffset, YLOffset, YROffset, ZLOffset, ZROffset,
+                   XShrink_L, upperXR, YShrink_L, upperYR, ZShrink_L, upperZR, *a, **kw)
+        if out[3] is not None or kw.get('bWaterOnly', False) or kw.get('bForceHomogenousMedium', False):
+            return out
+        air = np.flip(np.asarray(nib.load(path).get_fdata()).astype(np.uint32), axis=2)
+        if air.shape != SkullMaskDataOrig.shape:
+            raise ValueError(f'[run_babelbrain_case] air mask {air.shape} and tissue map '
+                             f'{SkullMaskDataOrig.shape} differ.')
+        sub = np.zeros_like(out[0])
+        sub[XLOffset:N1 - XROffset, YLOffset:N2 - YROffset, ZLOffset:N3 - ZROffset] = \
+            air[XShrink_L:upperXR, YShrink_L:upperYR, ZShrink_L:upperZR]
+        print(f'[run_babelbrain_case] Label path: PRESTUS air mask as reflector mask '
+              f'({int(sub.sum())} voxels in the domain).')
+        return out[0], out[1], out[2], sub
+
+    BASE.CreateMaterialMaps = wrapped
+    BASE._prestus_label_air = True
+
+
 def _patch_prestus_materials(bb_root, materials):
     """babelbrain.medium prestus: give BabelViscoFDTD the PRESTUS material table.
 
@@ -1706,8 +1751,10 @@ def main():
         # --air_regions PRESTUS writes that file from the raw-HU CT first
         # (before quantization overwrites CT.nii.gz). Never for water-only runs,
         # where the reflector would sit in free water.
-        use_air = args.air_regions and not args.water_only
-        if use_air:
+        use_air = (args.air_regions or args.air_mask) and not args.water_only
+        if args.air_mask and use_air:
+            print('[run_babelbrain_case] Air regions: PRESTUS air mask (AirRegions.nii.gz) as reflector mask.')
+        elif use_air:
             _write_air_regions(args.basedir, args.subject_id, args.target, args.freq, args.ppw,
                                args.air_hu_window, args.air_keep_boundary)
         elif args.air_regions:
@@ -1719,6 +1766,8 @@ def main():
         _quantize_ct_for_babelbrain(args.basedir, args.subject_id, args.target,
                                      args.freq, args.ppw, hu_floor=args.ct_bone_hu_floor,
                                      hu_max_reference=args.ct_hu_max_reference)
+    elif args.air_mask and not args.water_only:
+        _patch_label_air_mask(bb_root, args.basedir, args.subject_id, args.target, args.freq, args.ppw)
     elif args.air_regions:
         print('[run_babelbrain_case] Warning: --air_regions needs --use_ct (pseudoCT path); ignored.',
               file=sys.stderr)

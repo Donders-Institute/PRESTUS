@@ -45,7 +45,8 @@ function [results, acoustic_Itp, acoustic_Ipa, acoustic_Ita, acoustic_MI, acoust
 %                        focal_vol_3dB/6dB_mm3            — focal zone volumes [mm³]
 %                        focal_centroid_3dB_bowl_mm       — distance of −3 dB centroid
 %                                                           from transducer [mm]
-%                        focal_fwhm_axial_mm, focal_fwhm_lateral_min/max_mm
+%                        focal_fwhm_axial_mm, focal_fwhm_lateral_min/max_mm,
+%                        focal_6dB_axial_mm, focal_6dB_lateral_min/max_mm
 %                                                         — −3 dB widths through the
 %                                                           focal peak (compute_focal_fwhm)
 %   acoustic_Itp     - intensity at temporal peak map [W/cm²]
@@ -91,8 +92,10 @@ end
 
     % Itp: intensity at temporal peak — p²/(2ρc) at each voxel [W/cm²].
     % Derived directly from the peak pressure field; no pulse-envelope correction.
-    acoustic_Itp = acoustic_pressure.^2 ./ ...
-        (2 * (kwave_medium.sound_speed .* kwave_medium.density)) .* 1e-4;
+    % rho*c of the medium the field was solved on: for BabelBrain, its own material
+    % table inside its domain (read_babelbrain_output), not the PRESTUS maps.
+    rho_c = medium_rho_c(kwave_medium, sensor_data, size(acoustic_pressure));
+    acoustic_Itp = acoustic_pressure.^2 ./ (2 * rho_c) .* 1e-4;
 
     results.Isptp = max(acoustic_Itp(:)); % spatial-peak temporal-peak intensity [W/cm²]
 
@@ -104,8 +107,8 @@ end
     if timing_has_pd
         ramp_f = 1;
         if isfield(parameters.timing, 'pulse_ramp_dur') && parameters.timing.pulse_ramp_dur > 0
-            ramp_shape = "linear";
-            if isfield(parameters.timing, 'pulse_ramp_shape')
+            ramp_shape = "tukey";                  % default shape (overlay.yaml extra)
+            if isfield(parameters.timing, 'pulse_ramp_shape') && ~isempty(parameters.timing.pulse_ramp_shape)
                 ramp_shape = string(parameters.timing.pulse_ramp_shape);
             end
             ramp_f = compute_ramp_factor(parameters.timing.pd, ...
@@ -123,7 +126,7 @@ end
     % which is the sum of the tones' intensities (COMBINE_ASYNC_INTENSITY).
     if isfield(sensor_data, 'p_intensity_equiv') && ~isempty(sensor_data.p_intensity_equiv)
         p_i_eq = gather(double(sensor_data.p_intensity_equiv));
-        acoustic_Ipa = p_i_eq.^2 ./ (2 * (kwave_medium.sound_speed .* kwave_medium.density)) .* 1e-4 * ramp_f;
+        acoustic_Ipa = p_i_eq.^2 ./ (2 * rho_c) .* 1e-4 * ramp_f;
         clear p_i_eq
         fprintf('[acoustic_analysis] Ipa from the summed intensities of the transducers firing together.\n');
     end
@@ -245,7 +248,7 @@ end
             && ~isempty(sensor_data.babelbrain_material_map) ...
             && isequal(size(sensor_data.babelbrain_material_map), size(acoustic_Ipa))
         mask = bb_tissuemask_binary(sensor_data.babelbrain_material_map);
-        fprintf(['[acoustic_analysis] Tissue masks from BabelBrain material map ' ...
+        fprintf(['[acoustic_analysis] Tissue masks from BabelBrain material map (label path) ' ...
             '(the exact mask the field was solved on; matches medium_masks to ' ...
             'within the label-resample round-trip).\n']);
     else
@@ -296,13 +299,23 @@ end
     real_focal_distance_bowl = dist_mm(results.max_isppa_eplane_pos, trans_pos); % bowl apex
     real_focal_distance_ep   = dist_mm(results.max_isppa_eplane_pos, exit_plane_pos); % exit plane
 
-    % [3b] cranial Thermal Index (IEC 62359), informational. The emitted-power
-    % derivation is an explicit assumption isolated in compute_tic.m.
+    % [3b] cranial Thermal Index (IEC 62359, ITRUSST inputs). D_eq is the beam
+    % diameter on the outer skull surface (TIC_BEAM_DIAMETER_MM; the aperture
+    % when the beam axis meets no skull); W0 is modelled in compute_tic.m.
+    % TIC_limit is the highest TI within the ITRUSST exposure-time levels for
+    % this protocol's exposure; TIC_max_exposure_s the time allowed at TIC.
     tic_scale_p = 1;   % ISPPA targeting scaled the field, not elem_p_amp (APPLY_ISPPA_SCALING)
     if isfield(sensor_data, 'isppa_scale_p') && isfinite(double(sensor_data.isppa_scale_p))
         tic_scale_p = double(sensor_data.isppa_scale_p);
     end
-    results.TIC = compute_tic(parameters, tr, results.Isppa, tic_scale_p);
+    tic_skull = [];
+    if isfield(mask, 'skull'), tic_skull = mask.skull; end
+    results.TIC_Deq_mm = tic_beam_diameter_mm(tr, trans_pos, focus_pos, tic_skull, ...
+                                              parameters.grid.resolution_mm);
+    [results.TIC, tic_info] = compute_tic(parameters, tr, results.Isppa, tic_scale_p, ...
+                                          'Deq_mm', results.TIC_Deq_mm);
+    results.TIC_Deq_mm = tic_info.Deq_cm * 10;          % as used (aperture when no skull)
+    [results.TIC_limit, results.TIC_max_exposure_s] = tic_nsr_levels(tic_info.exposure_s, results.TIC);
 
     % Layer-specific outcomes (in case a layered simulation)
     if contains(parameters.simulation.medium, {'layered'; 'phantom'})
@@ -350,13 +363,18 @@ end
                  'focal_flhm_center_*_mm is unreliable (enlarge the FOV).']);
         end
 
-        % −3 dB focal widths through the brain peak, along and across the
-        % transducer axis (ITRUSST reporting item)
+        % −3 dB and −6 dB focal widths through the brain peak, along and across
+        % the transducer axis (ITRUSST reporting item)
         fw = compute_focal_fwhm(acoustic_Ipa, fm.peak_pos_vox, beam_vec, ...
                                 parameters.grid.resolution_mm);
         results.focal_fwhm_axial_mm       = fw.axial_mm;
         results.focal_fwhm_lateral_min_mm = fw.lateral_min_mm;
         results.focal_fwhm_lateral_max_mm = fw.lateral_max_mm;
+        fw6 = compute_focal_fwhm(acoustic_Ipa, fm.peak_pos_vox, beam_vec, ...
+                                 parameters.grid.resolution_mm, 0.25);
+        results.focal_6dB_axial_mm        = fw6.axial_mm;
+        results.focal_6dB_lateral_min_mm  = fw6.lateral_min_mm;
+        results.focal_6dB_lateral_max_mm  = fw6.lateral_max_mm;
 
         % Keep backward-compatible alias (−3 dB volume)
         half_max_ISPPA_volume_brain = fm.vol_3dB_mm3;
@@ -395,6 +413,7 @@ end
                 results.aircav_beam_frac_depth_mm = aircav.beam_frac_depth_mm;
                 results.aircav_beam_frac_vol      = aircav.beam_frac_vol;
                 results.aircav_flag               = aircav.flag;
+                results.aircav_modelled           = aircav.modelled;
             else
                 warning('acoustic_analysis:aircavSize', ...
                     'Air-cavity mask [%s] does not match the field [%s]; air-cavity check skipped.', ...
@@ -402,12 +421,31 @@ end
             end
         end
 
-        % Free-field ISPPA from provenance (BabelBrain water run, or NaN otherwise).
-        % Enables normalized comparison across solvers: Isppa_brain / freefield_isppa_wcm2.
-        freefield_isppa_wcm2 = NaN;
-        if isfield(provenance, 'freefield_isppa_wcm2') && isfinite(provenance.freefield_isppa_wcm2)
-            freefield_isppa_wcm2 = provenance.freefield_isppa_wcm2;
-            results.freefield_isppa_wcm2 = freefield_isppa_wcm2;
+        % Free-water ISPPA of the reported field (freefield_isppa_wcm2) and at the
+        % simulated drive before rescaling to transducer.target_isppa_wcm2
+        % (freefield_isppa_drive_wcm2). Equal when no rescaling was applied.
+        % k-Wave/jwave: provenance holds the drive value; APPLY_ISPPA_SCALING
+        % records the pressure factor in sensor_data.isppa_scale_p. BabelBrain:
+        % the wrapper rescales itself, stores the target in provenance and the
+        % drive value in sensor_data.amp_calibration. freefield_source names the
+        % origin; without a baseline the analytical prediction stands in.
+        % freefield_isppa_predicted_wcm2 is that prediction at the simulated
+        % drive for every run, so drive / predicted checks the source model.
+        prediction = struct('isppa_wcm2', NaN, 'method', 'none');
+        try
+            [prediction.isppa_wcm2, prediction.method] = freefield_prediction(parameters);
+        catch ME
+            warning('acoustic_analysis:freefieldPrediction', ...
+                'Analytical free-water ISPPA prediction failed (%s); reported as NaN.', ME.message);
+        end
+        [freefield_isppa_wcm2, freefield_isppa_drive_wcm2, freefield_source] = ...
+            freefield_levels(provenance, sensor_data, prediction);
+        freefield_isppa_predicted_wcm2 = prediction.isppa_wcm2;
+        results.freefield_source               = freefield_source;
+        results.freefield_isppa_predicted_wcm2 = freefield_isppa_predicted_wcm2;
+        if isfinite(freefield_isppa_wcm2)
+            results.freefield_isppa_wcm2       = freefield_isppa_wcm2;
+            results.freefield_isppa_drive_wcm2 = freefield_isppa_drive_wcm2;
         end
 
         % Run outcomes into the run record (RUN_STATS; telemetry sends them,
@@ -439,10 +477,13 @@ end
             results.focal_centroid_3dB_bowl_mm, results.focal_centroid_3dB_ep_mm, ...
             real_focal_distance_ep, ...
             results.focal_flhm_center_bowl_mm, results.focal_flhm_center_ep_mm, ...
-            freefield_isppa_wcm2, ...
+            freefield_isppa_wcm2, freefield_isppa_drive_wcm2, {freefield_source}, ...
+            freefield_isppa_predicted_wcm2, ...
             results.TIC, ...
             results.focal_fwhm_axial_mm, results.focal_fwhm_lateral_min_mm, ...
             results.focal_fwhm_lateral_max_mm, ...
+            results.focal_6dB_axial_mm, results.focal_6dB_lateral_min_mm, ...
+            results.focal_6dB_lateral_max_mm, ...
             'VariableNames', { 'subject_id', 'freq_Hz', ...
             'Isptp', 'Isppa', 'Ispta', 'Isppa_after_exitplane', 'real_focal_distance_bowl_mm', ...
             'Isppa_skin', 'Isppa_skull', 'Isppa_brain', ...
@@ -456,8 +497,11 @@ end
             'focal_centroid_3dB_bowl_mm', 'focal_centroid_3dB_ep_mm', ...
             'real_focal_distance_ep_mm', ...
             'focal_flhm_center_bowl_mm', 'focal_flhm_center_ep_mm', ...
-            'freefield_isppa_wcm2', 'TIC', ...
-            'focal_fwhm_axial_mm', 'focal_fwhm_lateral_min_mm', 'focal_fwhm_lateral_max_mm'});
+            'freefield_isppa_wcm2', 'freefield_isppa_drive_wcm2', 'freefield_source', ...
+            'freefield_isppa_predicted_wcm2', 'TIC', ...
+            'focal_fwhm_axial_mm', 'focal_fwhm_lateral_min_mm', 'focal_fwhm_lateral_max_mm', ...
+            'focal_6dB_axial_mm', 'focal_6dB_lateral_min_mm', 'focal_6dB_lateral_max_mm'});
+        T = add_tic_columns(T, results);
         if ~isempty(aircav)
             T.aircav_n_vox              = aircav.n_vox;
             T.Psptp_aircav              = aircav.Psptp_aircav;
@@ -466,6 +510,7 @@ end
             T.aircav_beam_frac_depth_mm = aircav.beam_frac_depth_mm;
             T.aircav_beam_frac_vol      = aircav.beam_frac_vol;
             T.aircav_flag               = aircav.flag;
+            T.aircav_modelled           = aircav.modelled;
         end
         writetable(T, parameters.io.filename_table);
     else
@@ -493,11 +538,16 @@ end
         results.focal_fwhm_axial_mm       = fw.axial_mm;
         results.focal_fwhm_lateral_min_mm = fw.lateral_min_mm;
         results.focal_fwhm_lateral_max_mm = fw.lateral_max_mm;
+        fw6 = compute_focal_fwhm(acoustic_Ipa, fm_ff.peak_pos_vox, beam_vec, ...
+                                 parameters.grid.resolution_mm, 0.25);
+        results.focal_6dB_axial_mm        = fw6.axial_mm;
+        results.focal_6dB_lateral_min_mm  = fw6.lateral_min_mm;
+        results.focal_6dB_lateral_max_mm  = fw6.lateral_max_mm;
 
         highlighted_pos = results.max_isppa_eplane_pos;
         Isptp_val = results.Isptp;
         Ispta_val = NaN; if isfield(results, 'Ispta'), Ispta_val = results.Ispta; end
-        writetable(table(parameters.subject_id, freq_Hz, ...
+        writetable(add_tic_columns(table(parameters.subject_id, freq_Hz, ...
             Isptp_val, results.Isppa, Ispta_val, results.Isppa_after_exit_plane, ...
             results.Psptp, results.MI, results.Ptp_target, real_focal_distance_bowl, trans_pos, focus_pos, ...
             results.Ipa_target, results.Ipa_target_radius, ...
@@ -508,6 +558,8 @@ end
             results.TIC, ...
             results.focal_fwhm_axial_mm, results.focal_fwhm_lateral_min_mm, ...
             results.focal_fwhm_lateral_max_mm, ...
+            results.focal_6dB_axial_mm, results.focal_6dB_lateral_min_mm, ...
+            results.focal_6dB_lateral_max_mm, ...
             'VariableNames', {'subject_id', 'freq_Hz', ...
             'Isptp', 'Isppa', 'Ispta', 'Isppa_after_exitplane', ...
             'Psptp', 'MI', 'Ptp_target', 'real_focal_distance_bowl_mm', 'trans_pos_vox', 'focus_pos_vox', ...
@@ -516,7 +568,8 @@ end
             'focal_centroid_3dB_bowl_mm', 'focal_centroid_3dB_ep_mm', ...
             'real_focal_distance_ep_mm', ...
             'focal_flhm_center_bowl_mm', 'focal_flhm_center_ep_mm', 'TIC', ...
-            'focal_fwhm_axial_mm', 'focal_fwhm_lateral_min_mm', 'focal_fwhm_lateral_max_mm'}), ...
+            'focal_fwhm_axial_mm', 'focal_fwhm_lateral_min_mm', 'focal_fwhm_lateral_max_mm', ...
+            'focal_6dB_axial_mm', 'focal_6dB_lateral_min_mm', 'focal_6dB_lateral_max_mm'}), results), ...
         parameters.io.filename_table);
     end
 
@@ -674,6 +727,15 @@ function m = aircav_check(parameters, acoustic_pressure, aircav_mask, p_ref)
     warn_db   = double(get_field(cfg, {'warn_db'}, -6));
     warn_frac = double(get_field(cfg, {'warn_beam_fraction'}, 0.1));
     m = air_cavity_metrics(acoustic_pressure, aircav_mask, p_ref, beams, res, warn_db, warn_frac);
+    m.modelled = double(strcmp(air_model(parameters), 'pressure_off'));
+    if m.modelled
+        % The solver held the pressure in air at zero: the field already contains
+        % the reflection, and the thresholds (pressure inside air) do not apply
+        m.flag = 0;
+        fprintf(['[acoustic_analysis] Air cavities: %d voxels modelled as pressure release ' ...
+                 '(headmodel.air_cavities.model); peak inside them %.3g Pa.\n'], m.n_vox, m.Psptp_aircav);
+        return
+    end
     fprintf(['[acoustic_analysis] Air cavities: %d voxels; peak %.3g Pa (%.1f dB re brain peak); ' ...
              'largest share of the -6 dB beam cross-section %.0f%% (%.1f mm from the exit plane); ' ...
              'prefocal -6 dB volume %.0f%%.\n'], m.n_vox, m.Psptp_aircav, m.rel_db, ...
@@ -685,6 +747,14 @@ function m = aircav_check(parameters, acoustic_pressure, aircav_mask, p_ref)
              'of this energy, so the intracranial field is overestimated. Consider another placement.'], ...
             m.rel_db, 100 * m.beam_frac_max);
     end
+end
+
+function T = add_tic_columns(T, results)
+% TIC inputs and ITRUSST exposure levels, placed right after the TIC column.
+    T.TIC_Deq_mm         = results.TIC_Deq_mm;
+    T.TIC_limit          = results.TIC_limit;
+    T.TIC_max_exposure_s = results.TIC_max_exposure_s;
+    T = movevars(T, {'TIC_Deq_mm', 'TIC_limit', 'TIC_max_exposure_s'}, 'After', 'TIC');
 end
 
 function focal_reference = focal_reference_from_parameters(parameters)
@@ -707,3 +777,20 @@ function s = vec2csvstr(v)
 end
 
 
+function rho_c = medium_rho_c(kwave_medium, sensor_data, sz)
+% Acoustic impedance map for p -> I: PRESTUS medium, replaced inside BabelBrain's
+% domain by the density and sound speed BabelBrain simulated (when carried through).
+rho_c = kwave_medium.sound_speed .* kwave_medium.density;
+if isscalar(rho_c)
+    rho_c = repmat(rho_c, sz);
+end
+if isstruct(sensor_data) && isfield(sensor_data, 'babelbrain_medium')
+    bbm = sensor_data.babelbrain_medium;
+    if isequal(size(bbm.in_domain), sz)
+        rho_c = double(rho_c);
+        rho_c(bbm.in_domain) = double(bbm.sound_speed(bbm.in_domain)) .* double(bbm.density(bbm.in_domain));
+        fprintf('[acoustic_analysis] Intensity from BabelBrain''s own density and sound speed inside its domain (%d voxels).\n', ...
+            nnz(bbm.in_domain));
+    end
+end
+end

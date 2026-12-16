@@ -2,7 +2,7 @@ function [sensor_data, parameters, kgrid, kwave_medium, medium_masks, ...
           segmentation, source, source_labels, acoustic_provenance] = ...
     acoustic_stage(parameters, kgrid, kwave_medium, source, sensor, ...
                    medium_masks, segmentation, source_labels, ...
-                   acoustic_provenance, planimg, trans_pos, focus_pos, pseudoCT)
+                   acoustic_provenance, planimg, trans_pos, focus_pos, pseudoCT, air_mask)
 % ACOUSTIC_STAGE  Run or load the acoustic pressure simulation.
 %
 % Handles a prior pressure map (path.acoustic_input), cache load/save, and backend
@@ -18,7 +18,7 @@ function [sensor_data, parameters, kgrid, kwave_medium, medium_masks, ...
 %    segmentation, source, source_labels, acoustic_provenance] = ...
 %       acoustic_stage(parameters, kgrid, kwave_medium, source, sensor, ...
 %                      medium_masks, segmentation, source_labels, ...
-%                      acoustic_provenance, planimg, trans_pos, focus_pos, pseudoCT)
+%                      acoustic_provenance, planimg, trans_pos, focus_pos, pseudoCT[, air_mask])
 %
 % Inputs:
 %   parameters        - pipeline parameters struct
@@ -34,6 +34,9 @@ function [sensor_data, parameters, kgrid, kwave_medium, medium_masks, ...
 %   trans_pos         - transducer position in current sim-grid voxels
 %   focus_pos         - focus position in current sim-grid voxels
 %   pseudoCT          - pseudo-CT volume ([] if not available)
+%   air_mask          - internal air on the simulation grid, held at p = 0 when
+%                       headmodel.air_cavities.model is 'pressure_off'
+%                       (optional, default [])
 %
 % Outputs:
 %   sensor_data       - struct with p_max_all field (Pa) (also for a prior pressure
@@ -58,6 +61,7 @@ arguments
     trans_pos
     focus_pos
     pseudoCT
+    air_mask = []
 end
 
 if isfield(parameters.io, 'acoustic_cache_affix')
@@ -101,7 +105,7 @@ if run_new_sim
      source, source_labels, acoustic_provenance] = run_acoustic_backend( ...
         parameters, kgrid, kwave_medium, source, sensor, medium_masks, ...
         segmentation, source_labels, acoustic_provenance, planimg, ...
-        trans_pos, focus_pos, pseudoCT, filename_sensor_data);
+        trans_pos, focus_pos, pseudoCT, filename_sensor_data, air_mask);
     if parameters.state.acoustic_dry_run
         % Inputs written, nothing simulated: there is no field to scale or analyse.
         parameters.modules.run_acoustic_analysis = 0;
@@ -155,7 +159,7 @@ elseif exist(filename_sensor_data, 'file')
              source, source_labels, acoustic_provenance] = run_acoustic_backend( ...
                 parameters, kgrid, kwave_medium, source, sensor, medium_masks, ...
                 segmentation, source_labels, acoustic_provenance, planimg, ...
-                trans_pos, focus_pos, pseudoCT, filename_sensor_data);
+                trans_pos, focus_pos, pseudoCT, filename_sensor_data, air_mask);
             sensor_data = apply_isppa_scaling(sensor_data, acoustic_provenance, parameters);
         else
             rethrow(ME);
@@ -172,6 +176,19 @@ elseif exist(filename_sensor_data, 'file')
             mat2str(size(source_labels)), mat2str(size(sensor_data.p_max_all)));
         source_labels = zeros(size(sensor_data.p_max_all), 'like', source_labels);
     end
+    % BabelBrain simulates its own medium: the run's acoustic property maps record
+    % that medium, not the PRESTUS maps the medium stage wrote (fresh or cached field)
+    if isstruct(sensor_data) && isfield(sensor_data, 'babelbrain_medium') ...
+            && strcmp(parameters.simulation.medium, 'layered') ...
+            && ~(isfield(parameters.modules, 'run_nifti_creation') && parameters.modules.run_nifti_creation == 0) ...
+            && should_save_output(parameters.io, 'save_property_maps')
+        try
+            babelbrain_property_maps(parameters, planimg, kwave_medium, sensor_data.babelbrain_medium);
+        catch ME
+            warning('acoustic_stage:babelbrainPropertyMaps', ...
+                'Could not write the BabelBrain property maps: %s', ME.message);
+        end
+    end
 
 else
     disp('No acoustic simulation available or requested ... skipping analysis')
@@ -187,7 +204,7 @@ function [sensor_data, parameters, segmentation, medium_masks, kwave_medium, kgr
           source, source_labels, acoustic_provenance] = run_acoustic_backend( ...
         parameters, kgrid, kwave_medium, source, sensor, medium_masks, ...
         segmentation, source_labels, acoustic_provenance, planimg, ...
-        trans_pos, focus_pos, pseudoCT, filename_sensor_data)
+        trans_pos, focus_pos, pseudoCT, filename_sensor_data, air_mask)
 % RUN_ACOUSTIC_BACKEND  Dispatch one acoustic simulation to the configured
 % backend (k-Wave default / jwave / BabelBrain) and cache the result.
 % Shared by the fresh-run and stale-cache re-run paths so both honour
@@ -210,7 +227,7 @@ t_backend = tic;
 if use_babelbrain
     sensor_data = babelbrain_wrapper( ...
         parameters, medium_masks, kwave_medium, ...
-        focus_pos, trans_pos, planimg, pseudoCT);
+        focus_pos, trans_pos, planimg, pseudoCT, air_mask);
     if isfield(sensor_data, 'babelbrain_version')
         acoustic_provenance.babelbrain_version = sensor_data.babelbrain_version;
         fprintf('[pipeline] BabelBrain %s  (%s)\n', ...
@@ -239,7 +256,7 @@ elseif use_jwave
     if isfield(parameters.grid, 'axisymmetric') && parameters.grid.axisymmetric
         error('[pipeline] jwave backend does not support axisymmetric grids.');
     end
-    sensor_data = jwave_wrapper(parameters, kgrid, kwave_medium, source, source_labels, sensor);
+    sensor_data = jwave_wrapper(parameters, kgrid, kwave_medium, source, source_labels, sensor, air_mask);
     % Record the PML jwave actually used (its 'auto' differs from k-Wave's) so the
     % report states it, mirroring acoustic_wrapper for the k-Wave path.
     if isfield(sensor_data, 'jwave_pml_size')
@@ -263,7 +280,7 @@ else
     [sensor_data, parameters, segmentation, medium_masks, kwave_medium, kgrid, source, source_labels] = ...
         acoustic_wrapper(parameters, kgrid, kwave_medium, source, sensor, ...
                          medium_masks, filename_sensor_data, segmentation, ...
-                         source_labels, acoustic_provenance);
+                         source_labels, acoustic_provenance, air_mask);
 end
 
 % Size and duration for resource estimates (run_stats.jsonl); BabelBrain
@@ -274,12 +291,14 @@ if ~parameters.state.acoustic_dry_run
         dims = [kgrid_sim.Nx, kgrid_sim.Ny, kgrid_sim.Nz];
         nt = kgrid_sim.Nt;
         if ~isnumeric(nt), nt = NaN; end   % no time array (frequency-domain jwave)
-        pml = NaN;
+        pml = NaN; pml_axes = NaN;   % largest, and per axis as k-Wave adds it ('joint' sizing differs by axis)
         if isfield(parameters.grid, 'pml_size_effective')
-            pml = max(double(parameters.grid.pml_size_effective(:)));
+            pml_axes = double(parameters.grid.pml_size_effective(:))';
+            if isscalar(pml_axes), pml_axes = repmat(pml_axes, 1, kgrid_sim.dim); end
+            pml = max(pml_axes);
         end
         run_stats('set', 'acoustic_voxels', kgrid_sim.total_grid_points, 'acoustic_nt', nt, ...
-            'acoustic_dims', dims(1:kgrid_sim.dim), 'acoustic_pml', pml, ...
+            'acoustic_dims', dims(1:kgrid_sim.dim), 'acoustic_pml', pml, 'acoustic_pml_axes', pml_axes, ...
             'axisymmetric', double(axisym_sim));
     end
 end

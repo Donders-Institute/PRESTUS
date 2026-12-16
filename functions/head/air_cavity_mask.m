@@ -2,9 +2,11 @@ function [mask, info] = air_cavity_mask(parameters, segmentation, pseudoCT, char
 % AIR_CAVITY_MASK  Internal air cavities (sinuses, mastoid air cells) on the simulation grid
 %
 % Builds the mask that ACOUSTIC_ANALYSIS uses for the air-cavity beam-path
-% check (headmodel.air_cavities). The mask is a read-out only: the medium is
-% built from parameters.layers as usual, so cavity voxels keep the
-% properties of their layer (water unless layers assigns them).
+% check (headmodel.air_cavities) and that the solvers hold at p = 0 with
+% headmodel.air_cavities.model 'pressure_off'. The medium is built from
+% parameters.layers as usual, so cavity voxels keep the properties of their
+% layer (water unless layers assigns them). Layered media; phantoms
+% (simulation.medium 'phantom') with source 'segmentation', air labelled in the phantom.
 %
 %   source 'simnibs'      - the SimNIBS charm 'Air-Internal' mask (AIR_CAVITY_CHARM),
 %                           passed in as charm_air
@@ -49,9 +51,11 @@ end
     if strcmp(source, 'none')
         return
     end
-    if ~strcmp(get_field(parameters, {'simulation', 'medium'}, ''), 'layered')
-        info.note = 'air-cavity check needs simulation.medium: layered';     % water, phantom: silent
-        return
+    medium = get_field(parameters, {'simulation', 'medium'}, '');
+    % layered media; phantoms with air labelled in the phantom (source 'segmentation')
+    if ~(strcmp(medium, 'layered') || (strcmp(medium, 'phantom') && strcmp(source, 'segmentation')))
+        info.note = 'air-cavity check needs simulation.medium: layered (or a phantom with source: segmentation)';
+        return                                                              % water: silent
     end
     if isempty(segmentation)
         info.note = 'no segmentation on the grid';

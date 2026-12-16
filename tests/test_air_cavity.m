@@ -36,14 +36,26 @@ classdef (SharedTestFixtures = {prestus_paths}, TestTags = {'unit'}) test_air_ca
         end
 
         function non_layered_medium_gives_no_mask(tc)
-            for medium = {'water', 'phantom'}
-                p = base_params('segmentation');
+            % water never; a phantom only with air labelled in it (source 'segmentation')
+            cases = {'water', 'segmentation'; 'phantom', 'simnibs'; 'phantom', 'hu'};
+            for i = 1:size(cases, 1)
+                p = base_params(cases{i, 2});
                 p.headmodel.air_cavities.labels = 11;
-                p.simulation.medium = medium{1};
+                p.simulation.medium = cases{i, 1};
                 [m, info] = air_cavity_mask(p, 11 * ones(5, 5, 5), []);
-                tc.verifyEmpty(m, medium{1});
+                tc.verifyEmpty(m, sprintf('%s, source %s', cases{i, :}));
                 tc.verifyNotEmpty(info.note);
             end
+        end
+
+        function phantom_with_labelled_air_gives_mask(tc)
+            % 3D air phantoms (headmodel.air_cavities.model 'pressure_off') label the air
+            p = base_params('segmentation');
+            p.headmodel.air_cavities.labels = 20;
+            p.simulation.medium = 'phantom';
+            seg = ones(6, 6, 6);  seg(2:3, 2:3, 2:3) = 20;
+            [~, m] = evalc('air_cavity_mask(p, seg, [])');
+            tc.verifyEqual(m, seg == 20);
         end
 
         function simnibs_source_uses_charm_mask(tc)

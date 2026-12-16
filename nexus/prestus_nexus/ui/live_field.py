@@ -70,6 +70,9 @@ class FieldCanvas(QWidget):
         nx, nz = plane.shape[0], plane.shape[1] if plane.ndim > 1 else 1
         img = np.atleast_2d(plane).T                     # 2nd axis downwards
         vmin, vmax = float(np.nanmin(img)), float(np.nanmax(img))
+        clim = meta.get("clim")
+        if isinstance(clim, (list, tuple)) and len(clim) == 2 and clim[0] < clim[1]:
+            vmin, vmax = float(clim[0]), float(clim[1])   # fixed scale: frames comparable over time
         if meta.get("quantity") == "temperature":
             cmap = "inferno"
         elif vmin < 0 < vmax:                             # signed pressure: symmetric scale

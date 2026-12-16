@@ -27,7 +27,7 @@ simulation:
   code_type: cpp_gpu   # matlab_cpu | matlab_gpu (default) | cpp_cpu | cpp_gpu | cpp_mlx
 ```
 
-**Recommended: the C++ codes.** Where the binaries are installed, use `cpp_gpu` on an NVIDIA GPU and `cpp_cpu` otherwise. They run several times faster than their MATLAB counterparts on the same hardware ([Run Time](doc_run-time.md)), keep peak memory low by streaming the source from disk ([Memory](doc_simulations-acoustic.md#memory-use)), and report their progress to the Nexus. In return they need a separate install and temporary disk space for their input and output files ([HPC](doc_hpc.md)). The configuration default is `matlab_gpu`, because it runs without the binaries.
+**Recommended: the C++ codes.** Where the binaries are installed, use `cpp_gpu` on an NVIDIA GPU and `cpp_cpu` otherwise. They run several times faster than their MATLAB counterparts on the same hardware ([Run Time](doc_run-time.md)), keep the simulation fields out of MATLAB ([Memory](doc_simulations-acoustic.md#memory-use)), and report their progress to the Nexus. In return they need a separate install and temporary disk space for their input and output files ([HPC](doc_hpc.md)). The configuration default is `matlab_gpu`, because it runs without the binaries.
 
 ??? note "Precompiled binaries for the Donders HPC"
     The [PRESTUS_bin repository](https://github.com/jkosciessa/PRESTUS_bin/tree/main/donders_kwave_bin) holds three Linux x86-64 binaries. Place the ones you need into `PRESTUS/external/k-wave/k-Wave/binaries/`.

@@ -92,7 +92,15 @@ The per-transducer acoustic runs always record a [free-water baseline](doc_gloss
 
 **Transducers that fire together.** With `'custom'`, transducers with the same `timing_offset_s` and the same timing form a firing group. Each still runs its own acoustic simulation and is scaled to its own target I<sub>SPPA</sub>. Their complex fields are then summed, so they interfere, and the group heats in its own windows like a single transducer. One run can therefore mix transducers that fire together with transducers that fire one after another, and [uncertainty mode](doc_uncertainty.md#combining-with-multi-isppa-or-async-modes) wraps it like any async run. A group's peak intensity is not the sum of its members' targets: it depends on their relative phase where the beams overlap. On per-transducer grids (`grid.async_layout: per_transducer`), the complex fields are resampled onto transducer 1's grid with the carrier along each beam removed; the shared grid needs no resampling and is the more accurate choice.
 
-**Pulses that partly overlap.** Transducers at one frequency whose pulses overlap without starting together interfere only while both are on. PRESTUS adds their interference heat in exactly those time segments and takes the peak pressure of the summed field for the safety metrics. `timing.overlap_phase` sets their relative carrier phase: `clock` (default) when the channels share one clock, so the simulated drive phases hold in every pulse; `burst` when each pulse starts its carrier at its own onset, so the phase also shifts with the delay. Ramped pulses (`timing.pulse_ramp_dur`) that partly overlap are not modelled and stop the run.
+**Pulses that partly overlap.** Transducers at one frequency whose pulses overlap without starting together interfere only while both are on. Acoustics is linear, so the two transducers' fields give every part of the combined pulse: each field alone before and after the overlap, and their phased sum while both are on. PRESTUS uses this in three ways:
+
+- **Heating:** the interference heat is added in exactly the time segments in which both are on.
+- **Peak pressure and MI:** from the summed field while both are on, the instantaneous peak.
+- **I<sub>SPPA</sub>:** the pulse-average intensity of the combined pulse, as defined in the ITRUSST reporting consensus ([Martin et al., 2024](https://doi.org/10.1016/j.brs.2024.04.013), Eq. 7): the time integral of the squared pressure over the pulse duration, divided by that duration and by ρc. At each voxel the intensity is integrated over the combined pulse, from the first pulse's onset to the last pulse's offset, and divided by that duration; I<sub>SPPA</sub> is its spatial peak. A voxel's value is never lower than the average of either pulse alone. I<sub>SPPA</sub> therefore lies between the value for interleaved pulses and the value for coherent firing, weighted by how long the pulses overlap.
+
+As in the ITRUSST definition, the pulse is the continuous sonication: from the first pulse's onset to the last pulse's offset. The diagnostic definition of IEC 62127-1, 1.25 times the interval in which the pulse-intensity integral rises from 10 % to 90 %, gives the same duration for single rectangular pulses but a shorter one for partly overlapping pulses, and therefore a higher I<sub>SPPA</sub>: for two equal fields in phase that overlap for half their duration, 2.67 instead of 2 times the intensity of one pulse alone.
+
+`timing.overlap_phase` sets the relative carrier phase: `clock` (default) when the channels share one clock, so the simulated drive phases hold in every pulse; `burst` when each pulse starts its carrier at its own onset, so the phase also shifts with the delay. Ramped pulses (`timing.pulse_ramp_dur`) are included: their envelopes weight both I<sub>SPPA</sub> and the interference heat. All overlapping pulses are assumed to repeat with the same timing.
 
 ??? note "Custom schedule"
     ```yaml
@@ -118,9 +126,9 @@ The per-transducer acoustic runs always record a [free-water baseline](doc_gloss
 
 # Example Protocols
 
-Each example below is one config and one async run, so [uncertainty mode](doc_uncertainty.md#combining-with-multi-isppa-or-async-modes) can wrap any of them. Build them on the Nexus's *Sonication* tab: the *Sonication sequence* card places the steps, and the timing diagram above it shows each transducer's firing lane. The figures are the Nexus's own drawings. Positions are given in MNI mm, so the same config fits any head.
+Each example below is one config and one async run, so [uncertainty mode](doc_uncertainty.md#combining-with-multi-isppa-or-async-modes) can wrap any of them. Build them on the Nexus's *Sonication* tab: the *Stances and firing* card places the steps, and the timing diagram shows each transducer's firing lane. The figures are the Nexus's own drawings. Positions are given in MNI mm, so the same config fits any head.
 
-**Stances one after another.** The left stance sonicates for 20 s, then the right stance for 20 s, then the left stance again for 40 s, with 30 s pauses between them. In the card, **Add a later sonication** (then **Add step**) adds a step, **Place in Viewer** sets its stance, and **Pulse timing…** sets the 40 s duration. Each stance gets one acoustic simulation, and step 3 reuses step 1's field because it returns to the same stance. One thermal simulation covers the whole 3.3 min, so each step starts in tissue that the earlier steps warmed.
+**Stances one after another.** The left stance sonicates for 20 s, then the right stance for 20 s, then the left stance again for 40 s, with 30 s pauses between them. In the card, **Add step › New stance** adds a step, **Place in Viewer** sets its stance, **Add step › Stance A** returns to the first stance, and **Pulse timing…** sets the 40 s duration. Each stance gets one acoustic simulation, and step 3 reuses step 1's field because it returns to the same stance. One thermal simulation covers the whole 3.3 min, so each step starts in tissue that the earlier steps warmed.
 
 ![Sonication sequence strip: step 1 T1 left 20 s, step 2 T2 right 20 s, step 3 T3 left again 40 s, then 60 s steady-state](assets/figures/fig_protocol-sequence_diagram.svg)
 
@@ -128,7 +136,7 @@ Each example below is one config and one async run, so [uncertainty mode](doc_un
 
 ![Sonication sequence strip: step 1 fires T1 and T2 together, step 2 T3 alone](assets/figures/fig_protocol-together_diagram.svg)
 
-**Interleaved pulses in one train.** Two transducers share the same 1 s pulse trains, and T2's pulses come 100 ms after T1's, so the pulses alternate and never overlap. Set T2's *Start delay* (Transducers tab, advanced coupling fields) to 0.1 s; the *Firing schedule* lanes of the timing diagram show the alternating pulses. The fields never meet in time, so heating adds each field during its own pulses and the peak pressure is the larger of the two.
+**Interleaved pulses in one train.** Two transducers share the same 1 s pulse trains, and T2's pulses come 100 ms after T1's, so the pulses alternate and never overlap. Select step 1, **Add stance to step**, and set *How they fire* to **Take turns, pulse by pulse**: T2 starts PRI/2 = 100 ms after T1. The *Firing schedule* lanes of the timing diagram show the alternating pulses. The fields never meet in time, so heating adds each field during its own pulses and the peak pressure is the larger of the two.
 
 ![Timing diagram: 20 ms pulses every 200 ms in 1 s trains; firing schedule lanes T1 at 0 and T2 at +100 ms alternate](assets/figures/fig_protocol-interleaved_diagram.svg)
 
@@ -136,19 +144,19 @@ Each example below is one config and one async run, so [uncertainty mode](doc_un
 
 ![Sonication sequence strip: step 1 T1, step 2 T2 and T3 together, step 3 T4 at T1's stance for 40 s](assets/figures/fig_protocol-mixed_diagram.svg)
 
-**Partly overlapping pulses.** As above, but T2's pulses come only 10 ms after T1's, so each 20 ms pulse overlaps the other by half. While both are on, the two fields interfere: PRESTUS adds their interference heat in those 10 ms of every pulse and takes the peak pressure of the summed field. Set `timing.overlap_phase` to `burst` if your driver starts each pulse's carrier at its onset rather than on a shared clock.
+**Partly overlapping pulses.** As above, but T2's pulses come only 10 ms after T1's (*How they fire*: **Take turns, own start delays…**, T2 at 10 ms), so each 20 ms pulse overlaps the other by half. While both are on, the two fields interfere: PRESTUS adds their interference heat in those 10 ms of every pulse, takes the peak pressure of the summed field, and averages the intensity over the combined 30 ms pulse for I<sub>SPPA</sub>. Set `timing.overlap_phase` to `burst` if your driver starts each pulse's carrier at its onset rather than on a shared clock.
 
 ![Timing diagram: 20 ms pulses every 200 ms in 1 s trains; firing schedule lanes T1 at 0 and T2 at +10 ms overlap by half a pulse](assets/figures/fig_protocol-partial_diagram.svg)
 
 ??? note "The examples as config"
-    All of them use `simulation.transducer_coupling: async`, `timing.async_schedule: custom`, `placement.mode: manual` with `placement.manual.coordinate_space: mni`, and the tutorial's timing block (20 ms pulses every 200 ms for 20 s). Only the transducer entries differ; every entry lists the same keys.
+    All of them use `simulation.transducer_coupling: async`, `timing.async_schedule: custom`, `placement.mode: manual` with `placement.manual.coordinate_space: ras` (stances in millimetres of Ernie's T1, clear of the scalp), `focal_distance_ep` left empty so PRESTUS derives each focal depth from the positions, and the tutorial's timing block (20 ms pulses every 200 ms for 20 s). Only the transducer entries differ; every entry lists the same keys.
 
     ```yaml
     # Stances one after another: offsets 0, 50, 100 s; step 3 returns to stance 1 for 40 s
     transducer:
-      - {serial: CTX_500_026, trans_pos: [-52, -8, 58], focus_pos: [-29, -6, 7], timing_offset_s: 0,   timing: {}}
-      - {serial: CTX_500_026, trans_pos: [52, -8, 58],  focus_pos: [29, -6, 7],  timing_offset_s: 50,  timing: {}}
-      - {serial: CTX_500_026, trans_pos: [-52, -8, 58], focus_pos: [-29, -6, 7], timing_offset_s: 100, timing: {ptrd: 40}}
+      - {serial: CTX_500_026, trans_pos: [-61.2, 12.7, 93.5], focus_pos: [-25.3, 20.0, 20.5], timing_offset_s: 0,   timing: {}}
+      - {serial: CTX_500_026, trans_pos: [65.9, 12.7, 93.8],  focus_pos: [29.8, 20.0, 20.5],  timing_offset_s: 50,  timing: {}}
+      - {serial: CTX_500_026, trans_pos: [-61.2, 12.7, 93.5], focus_pos: [-25.3, 20.0, 20.5], timing_offset_s: 100, timing: {ptrd: 40}}
 
     # Firing together: give the transducers of a group the same offset and timing
     #   T1 and T2 at timing_offset_s: 0, T3 at 50
@@ -188,7 +196,7 @@ sub-001_layered_desc-asyncJoint.csv
 sub-001_layered_report_desc-asyncJoint.html
 ```
 
-**Reused acoustic fields.** Transducers with the same stance and settings share one acoustic simulation: a step that returns to an earlier stance reads that stance's field. With positions given in the transducer entries (`placement.mode: manual`), the field is also kept in the output folder as `cache/sub-001_layered_results_ac-<key>.mat`, and later runs with the same settings read it instead of simulating it again: a follow-up run, a repeated study, or the same stance in another sequence. The key covers everything the field depends on (medium and its properties, so each uncertainty variant has its own field; grid; head model; segmentation; backend; with the shared grid, every transducer of the run; and the PRESTUS version), but not the target I<sub>SPPA</sub>, start, or pulse timing. On a cluster, a run planned while another run is still simulating the same field waits for that job. `io.overwrite_files: force` simulates every field again.
+**Reused acoustic fields.** Transducers with the same stance and settings share one acoustic simulation: a step that returns to an earlier stance reads that stance's field. With positions given in the transducer entries (`placement.mode: manual`), the field is also kept in the output folder as `cache/sub-001_layered_results_ac-<key>.mat`, and later runs with the same settings read it instead of simulating it again: a follow-up run, a repeated study, or the same stance in another sequence. The key covers everything the field depends on (medium and its properties, so each uncertainty variant has its own field; grid; head model; segmentation; backend; with the shared grid, every transducer of the run; and the PRESTUS version), but not the target I<sub>SPPA</sub>, start, or pulse timing. A kept field also records the content of the grid it was simulated on (tissue labels and pseudo-CT); on a grid with other content, for example one built again by a newer PRESTUS, it is simulated again. On a cluster, a run planned while another run is still simulating the same field waits for that job. `io.overwrite_files: force` simulates every field again.
 
 ??? note "When a field is not kept"
     A field is shared within the run but not kept for later runs when the positions are resolved during the run (placement modes `mni`, `heuristic`, `localite`, `plantus`, `tus_entry`), or when the SimNIBS segmentation does not exist yet when the run is planned. A kept field records the PRESTUS version from the `VERSION` file; after changing the code between runs with the same version, use `io.overwrite_files: force`. The per-transducer outputs at the simulated drive level (CSV, NIfTI) are written by the run that simulated the field.

@@ -81,6 +81,47 @@ def _uses_device(model: ConfigModel, serial: str, ds: str) -> list[bool]:
     return out
 
 
+def config_devices(model: ConfigModel) -> list[tuple[int, str, str]]:
+    """(transducer index, serial, driving system or '') of every config transducer with a
+    library serial; entries inherit from transducer 1 (model.get with the index)."""
+    out = []
+    for ti in range(model.n_transducers):
+        serial = model.get(f"{TX}.serial", ti)
+        if is_empty(serial):
+            continue
+        ds = model.get(f"{TX}.combo.ds_serial", ti)
+        out.append((ti, str(serial), "" if is_empty(ds) else str(ds)))
+    return out
+
+
+def initial_device(entries: list[tuple[int, str, str]], current_ti: int | None = None,
+                   combos_for=None) -> tuple[str, str] | None:
+    """(serial, driving system) the Calibration tab starts on: the window's current
+    transducer if it has a library serial, else the first config transducer that has one.
+    combos_for(serial) gives the device's driving systems, or None for a serial the library
+    does not hold (such entries are skipped); without it every serial is taken as is. The
+    driving system is the transducer's combo.ds_serial when the device has it, else the
+    device's first one ('' without any)."""
+    order = sorted(entries, key=lambda e: (e[0] != current_ti, e[0]))
+    for _ti, serial, ds in order:
+        combos = combos_for(serial) if combos_for is not None else None
+        if combos_for is not None and combos is None:
+            continue
+        if combos is None or ds in combos:
+            return serial, ds
+        return serial, (next(iter(combos)) if combos else "")
+    return None
+
+
+def used_devices(entries: list[tuple[int, str, str]]) -> dict[str, set[str]]:
+    """Serial -> driving systems ('' for none) that the config's transducers use: shown in
+    bold in the Calibration tab's library lists."""
+    out: dict[str, set[str]] = {}
+    for _ti, serial, ds in entries:
+        out.setdefault(serial, set()).add(ds)
+    return out
+
+
 def study_depths(model: ConfigModel, serial: str, ds: str, manifest=None) -> list[float]:
     """Focal depth settings (from the exit plane) this study uses with serial/ds: every
     transducer of the config with that device, and manifest columns

@@ -171,6 +171,12 @@ def prediction_html(pred, c: dict, esc) -> str:
     if pred.gpu_mem_gb is not None:
         mem = pred.gpu_mem_gb
         head.append(f"GPU memory ~{mem:.0f} GB" if mem >= 10 else f"GPU memory ~{mem:.1f} GB")
+    fp = getattr(pred, "footprint", None)
+    if fp is not None:
+        from ..carbon import fmt_co2, fmt_kwh
+        lo, hi = fmt_co2(fp.co2_g[1]), fmt_co2(fp.co2_g[2])
+        head.append(f"CO2 ~{fmt_co2(fp.co2_g[0])}" + ("" if lo == hi else f" <span style='color:{muted}'>({lo}–{hi})</span>")
+                    + f" &nbsp;·&nbsp; energy ~{fmt_kwh(fp.kwh[0])}")
     if head:
         out.append("<p>" + " &nbsp;·&nbsp; ".join(head)
                    + (f"<br><span style='color:{muted}'>Not timed, add: {esc(', '.join(pred.untimed))}</span>"
@@ -208,6 +214,10 @@ def prediction_html(pred, c: dict, esc) -> str:
                if g.approx and g.points_range else "")
         notes.append(f"Grid {size} ({_m(g.points)} points{rng}), {esc(g.basis)}")
     notes += [f"Timing basis: {esc(b)}" for b in _merge_bases(bases)]
+    if fp is not None:
+        from ..carbon import NOT_COUNTED
+        notes.append("CO2 basis: " + esc("; ".join(fp.basis)) + ". Rated GPU power: an upper bound. "
+                     f"Not counted: {esc(NOT_COUNTED)}.")
     notes += [esc(n) for n in pred.notes]
     notes.append("Simulation time summed over the run's simulations; HPC jobs may run in parallel. "
                  "Segmentation, pseudo-CT, and queue wait are not included.")

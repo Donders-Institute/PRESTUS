@@ -256,7 +256,7 @@ function html = build_safety_dashboard(csv_table, parameters, is_layered)
 % ITRUSST safety section: only metrics with a finite NSR limit, split into a
 % Mechanical (MI family) and a Thermal (temperature / dose) subgroup. The
 % informational metrics live in build_other_metrics.
-    limits = get_risk_limits(is_layered);
+    limits = get_risk_limits(is_layered, csv_table);
     metric_names = fieldnames(limits);
     [use_cem43_iso, cem43_iso_map] = local_cem43_iso(parameters);
 
@@ -298,7 +298,7 @@ end
 function html = build_other_metrics(csv_table, parameters, is_layered)
 % Informational exposure metrics (no ITRUSST NSR limit): TIC, ISPPA (global /
 % per tissue). Rendered as a flat grid in its own section.
-    limits = get_risk_limits(is_layered);
+    limits = get_risk_limits(is_layered, csv_table);
     metric_names = fieldnames(limits);
     [use_iso, iso_map] = local_cem43_iso(parameters);
     other_keys = {};
@@ -405,7 +405,9 @@ function s = metric_tooltip(name, info)
         case 'MI_brain', d = '<b>MI (brain)</b> &mdash; mechanical index within brain tissue.';
         case 'MI_skull', d = '<b>MI (skull)</b> &mdash; mechanical index within bone.';
         case 'MI_skin',  d = '<b>MI (skin)</b> &mdash; mechanical index within skin/scalp.';
-        case 'TIC',      d = '<b>TIC</b> &mdash; cranial Thermal Index, W<sub>0</sub>/(40&middot;D<sub>eq</sub>) per IEC&nbsp;62359. Emitted-power estimate; informational.';
+        case 'TIC',      d = ['<b>TIC</b> &mdash; cranial Thermal Index, W<sub>0</sub>/(40&middot;D<sub>eq</sub>) per IEC&nbsp;62359; ' ...
+                             'D<sub>eq</sub> = beam diameter at the outer skull surface (ITRUSST), W<sub>0</sub> modelled from the source ' ...
+                             '(not measured), averaged over at most 30&nbsp;s. Limit: highest TI within the ITRUSST exposure-time levels for this protocol.'];
         case 'Isppa',       d = '<b>I<sub>SPPA</sub></b> &mdash; spatial-peak pulse-average intensity (global).';
         case 'Isppa_brain', d = '<b>I<sub>SPPA</sub> (brain)</b> &mdash; spatial-peak pulse-average intensity in brain.';
         case 'Isppa_skull', d = '<b>I<sub>SPPA</sub> (skull)</b> &mdash; spatial-peak pulse-average intensity in bone.';
@@ -435,7 +437,7 @@ function html = build_safety_banner(csv_table, parameters, is_layered)
 % Overall verdict against the finite ITRUSST NSR reference levels, with tallies.
 % Metrics above a reference level trigger a 'review' state (inspect adherence to
 % the applicable NSR criteria), not a hard fail.
-    limits = get_risk_limits(is_layered);
+    limits = get_risk_limits(is_layered, csv_table);
     [use_iso, iso_map] = local_cem43_iso(parameters);
     names = fieldnames(limits);
     nGreen = 0; nAmber = 0; nRed = 0; over_labels = {};
@@ -1935,12 +1937,19 @@ function html = build_calibration_provenance_rows(td, csv_table)
 % Rows documenting where the driven phases/amplitude came from, and whether
 % the amplitude was ever calibrated to a free-water k-Wave simulation
 % (KWAVE_CALIBRATE_DRIVE) rather than being purely analytical
-% (LOAD_TRANSDUCER_FROM_LIBRARY / load_transducer_from_library:uncalibratedAmplitude).
+% (LOAD_TRANSDUCER_FROM_LIBRARY / load_transducer_from_library:uncalibratedAmplitude),
+% then the free-water ISPPA of the run with its source (FREEFIELD_LEVELS), for
+% every transducer, library-based or not.
     html = '';
-    if ~isfield(td, 'tx_calibration') || ~isstruct(td.tx_calibration)
-        return
+    if isfield(td, 'tx_calibration') && isstruct(td.tx_calibration)
+        html = library_calibration_rows(td.tx_calibration);
     end
-    cal = tx_calibration_fields(td.tx_calibration);
+    html = [html freefield_rows(csv_table)];
+end
+
+function html = library_calibration_rows(tx_calibration)
+    html = '';
+    cal = tx_calibration_fields(tx_calibration);
 
     if isfield(cal, 'library_key') && ~isempty(cal.library_key)
         html = config_row(html, 'Calibration library entry', char(cal.library_key));
@@ -1966,11 +1975,69 @@ function html = build_calibration_provenance_rows(td, csv_table)
         end
         html = [html sprintf('<tr><th>Amplitude calibration</th><td>%s</td></tr>', badge)]; %#ok<AGROW>
     end
+end
 
+function html = freefield_rows(csv_table)
+% Free-water ISPPA of the results, its source, the level at the simulated
+% drive when results were rescaled, and the analytical prediction with the
+% ratio of the reference to it (a check of the source model).
+    html = '';
     isppa_wcm2 = csv_value(csv_table, 'freefield_isppa_wcm2');
+    drive_wcm2 = csv_value(csv_table, 'freefield_isppa_drive_wcm2');
+    pred_wcm2  = csv_value(csv_table, 'freefield_isppa_predicted_wcm2');
+    source     = csv_text(csv_table, 'freefield_source');
+    predicted_only = startsWith(source, 'rayleigh');
     if isfinite(isppa_wcm2)
-        html = [html sprintf('<tr><th>Free-water I<sub>sppa</sub> (measured)</th><td>%.2f W/cm&sup2;</td></tr>', ...
-            isppa_wcm2)]; %#ok<AGROW>
+        html = [html sprintf('<tr><th>Free-water I<sub>sppa</sub> of the results</th><td>%.2f W/cm&sup2; %s</td></tr>', ...
+            isppa_wcm2, freefield_source_badge(source))];
+        if isfinite(drive_wcm2) && abs(drive_wcm2 - isppa_wcm2) > 0.01 * isppa_wcm2
+            html = [html sprintf(['<tr><th>Free-water I<sub>sppa</sub> at the simulated drive</th>' ...
+                '<td>%.2f W/cm&sup2; (results rescaled to the target)</td></tr>'], drive_wcm2)];
+        end
+    elseif strcmp(source, 'none')   % recorded as unavailable (older CSVs have no source column)
+        html = [html ['<tr><th>Free-water I<sub>sppa</sub> of the results</th><td>' ...
+            '<span class="badge badge-gray">Not available</span> no free-water simulation, ' ...
+            'library value, or analytical prediction for this transducer</td></tr>']];
+    end
+    if isfinite(pred_wcm2) && ~predicted_only
+        detail = '';
+        if isfinite(drive_wcm2) && pred_wcm2 > 0
+            detail = sprintf(' (reference / predicted at the simulated drive = %.2f)', drive_wcm2 / pred_wcm2);
+        end
+        html = [html sprintf(['<tr><th>Predicted free-water I<sub>sppa</sub> (Rayleigh)</th>' ...
+            '<td>%.2f W/cm&sup2;%s</td></tr>'], pred_wcm2, detail)];
+    end
+end
+
+function badge = freefield_source_badge(source)
+% Badge naming where the free-water ISPPA comes from (FREEFIELD_LEVELS)
+    switch source
+        case 'kwave_simulation';     badge = '<span class="badge badge-green">Simulated (k-Wave)</span>';
+        case 'jwave_water_sim';      badge = '<span class="badge badge-green">Simulated (jwave)</span>';
+        case 'babelbrain_water_sim'; badge = '<span class="badge badge-green">Simulated (BabelBrain)</span>';
+        case 'library_kwave';        badge = '<span class="badge badge-green">Library, k-Wave-calibrated</span>';
+        case 'library_analytical';   badge = '<span class="badge badge-amber">Library, analytical only</span>';
+        case 'library';              badge = '<span class="badge badge-amber">Library</span>';
+        case 'acoustic_input';       badge = '<span class="badge badge-blue">From the reused pressure map</span>';
+        case {'rayleigh_annular', 'rayleigh_matrix'}
+            badge = '<span class="badge badge-amber">Predicted (Rayleigh), not simulated</span>';
+        case ''
+            badge = '';
+        otherwise
+            badge = sprintf('<span class="badge badge-gray">%s</span>', html_utils.escape(source));
+    end
+end
+
+function txt = csv_text(csv_table, col_name)
+% Last-row text value from the CSV table, or '' if missing.
+    txt = '';
+    if ~isempty(csv_table) && ismember(col_name, csv_table.Properties.VariableNames)
+        v = csv_table.(col_name);
+        if iscell(v) && ~isempty(v) && (ischar(v{end}) || isstring(v{end}))
+            txt = char(v{end});
+        elseif isstring(v) && ~isempty(v) && ~ismissing(v(end))
+            txt = char(v(end));
+        end
     end
 end
 
@@ -2013,7 +2080,7 @@ function html = build_acoustic_section(csv_table, parameters, subject_id, medium
     % CSV table with color coding
     if ~isempty(csv_table)
         if is_layered
-            limits = get_risk_limits(is_layered);
+            limits = get_risk_limits(is_layered, csv_table);
             acoustic_cols = get_acoustic_columns();
             html = [html table2html(csv_table, limits, acoustic_cols)];
             html = [html build_aircav_box(csv_table)];
@@ -2081,9 +2148,10 @@ function html = build_acoustic_section(csv_table, parameters, subject_id, medium
         isfield(parameters.grid, 'acoustic_fov_length_mm') && ...
         ~isempty(parameters.grid.acoustic_fov_length_mm);
     if has_acoustic_fov
-        t1w_caption = 'Whole-brain intensity overlay with FOV';
+        t1w_caption = ['Whole-head intensity overlay; dotted white: simulation grid, ' ...
+            'dashed red: acoustic FOV'];
     else
-        t1w_caption = 'Whole-brain intensity overlay';
+        t1w_caption = 'Whole-head intensity overlay; dotted white: simulation grid';
     end
 
     html = [html '<div class="image-grid">'];
@@ -2099,7 +2167,7 @@ function html = build_acoustic_section(csv_table, parameters, subject_id, medium
             sprintf('Intensity on segmentation%s', t_suffix), ...
             sprintf('Intensity overlay (segmentation)%s', t_suffix))];
 
-        % Intensity on T1w (partial-FOV runs draw the FOV box as a dashed outline)
+        % Intensity on T1w (grid box dotted; partial-FOV runs draw the FOV box dashed)
         img_path = fullfile(parameters.io.dir_img, ...
             sprintf('sub-%03d_%s_intensity_t1w%s%s.png', subject_id, medium, t_suffix, affix));
         img_html = html_utils.embed_image(img_path, sprintf('Intensity on T1w%s', t_suffix), ...
@@ -2119,6 +2187,12 @@ function html = build_aircav_box(csv_table)
         return
     end
     n_vox = csv_value(csv_table, 'aircav_n_vox');
+    if csv_value(csv_table, 'aircav_modelled') == 1
+        html = sprintf(['<div class="aircav"><strong>Internal air modelled as pressure release</strong> ' ...
+            '(experimental): the pressure in %d air voxels was held at zero, so the field includes their ' ...
+            'reflection. The air-cavity warning does not apply.</div>'], n_vox);
+        return
+    end
     if n_vox == 0
         html = ['<div class="aircav"><strong>Air cavities:</strong> none on the simulation grid, ' ...
             'so the beam-path check found nothing to test.</div>'];
@@ -2160,6 +2234,9 @@ function html = build_focal_zone_table(csv_table)
         '−3 dB focal width, axial (FWHM)', 'focal_fwhm_axial_mm',          'mm';
         '−3 dB focal width, lateral, narrowest (FWHM)', 'focal_fwhm_lateral_min_mm', 'mm';
         '−3 dB focal width, lateral, widest (FWHM)',    'focal_fwhm_lateral_max_mm', 'mm';
+        '−6 dB focal width, axial',        'focal_6dB_axial_mm',           'mm';
+        '−6 dB focal width, lateral, narrowest', 'focal_6dB_lateral_min_mm', 'mm';
+        '−6 dB focal width, lateral, widest',    'focal_6dB_lateral_max_mm', 'mm';
     };
 
     avail = false(size(rows, 1), 1);
@@ -2195,7 +2272,7 @@ function html = build_thermal_section(csv_table, parameters, subject_id, medium,
     % CSV thermal columns with color coding
     if ~isempty(csv_table)
         if is_layered
-            limits = get_risk_limits(is_layered);
+            limits = get_risk_limits(is_layered, csv_table);
             thermal_cols = get_thermal_columns();
         else
             thermal_cols = get_thermal_columns_water();
@@ -2535,7 +2612,7 @@ function html = build_toc(parameters, is_layered, extra_html)
     try
         if isfield(parameters.io, 'filename_table') && isfile(parameters.io.filename_table)
             csv_table = read_metrics_table(parameters.io.filename_table);
-            limits = get_risk_limits(is_layered);   % global-only limits for water runs
+            limits = get_risk_limits(is_layered, csv_table);   % global-only limits for water runs
             worst = 'green';
             metric_names = fieldnames(limits);
             for i = 1:length(metric_names)

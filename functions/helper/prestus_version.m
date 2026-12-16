@@ -20,7 +20,9 @@ function [hash, version_str, info] = prestus_version(prestus_path)
 %   info        - struct with fields version, commit, commit_date (yyyy-mm-dd),
 %                 branch and dirty ('yes' when tracked files differ from the
 %                 commit, 'no', or 'unknown'). The dirty check runs only when
-%                 info is requested.
+%                 info is requested, and for at most 5 s: on a network drive
+%                 git status reads every tracked file and can take minutes,
+%                 so dirty is then 'unknown' (with a note).
 %
 % See also: KWAVE_VERSION, SIMNIBS_VERSION, PATH_LOG_SETUP
 
@@ -63,10 +65,17 @@ function [hash, version_str, info] = prestus_version(prestus_path)
         if nargout >= 3 && ~strcmp(hash, 'unknown')
             % Tracked files only: untracked files (local scratch) do not
             % change what the toolbox computes.
-            [st_status, st_out] = run_command({'git', '-C', prestus_path, 'status', ...
-                '--porcelain', '--untracked-files=no'});
+            % --no-optional-locks: git status takes no index.lock, so
+            % stopping it at the time limit cannot leave a stale lock behind
+            dirty_timeout_s = 5;
+            [st_status, st_out] = run_command({'git', '-C', prestus_path, '--no-optional-locks', 'status', ...
+                '--porcelain', '--untracked-files=no'}, 'Timeout', dirty_timeout_s);
             if st_status == 0
                 if isempty(strtrim(st_out)), dirty = 'no'; else, dirty = 'yes'; end
+            elseif st_status == 124
+                fprintf(['PRESTUS: git status took longer than %d s (PRESTUS on a network ' ...
+                    'drive?); whether the code has local changes is recorded as unknown.\n'], ...
+                    dirty_timeout_s);
             end
         end
 

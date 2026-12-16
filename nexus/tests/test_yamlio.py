@@ -75,3 +75,21 @@ def test_load_file_cached_rereads_a_changed_file(tmp_path, monkeypatch):
     os.utime(path, ns=(st.st_atime_ns, st.st_mtime_ns + 10**9))
     assert yamlio.load_file_cached(path) == {"a": 22}
     assert calls == [path]
+
+
+@pytest.mark.parametrize("value", [
+    [{"coil": 0, "target": "L_MD"}, {"coil": 1, "target": "R_MD"}],            # neuronav.coil_map
+    [{"coil": 1, "sequences": [{"target": "R_M1"}, {"target": "it's"}]}],
+    [{"target": "L_V1", "labels": ["LEFT V1", "L_V*"]}],                      # neuronav.target_labels
+    [[1, 2], [3, {"a": None}]],
+    [{"on": 1, "yes": "no", 3: 1.5, "with space": True}],                     # keys that need quoting
+    [{}],
+])
+def test_flow_round_trip_nested(value):
+    """Flow text (shown in line edits) of lists holding mappings reads back unchanged."""
+    assert yamlio.load(yamlio._flow(value)) == value
+
+
+def test_flow_scalar_still_rejects_unknown_types():
+    with pytest.raises(TypeError):
+        yamlio._flow([object()])

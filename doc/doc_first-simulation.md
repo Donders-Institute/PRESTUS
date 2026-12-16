@@ -15,7 +15,7 @@ On this page:
 
 If terms such as *[exit plane](doc_glossary.md#exit-plane)*, *[I<sub>SPPA</sub>](doc_glossary.md#isppa)*, or *[free-water baseline](doc_glossary.md#free-water-baseline)* are new to you, keep the [glossary](doc_glossary.md) open alongside.
 
-If you prefer forms to code, the [PRESTUS Nexus](doc_nexus.md) builds the same config from a T1 and the defaults, and runs it. The steps below show what the Nexus writes for you.
+If you prefer forms to code, the [PRESTUS Nexus](doc_nexus.md) builds the same config from a T1 and the defaults, and runs it. The steps below show what the Nexus writes for you. For step 1, *Start from ▸ Free-water demo* on the Nexus QuickStart tab opens a free-water study with these settings plus a thermal simulation and live view.
 
 ## 1. Run a Free-Water Simulation
 
@@ -52,9 +52,11 @@ parameters.transducer.annular.elem_p_amp      = 91590;
 parameters.transducer.annular.elem_phase_deg  = 0;
 parameters.transducer.target_isppa_wcm2       = [];
 
-% transducer (bowl apex) and focus in grid voxels, beam along z
+% in free water PRESTUS centres the bowl itself, beam along z; the distance
+% between these two points sets the focal distance (grid voxels): here the
+% geometric focus, curv_radius_mm (63 voxels at 1 mm) from the bowl apex
 parameters.transducer.trans_pos = [36, 36, 5];
-parameters.transducer.focus_pos = [36, 36, 64];
+parameters.transducer.focus_pos = [36, 36, 68];
 
 prestus_pipeline_start(parameters);
 ```

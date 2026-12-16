@@ -54,7 +54,7 @@ transducer:
 | In separate, non-overlapping windows | `async`: see [Async Multi-Transducer Mode](doc_multitransducer_async.md). |
 | In sequence, or with partial overlap | Use [Sequential Simulations](doc_sequential.md): carry each heating run's temperature and CEM43 maps into the next via `adopted_heatmap` / `adopted_cem43`. This assumes the acoustic fields do not overlap in time. |
 
-In the Nexus, *Multi-transducer coupling* (Sonication tab, shown once the config has more than one transducer) selects the row above, and *Target free-water I<sub>SPPA</sub>* is set per transducer on the Transducer tab. The card can show an analytic prediction of both forms: the at-target intensity when the beams add independently and its range over their relative phase when coherent, and free-water maps of both in the beams' plane. The maps use Gaussian focal spots from each transducer's aperture and focal distance, with no skull and no side lobes; they guide the choice and do not replace the simulation.
+In the Nexus, *Stances and firing* (Sonication tab) selects the row above from how the stances of a step fire: **together, in sync** is coherent, and **take turns** is async ([Planning a Sequence in the Nexus](doc_sequential.md#planning-a-sequence-in-the-nexus)). *Target free-water I<sub>SPPA</sub>* is set per transducer on the Transducer tab. The page can show an analytic prediction of both forms: the at-target intensity when the beams add independently and its range over their relative phase when coherent, and free-water maps of both in the beams' plane. The maps use Gaussian focal spots from each transducer's aperture and focal distance, with no skull and no side lobes; they guide the choice and do not replace the simulation.
 
 ## Grid Setup
 

@@ -116,8 +116,25 @@ function [sensor_data, kgrid, acoustic_provenance, acoustic_info, parameters] = 
 % Load only the slim variables the cache is guaranteed to contain.
 % Legacy full caches may contain additional fields; they are ignored here
 % so that in-scope variables from the grid/medium/source stages are used.
-cached = load(filename, 'sensor_data', 'kgrid', 'acoustic_provenance', 'acoustic_info', ...
-              'acoustic_grid_dims');
+% A cache written by the job this one depends on can still be incomplete on
+% this node's view of a network file system when the job starts (the writer
+% has closed it, the reader's cache has not caught up): retry for up to two
+% minutes before reporting a corrupt file.
+n_try = 7;
+for i_try = 1:n_try
+    try
+        cached = load(filename, 'sensor_data', 'kgrid', 'acoustic_provenance', 'acoustic_info', ...
+                      'acoustic_grid_dims');
+        break
+    catch ME
+        if i_try == n_try || ~contains(ME.message, 'Unable to read MAT-file')
+            rethrow(ME);
+        end
+        fprintf('[cache_acoustic] %s not readable yet (attempt %d of %d); retrying in 20 s.\n', ...
+            filename, i_try, n_try);
+        pause(20);
+    end
+end
 required = {'sensor_data', 'kgrid', 'acoustic_provenance', 'acoustic_info'};
 missing = required(~isfield(cached, required));
 if ~isempty(missing)

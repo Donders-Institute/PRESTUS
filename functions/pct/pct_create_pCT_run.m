@@ -26,8 +26,16 @@ function pct_create_pCT_run(parameters)
 %     .path.pct                 - (optional) base directory for pCT outputs (GET_PCT_DIR):
 %                                 path.pct/sub-NNN/, or <parent of path.seg>/pct/sub-NNN/
 %                                 when empty
-%     .pct.skull_mapping        - UTE→HU algorithm (default: 'kosciessa'); 'custom' uses
+%     .pct.ute_sequence         - 'auto' (default) | 'petra' | 'zte': sets the three keys below
+%                                 when they are empty, as BabelBrain (PCT_UTE_PRESET)
+%     .pct.skull_mapping        - UTE→HU algorithm; 'custom' uses
 %                                 .pct.custom_slope / .pct.custom_intercept (HU = slope·UTE + intercept)
+%     .pct.ute_invert           - invert the UTE before bias correction
+%     .pct.ute_normalisation    - UTE divisor rule (PCT_UTE_NORMALISATION),
+%                                 with .pct.ute_normalisation_percentile / .pct.ute_peak_distance
+%     .pct.air_touching_bone    - 'air' (default) or 'bone': air voxels touching charm bone
+%     .pct.bone_floor           - clamp line values in charm bone at soft tissue (default: 1)
+%     .pct.smoothing_sigma_mm   - boundary smoothing sigma [mm] (default: 0.5; 0 = none)
 %     .pct.debug                - keep intermediate images (default: 1)
 %     .platform                 - 'matlab'/'slurm'/'qsub'/'auto'
 %     .startup.matlab_bin_path  - MATLAB binary (required on HPC; local falls back to matlabroot)
@@ -53,7 +61,7 @@ end
     end
 
     % Resolve the skull mapping (also recorded in the sidecar, PCT_SIGNATURE)
-    [pct_sig, skull_mapping] = pct_signature(parameters);
+    [pct_sig, skull_mapping, ute, skull] = pct_signature(parameters);
 
     debug_flag = '1';
     if isfield(parameters, 'pct') && isfield(parameters.pct, 'debug')
@@ -141,14 +149,20 @@ end
 
     % ── Build the core bash call (no PATH prefix — each platform sets PATH in its own env block)
     % Arguments: sub_id  path_simnibs  path_matlab  skullmapping  debug  path_fun  path_pct_out
+    %            ute_invert  ute_normalisation  percentile  peak_distance
+    %            air_touching_bone  bone_floor  smoothing_sigma_mm
     % Every value is shell_quote_arg()-quoted rather than "%s"-wrapped: a
     % path containing e.g. $(curl ...|sh) would still be expanded by the
     % shell inside double quotes, but not inside shell_quote_arg's single
     % quotes.
-    pct_call = sprintf('source %s && pct_create_pseudoCT %s %s %s %s %s %s %s', ...
+    pct_call = sprintf('source %s && pct_create_pseudoCT %s %s %s %s %s %s %s %s %s %s %s %s %s %s', ...
         shell_quote_arg(script_path), shell_quote_arg(subj_id_string), shell_quote_arg(path_seg), ...
         shell_quote_arg(matlab_bin), shell_quote_arg(skull_mapping), shell_quote_arg(debug_flag), ...
-        shell_quote_arg(path_fun), shell_quote_arg(path_pct_out));
+        shell_quote_arg(path_fun), shell_quote_arg(path_pct_out), ...
+        shell_quote_arg(num2str(ute.invert)), shell_quote_arg(ute.normalisation), ...
+        shell_quote_arg(sprintf('%.10g', ute.percentile)), shell_quote_arg(sprintf('%.10g', ute.peak_distance)), ...
+        shell_quote_arg(skull.air_touching_bone), shell_quote_arg(num2str(skull.bone_floor)), ...
+        shell_quote_arg(sprintf('%.10g', skull.smoothing_sigma_mm)));
 
     % ── Deploy ────────────────────────────────────────────────────────────
     if strcmp(platform, 'matlab')

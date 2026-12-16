@@ -2,53 +2,45 @@
 #
 # acoustic: seconds = t0_s + ns x 1e-9 x grid points (PML included) x time steps, per device
 #   and solver (code_type, backend, axisymmetric, precision). range: ns at the p10/p90 of
-#   observed/predicted (min/max when n < 10).
+#   observed/predicted (min/max when n < 10). CPU entries with ns_serial and ns_parallel model
+#   the core count (hpc.cores; 1 when empty): ns = ns_serial + ns_parallel / cores, ratio:
+#   p10/p90 of observed/predicted, cores: the core counts fitted; ns is the 1-core value.
 # thermal: ns per thermal grid point per step.
 # stages: stages that do not simulate (CPU work, outputs; the same on any GPU), by medium
 #   (head, water, phantom): seconds = s_1mm x (1 mm / resolution)^(3 x exponent); ratio: p10/p90.
 # factors: a solver without its own entry = the reference solver (cpp_gpu / cpp_cpu, single) x.
 # bandwidth: GPU name, memory bandwidth [GB/s, NVIDIA spec], and generation, to scale a
-#   measured entry to a GPU without one (k-Wave is memory-bound). Entered by hand; kept by refits.
+#   measured entry to a GPU without one (k-Wave is memory-bound); watts: rated board power [W,
+#   NVIDIA spec] for the CO2 estimate, a MIG slice its share of the card. Entered by hand; kept by refits.
+# energy: constants of the CO2 estimate (carbon.py, Green Algorithms model), with their sources.
+#   Entered by hand; kept by refits.
 # match: lower-case substrings of hpc.gpu / hpc.partition; the longest match wins.
 #
 # Refit (records: run_stats.jsonl lines or telemetry run_end events, JSONL or JSON):
-#   python -m prestus_nexus.workload fit [--update] <records> [...]
+#   python -m prestus_nexus.workload fit [--update] [--version v0.7] [--since YYYY-MM-DD] <records> [...]
 
 acoustic:
-  - device: 'CPU'
-    kind: 'cpu'
-    match: []
-    code_type: 'cpp_cpu'
-    backend: 'kwave'
-    axisymmetric: 0
-    precision: 'single'
-    ns: 70.681
-    t0_s: 5.0
-    range: [70.681, 70.681]
-    n: 1
-    studies: 1
-  - device: 'CPU'
+  - device: 'CPU, 4 cores'
     kind: 'cpu'
     match: []
     code_type: 'matlab_cpu'
     backend: 'kwave'
-    axisymmetric: 0
+    axisymmetric: 1
     precision: 'single'
-    ns: 333.122
+    ns: 1431.822
     t0_s: 5.0
-    range: [333.122, 333.122]
+    range: [1431.822, 1431.822]
     n: 1
-    studies: 1
-  - device: 'CPU, 1 cores'
-    kind: 'cpu'
-    match: []
-    code_type: 'cpp_cpu'
-    backend: 'kwave'
+  - device: 'NVIDIA A100 80GB PCIe MIG 3g.40gb'
+    kind: 'gpu'
+    match: ['a100-80gb-pcie-mig-3g.40gb', 'a100-80gb-pcie-3g']
+    code_type: 'cpp_gpu'
+    backend: 'jwave'
     axisymmetric: 0
     precision: 'single'
-    ns: 91.286
+    ns: 3.61
     t0_s: 5.0
-    range: [91.286, 91.286]
+    range: [3.61, 3.61]
     n: 1
     studies: 1
   - device: 'NVIDIA A100 80GB PCIe MIG 3g.40gb'
@@ -58,11 +50,11 @@ acoustic:
     backend: 'kwave'
     axisymmetric: 0
     precision: 'single'
-    ns: 0.915
-    t0_s: 5.5
-    range: [0.722, 1.235]
-    n: 164
-    studies: 9
+    ns: 1.174
+    t0_s: 4.6
+    range: [1.047, 1.345]
+    n: 280
+    studies: 22
   - device: 'NVIDIA A100 80GB PCIe MIG 3g.40gb'
     kind: 'gpu'
     match: ['a100-80gb-pcie-mig-3g.40gb', 'a100-80gb-pcie-3g']
@@ -82,11 +74,11 @@ acoustic:
     backend: 'kwave'
     axisymmetric: 0
     precision: 'single'
-    ns: 2.977
+    ns: 3.567
     t0_s: 5.0
-    range: [2.936, 3.019]
-    n: 2
-    studies: 1
+    range: [3.056, 5.092]
+    n: 15
+    studies: 4
   - device: 'NVIDIA A100 80GB PCIe'
     kind: 'gpu'
     match: ['a100-80gb-pcie']
@@ -94,11 +86,23 @@ acoustic:
     backend: 'kwave'
     axisymmetric: 0
     precision: 'single'
-    ns: 0.668
+    ns: 0.685
     t0_s: 4.5
-    range: [0.625, 0.699]
-    n: 11
-    studies: 3
+    range: [0.622, 0.821]
+    n: 15
+    studies: 7
+  - device: 'NVIDIA A100-PCIE-40GB'
+    kind: 'gpu'
+    match: ['a100-pcie-40gb']
+    code_type: 'cpp_gpu'
+    backend: 'jwave'
+    axisymmetric: 0
+    precision: 'single'
+    ns: 1.164
+    t0_s: 5.0
+    range: [1.035, 1.293]
+    n: 2
+    studies: 1
   - device: 'NVIDIA A100-PCIE-40GB'
     kind: 'gpu'
     match: ['a100-pcie-40gb']
@@ -106,11 +110,11 @@ acoustic:
     backend: 'kwave'
     axisymmetric: 0
     precision: 'single'
-    ns: 0.54
-    t0_s: 4.5
-    range: [0.442, 0.748]
-    n: 33
-    studies: 8
+    ns: 0.67
+    t0_s: 5.3
+    range: [0.631, 0.771]
+    n: 235
+    studies: 21
   - device: 'NVIDIA A100-PCIE-40GB'
     kind: 'gpu'
     match: ['a100-pcie-40gb']
@@ -130,10 +134,10 @@ acoustic:
     backend: 'kwave'
     axisymmetric: 0
     precision: 'double'
-    ns: 3.476
+    ns: 4.631
     t0_s: 5.0
-    range: [3.476, 3.476]
-    n: 1
+    range: [3.482, 4.786]
+    n: 3
     studies: 1
   - device: 'NVIDIA A100-PCIE-40GB'
     kind: 'gpu'
@@ -142,11 +146,11 @@ acoustic:
     backend: 'kwave'
     axisymmetric: 0
     precision: 'single'
-    ns: 2.052
-    t0_s: 5.0
-    range: [1.717, 2.194]
-    n: 4
-    studies: 3
+    ns: 2.137
+    t0_s: 24.7
+    range: [1.82, 2.683]
+    n: 15
+    studies: 4
   - device: 'NVIDIA A100-PCIE-40GB'
     kind: 'gpu'
     match: ['a100-pcie-40gb']
@@ -178,11 +182,11 @@ acoustic:
     backend: 'kwave'
     axisymmetric: 0
     precision: 'single'
-    ns: 0.546
-    t0_s: 4.6
-    range: [0.452, 0.689]
-    n: 157
-    studies: 9
+    ns: 0.665
+    t0_s: 5.0
+    range: [0.599, 0.827]
+    n: 208
+    studies: 19
   - device: 'NVIDIA A100-SXM4-40GB'
     kind: 'gpu'
     match: ['a100-sxm4-40gb']
@@ -190,11 +194,11 @@ acoustic:
     backend: 'jwave'
     axisymmetric: 0
     precision: 'single'
-    ns: 1.11
-    t0_s: 5.0
-    range: [0.788, 1.968]
-    n: 3
-    studies: 1
+    ns: 1.099
+    t0_s: 14.6
+    range: [0.688, 1.969]
+    n: 9
+    studies: 2
   - device: 'NVIDIA A100-SXM4-40GB'
     kind: 'gpu'
     match: ['a100-sxm4-40gb']
@@ -202,11 +206,11 @@ acoustic:
     backend: 'kwave'
     axisymmetric: 0
     precision: 'single'
-    ns: 2.061
-    t0_s: 5.0
-    range: [1.847, 2.272]
-    n: 2
-    studies: 1
+    ns: 2.362
+    t0_s: 28.1
+    range: [1.623, 4.701]
+    n: 17
+    studies: 6
   - device: 'NVIDIA A100-SXM4-40GB'
     kind: 'gpu'
     match: ['a100-sxm4-40gb']
@@ -214,10 +218,10 @@ acoustic:
     backend: 'kwave_elastic'
     axisymmetric: 0
     precision: 'single'
-    ns: 5.902
+    ns: 6.622
     t0_s: 5.0
-    range: [5.902, 5.902]
-    n: 1
+    range: [5.905, 7.336]
+    n: 2
     studies: 1
   - device: 'NVIDIA L40S'
     kind: 'gpu'
@@ -226,11 +230,11 @@ acoustic:
     backend: 'kwave'
     axisymmetric: 0
     precision: 'single'
-    ns: 0.733
-    t0_s: 0.9
-    range: [0.439, 1.172]
-    n: 31
-    studies: 10
+    ns: 1.095
+    t0_s: 5.0
+    range: [0.612, 1.193]
+    n: 64
+    studies: 16
   - device: 'NVIDIA L40S'
     kind: 'gpu'
     match: ['l40s']
@@ -250,10 +254,22 @@ acoustic:
     backend: 'kwave'
     axisymmetric: 0
     precision: 'single'
-    ns: 3.01
+    ns: 3.41
     t0_s: 5.0
-    range: [2.861, 3.16]
-    n: 2
+    range: [2.402, 3.85]
+    n: 9
+    studies: 4
+  - device: 'NVIDIA RTX A6000'
+    kind: 'gpu'
+    match: ['rtx-a6000']
+    code_type: 'cpp_gpu'
+    backend: 'kwave'
+    axisymmetric: 0
+    precision: 'single'
+    ns: 1.153
+    t0_s: 5.0
+    range: [1.072, 1.158]
+    n: 3
     studies: 1
   - device: 'Tesla P100-PCIE-16GB'
     kind: 'gpu'
@@ -262,11 +278,11 @@ acoustic:
     backend: 'kwave'
     axisymmetric: 0
     precision: 'single'
-    ns: 2.235
-    t0_s: 4.3
-    range: [2.11, 2.406]
-    n: 12
-    studies: 2
+    ns: 2.195
+    t0_s: 4.8
+    range: [2.064, 2.352]
+    n: 21
+    studies: 5
   - device: 'Tesla P100-PCIE-16GB'
     kind: 'gpu'
     match: ['p100-pcie-16gb']
@@ -286,10 +302,10 @@ acoustic:
     backend: 'kwave'
     axisymmetric: 0
     precision: 'single'
-    ns: 4.983
+    ns: 5.551
     t0_s: 5.0
-    range: [4.865, 5.218]
-    n: 3
+    range: [5.126, 6.042]
+    n: 7
     studies: 1
   - device: 'Tesla P100-PCIE-16GB'
     kind: 'gpu'
@@ -303,6 +319,38 @@ acoustic:
     range: [19.736, 20.938]
     n: 2
     studies: 1
+  - device: 'CPU'
+    kind: 'cpu'
+    match: []
+    code_type: 'cpp_cpu'
+    backend: 'kwave'
+    axisymmetric: 0
+    precision: 'single'
+    ns: 98.027
+    t0_s: 5.0
+    ns_serial: 5.047
+    ns_parallel: 92.98
+    cores: [1, 16]
+    ratio: [0.728, 2.086]
+    range: [71.356, 204.464]
+    n: 7
+    studies: 3
+  - device: 'CPU'
+    kind: 'cpu'
+    match: []
+    code_type: 'matlab_cpu'
+    backend: 'kwave'
+    axisymmetric: 0
+    precision: 'single'
+    ns: 382.95
+    t0_s: 5.0
+    ns_serial: 39.173
+    ns_parallel: 343.777
+    cores: [1, 2, 4, 8, 16, 32]
+    ratio: [0.872, 1.177]
+    range: [334.101, 450.56]
+    n: 14
+    studies: 3
 thermal:
   - device: 'NVIDIA A100 80GB'
     kind: 'gpu'
@@ -357,78 +405,97 @@ bandwidth:
     match: ['p100']
     gbs: 732
     arch: 'pascal'
+    watts: 250
   - name: 'Tesla V100'
     match: ['v100']
     gbs: 900
     arch: 'volta'
+    watts: 250
   - name: 'Tesla T4'
     match: ['t4']
     gbs: 320
     arch: 'turing'
+    watts: 70
   - name: 'GeForce RTX 2080 Ti'
     match: ['rtx-2080-ti']
     gbs: 616
     arch: 'turing'
+    watts: 250
   - name: 'A100 PCIe 40GB'
     match: ['a100-pcie-40gb', 'a100-40gb']
     gbs: 1555
     arch: 'ampere'
+    watts: 250
   - name: 'A100 SXM4 40GB'
     match: ['a100-sxm4-40gb']
     gbs: 1555
     arch: 'ampere'
+    watts: 400
   - name: 'A100 PCIe 80GB'
     match: ['a100-80gb-pcie', 'a100-pcie-80gb']
     gbs: 1935
     arch: 'ampere'
+    watts: 300
   - name: 'A100 SXM4 80GB'
     match: ['a100-sxm4-80gb', 'a100-80gb-sxm']
     gbs: 2039
     arch: 'ampere'
+    watts: 400
   - name: 'A100 80GB MIG 3g.40gb'
     match: ['a100-80gb-pcie-3g', 'a100-80gb-pcie-mig-3g']
     gbs: 968
     arch: 'ampere'
+    watts: 129
   - name: 'A30'
     match: ['a30']
     gbs: 933
     arch: 'ampere'
+    watts: 165
   - name: 'A40'
     match: ['a40']
     gbs: 696
     arch: 'ampere'
+    watts: 300
   - name: 'RTX A6000'
     match: ['rtx-a6000']
     gbs: 768
     arch: 'ampere'
+    watts: 300
   - name: 'GeForce RTX 3090'
     match: ['rtx-3090']
     gbs: 936
     arch: 'ampere'
+    watts: 350
   - name: 'L40S / L40'
     match: ['l40s', 'l40']
     gbs: 864
     arch: 'ada'
+    watts: 350
   - name: 'L4'
     match: ['l4']
     gbs: 300
     arch: 'ada'
+    watts: 72
   - name: 'RTX 6000 Ada'
     match: ['rtx-6000-ada']
     gbs: 960
     arch: 'ada'
+    watts: 300
   - name: 'GeForce RTX 4090'
     match: ['rtx-4090']
     gbs: 1008
     arch: 'ada'
+    watts: 450
   - name: 'H100 PCIe'
     match: ['h100-pcie']
     gbs: 2000
     arch: 'hopper'
+    watts: 350
   - name: 'H100 SXM'
     match: ['h100-sxm', 'h100-80gb-hbm3']
     gbs: 3350
     arch: 'hopper'
+    watts: 700
 stages:
   - stage: 'preproc'
     medium: 'phantom'
@@ -443,12 +510,6 @@ stages:
     ratio: [0.63, 1.23]
     n: 48
   - stage: 'acoustic_analysis'
-    medium: 'head'
-    s_1mm: 8.6
-    exponent: 0.0
-    ratio: [0.68, 2.11]
-    n: 427
-  - stage: 'acoustic_analysis'
     medium: 'phantom'
     s_1mm: 8.7
     exponent: 0.0
@@ -460,12 +521,6 @@ stages:
     exponent: 0.1
     ratio: [0.63, 1.7]
     n: 48
-  - stage: 'medium'
-    medium: 'head'
-    s_1mm: 3.3
-    exponent: 0.75
-    ratio: [0.69, 3.93]
-    n: 428
   - stage: 'medium'
     medium: 'phantom'
     s_1mm: 0.3
@@ -479,12 +534,6 @@ stages:
     ratio: [0.5, 1.49]
     n: 48
   - stage: 'nifti_acoustic'
-    medium: 'head'
-    s_1mm: 19.9
-    exponent: 0.0
-    ratio: [0.7, 3.21]
-    n: 427
-  - stage: 'nifti_acoustic'
     medium: 'phantom'
     s_1mm: 1.9
     exponent: 0.0
@@ -496,12 +545,6 @@ stages:
     exponent: 0.0
     ratio: [0.64, 2.02]
     n: 48
-  - stage: 'nifti_medium'
-    medium: 'head'
-    s_1mm: 1.4
-    exponent: 0.16
-    ratio: [0.63, 12.7]
-    n: 428
   - stage: 'nifti_medium'
     medium: 'phantom'
     s_1mm: 0.3
@@ -544,12 +587,6 @@ stages:
     exponent: 0.0
     ratio: [0.55, 14.35]
     n: 48
-  - stage: 'preproc'
-    medium: 'head'
-    s_1mm: 86.5
-    exponent: 1.13
-    ratio: [0.83, 2.05]
-    n: 137
   - stage: 'preproc_cached'
     medium: 'head'
     s_1mm: 1.5
@@ -575,12 +612,6 @@ stages:
     ratio: [0.24, 1.16]
     n: 213
   - stage: 'source'
-    medium: 'head'
-    s_1mm: 3.6
-    exponent: 0.65
-    ratio: [0.02, 2.13]
-    n: 428
-  - stage: 'source'
     medium: 'phantom'
     s_1mm: 0.8
     exponent: 0.0
@@ -604,15 +635,82 @@ stages:
     exponent: 0.33
     ratio: [0.63, 1.36]
     n: 9
+  - stage: 'acoustic_analysis'
+    medium: 'head'
+    s_1mm: 8.2
+    exponent: 0.12
+    ratio: [0.57, 1.44]
+    n: 17
+  - stage: 'group_report'
+    medium: 'head'
+    s_1mm: 2.6
+    exponent: 0.0
+    ratio: [0.63, 1.38]
+    n: 17
+  - stage: 'medium'
+    medium: 'head'
+    s_1mm: 3.1
+    exponent: 0.88
+    ratio: [0.62, 1.37]
+    n: 17
+  - stage: 'nifti_acoustic'
+    medium: 'head'
+    s_1mm: 21.7
+    exponent: 0.0
+    ratio: [0.67, 1.44]
+    n: 17
+  - stage: 'nifti_medium'
+    medium: 'head'
+    s_1mm: 1.6
+    exponent: 0.0
+    ratio: [0.57, 1.7]
+    n: 17
+  - stage: 'nifti_transducer'
+    medium: 'head'
+    s_1mm: 1.4
+    exponent: 0.0
+    ratio: [0.62, 1.25]
+    n: 17
+  - stage: 'preproc'
+    medium: 'head'
+    s_1mm: 82.7
+    exponent: 0.54
+    ratio: [0.55, 1.35]
+    n: 17
+  - stage: 'report'
+    medium: 'head'
+    s_1mm: 2.2
+    exponent: 0.0
+    ratio: [0.59, 1.6]
+    n: 17
+  - stage: 'source'
+    medium: 'head'
+    s_1mm: 3.4
+    exponent: 0.51
+    ratio: [0.56, 1.88]
+    n: 17
 factors:
   code_type:
     matlab_cpu:
-      x: 4.71
+      x: 3.91
       n: 1
     matlab_gpu:
-      x: 3.52
-      n: 6
+      x: 2.78
+      n: 8
   precision:
     double:
-      x: 1.69
+      x: 2.17
       n: 1
+energy:
+  region: 'Netherlands'
+  carbon_g_per_kwh: 270
+  pue: 1.67
+  core_w: 12
+  mem_w_per_gb: 0.3725
+  gpu_w_unknown: 300
+  sources:
+    carbon_g_per_kwh: 'Netherlands grid, as in functions/hpc/hpc_job_report.m; Ember 2023: 268.5, Electricity Maps 2024 (consumption-based, life-cycle): 263'
+    pue: 'Green Algorithms default (Lannelongue et al. 2021): worldwide average 2019, Uptime Institute (Lawrence 2019); as in hpc_job_report.m; the DCCN value is unknown; Uptime Institute 2024 global average: 1.56'
+    core_w: 'As in hpc_job_report.m: rated power per core, AMD EPYC / Intel Xeon class'
+    mem_w_per_gb: 'Green Algorithms (Lannelongue et al. 2021, Adv. Sci. 8:2100707); reported as high in green-algorithms-tool issue 14'
+    gpu_w_unknown: 'As in hpc_job_report.m, for a GPU that hpc.gpu does not name'

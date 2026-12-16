@@ -113,6 +113,26 @@ classdef (SharedTestFixtures = {prestus_paths}, TestTags = {'unit'}) test_load_p
             tc.verifyEqual(p.io.output_affix, '_desc-run_01');
         end
 
+        function test_output_affix_string_from_struct(tc)
+            % A string scalar (as yaml.loadFile returns YAML text) is kept, not dropped
+            override = tc.quiet();
+            override.io.output_affix = "run_01";
+            override.simulation.interactive = 0;
+            p = load_parameters(override);
+            tc.verifyEqual(p.io.output_affix, '_desc-run_01');
+        end
+
+        function test_output_affix_from_yaml_file(tc)
+            % Regression: an affix set in a config file was silently dropped
+            % (yaml.loadFile returns string; load_parameters kept only char).
+            d = tc.createTemporaryFolder();
+            fid = fopen(fullfile(d, 'config_affix.yaml'), 'w');
+            fprintf(fid, 'io:\n  output_affix: _R_run-01\nsimulation:\n  debug: 0\n  interactive: 0\n');
+            fclose(fid);
+            p = load_parameters('config_affix.yaml', d);
+            tc.verifyEqual(p.io.output_affix, '_desc-R_run-01');
+        end
+
     end
 
     methods (Test, TestTags = {'deprecated'})

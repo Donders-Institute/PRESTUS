@@ -269,6 +269,12 @@ GLYPHS: dict[str, str] = {
     "baseline_beam": '<rect class="faint" x="3" y="3" width="18" height="18" rx="1" stroke-dasharray="1.6 2"/>'
                      '<rect class="a" x="8" y="4.5" width="8" height="16" rx="0.8"/>' + _SMALL_BOWL_BEAM,
     "baseline_full": '<rect class="a" x="3" y="3" width="18" height="18" rx="1"/>' + _SMALL_BOWL_BEAM,
+    # acoustic FOV (fov.py): the grid around the whole head, or a box along the beam
+    "fov_whole_head": '<rect class="a" x="3" y="3" width="18" height="18" rx="1"/>'
+                      '<path class="faint" d="M6 20.5C6 13 8.5 9.5 12 9.5S18 13 18 20.5"/>' + _SMALL_BOWL_BEAM,
+    "fov_partial": '<rect class="faint" x="3" y="3" width="18" height="18" rx="1" stroke-dasharray="1.6 2"/>'
+                   '<path class="faint" d="M6 20.5C6 13 8.5 9.5 12 9.5S18 13 18 20.5"/>'
+                   '<rect class="a" x="8.5" y="4.5" width="7" height="15" rx="0.8"/>' + _SMALL_BOWL_BEAM,
     # time_reversal.pose_workflow.aim: corrected aim points past the target by the predicted shift
     # (conventions for all glyphs: transducer = thick arc at the top, concave side towards its
     # focus; target = ring; focus = filled dot; accent = what the choice changes)

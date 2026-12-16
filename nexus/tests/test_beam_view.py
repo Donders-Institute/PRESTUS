@@ -119,7 +119,28 @@ def test_without_segmentation_the_section_still_draws(app, schema, prestus_root,
     viewer._write("focus_pos", np.array([0.0, 0.0, 10.0]))
     beam.refresh()
     assert not beam.stack.is_empty()
-    assert "Segmentation" in beam.info.text() and "no profile yet" in beam.info.text()
+    assert "Segmentation" in beam.info.text() and "geometric model" in beam.info.text()
+
+
+def test_geometric_profile_by_default_until_the_library_prediction(app, schema, prestus_root, subject):
+    """Without MATLAB and without a run: the geometric model (Python) at the focal depth setting;
+    'Compute free-water profile' replaces it with MATLAB's library prediction."""
+    m, viewer, beam = _pages(schema, prestus_root, subject)
+    bridge = _FakeBridge(state="off")
+    beam.bridge_getter = lambda: bridge
+    beam.refresh()
+    assert bridge.calls == []
+    labels = [ln.get_label() for ln in beam.prof_ax.get_lines()]
+    assert "free water (geometric model)" in labels
+    assert "geometric model" in beam.info.text() and "Free-water focus" in beam.info.text()
+    assert not beam.compute.isHidden()                  # the library prediction is still on offer
+    beam.compute.click()
+    labels = [ln.get_label() for ln in beam.prof_ax.get_lines()]
+    assert "free water (library model)" in labels and "free water (geometric model)" not in labels
+    m.set("transducer.focal_distance_ep", [])           # negative control: no focal depth, no curve
+    beam.refresh()
+    labels = [ln.get_label() for ln in beam.prof_ax.get_lines()]
+    assert not any(str(lb).startswith("free water") for lb in labels)
 
 
 def test_prediction_is_relative_and_computed_on_request(app, schema, prestus_root, subject):
@@ -213,3 +234,37 @@ def test_profile_from_payload_reads_one_depth():
     prof = profile_from_payload(out)              # one depth sent as a flat column
     assert prof["model"] == "geometric" and list(prof["I"]) == pytest.approx([1 / 3, 1, 2 / 3])
     assert profile_from_payload({"results": {}}) is None and profile_from_payload(None) is None
+
+
+
+@pytest.mark.parametrize("page_cls", ["beam", "3d"])
+def test_transducer_selector_follows_and_drives_the_viewer(app, schema, prestus_root, subject,
+                                                           page_cls):
+    """Both pages that show the Viewer's transducer (Beam axis, 3D) pick it the same way."""
+    from prestus_nexus.ui.view3d import Placement3DPage
+    m, viewer, beam = _pages(schema, prestus_root, subject)
+    page = beam if page_cls == "beam" else Placement3DPage(viewer)
+    page.refresh()
+    picker, combo = page.tx_picker, page.tx_picker.combo
+    assert picker.isHidden()                            # one transducer: nothing to pick
+    picked = []
+    page.transducer_selected.connect(picked.append)
+    viewer._add_transducer()                            # transducer 2: starts from 1's values
+    m.set("transducer.focus_pos", m.get("transducer.trans_pos", 0), 1)    # focus on the apex
+    viewer.show_transducer(0)
+    page.refresh()
+    assert not picker.isHidden() and combo.count() == 2 and combo.currentIndex() == 0
+    combo.setCurrentIndex(1)
+    assert viewer.ti == 1 and picked == [1]
+    if page is beam:
+        assert beam.stack.is_empty()                    # transducer 2 has no beam axis
+    assert not picker.isHidden()                        # still there to switch back
+    combo.setCurrentIndex(0)
+    assert viewer.ti == 0 and picked == [1, 0]
+    if page is beam:
+        assert not beam.stack.is_empty()
+    viewer.show_transducer(1)                           # picked on the Viewer instead
+    page.refresh()
+    assert combo.currentIndex() == 1
+    combo.setCurrentIndex(1)                            # the shown one again: no signal
+    assert picked == [1, 0]

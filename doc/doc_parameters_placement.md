@@ -16,8 +16,22 @@ See [Transducer Placement](doc_placement.md).
 | `mode` | Placement mode. | `'manual'` | ![](assets/icons/icon_place-manual_glyph.svg){ .choice-icon } `'manual'`, ![](assets/icons/icon_place-localite_glyph.svg){ .choice-icon } `'localite'`, ![](assets/icons/icon_place-heuristic_glyph.svg){ .choice-icon } `'heuristic'`, ![](assets/icons/icon_place-mni_glyph.svg){ .choice-icon } `'mni'`, ![](assets/icons/icon_place-plantus_glyph.svg){ .choice-icon } `'plantus'`, or ![](assets/icons/icon_place-tus-entry_glyph.svg){ .choice-icon } `'tus_entry'`. |
 | `report` | Write the stand-alone placement report `sub-XXX_placement_<mode>.html` to `io.dir_reports`. | `true` | See [placement report](doc_placement.md#placement-report). |
 | `export_formats` | Also write the placed poses for other tools, to `io.dir_output`. | `[]` | Any of `'brainsight'`, `'slicer'`, `'kplan'`. See [Exporting a pose](doc_placement.md#exporting-a-pose). |
+| `save_localite_t1` | Write a Localite planning T1 and, after placement, the transducer and focus positions in its mm, to `path.localite_export`. | `false` | Any placement mode. See [Localite planning image](doc_placement.md#localite-planning-image). |
 | `skin_gap_mm` | Gap between scalp and transducer exit plane along the beam axis [mm]. | `5` | e.g. a gel pad. Used by heuristic, MNI, PlanTUS, and TUS_entry placement and by their [time-reversal pose search](doc_time_reversal.md); manual and Localite poses keep their own gap. The exit plane lies `curv_radius_mm − dist_geom_ep_mm` in front of the bowl apex. |
+| `max_head_overlap_mm` | Largest depth of head tissue behind a transducer's exit plane, within the aperture, before the run stops [mm]. | `1` | Applies to every placement mode, after the grid stage. The error gives the outward shift and the corrected apex. Absorbs voxelisation of the scalp at the exit plane. |
 | `reuse` | When to reuse a recorded heuristic, PlanTUS, or TUS_entry run (`placement_run.json` in its run folder). | `'auto'` | `'auto'`: reuse it when its settings match, else run again; `'always'`: require it (mismatch per `io.cache_signature_check`); `'never'`: always run. Independent of `io.overwrite_files`. See [Starting from earlier stage outputs](doc_outputs_reuse.md#starting-from-earlier-stage-outputs). |
+
+### Outer Ear (`placement.ears`)
+
+See [Transducer Placement](doc_placement.md) for how the outer ear is found.
+
+| **Parameter** | **Description** | **Default** | **Comments** |
+|---|---|---|---|
+| `ignore_in_clearance` | Leave the outer ear out of the `max_head_overlap_mm` check. | `1` | `1`: when the check would fail, mark the pinna and measure again without it; `0`: whole head. The ear stays in the simulated medium. |
+| `avoid_in_heuristic` | Heuristic placement drops candidates whose transducer would cover the outer ear. | `1` | See [heuristic placement](doc_placement_heuristic.md#avoiding-the-ears). `0`: keep them; the candidate table still lists `ear_ml`. |
+| `posterior_shift_mm` | Ear point: SimNIBS fiducial LPA/RPA moved this far posterior [mm]. | `15` | As in PlanTUS. Needs `m2m_sub-XXX/eeg_positions/Fiducials.csv` (SimNIBS 4). |
+| `search_radius_mm` | Distance from the ear point within which skin can count as ear [mm]. | `40` | |
+| `opening_radius_mm` | Radius of the ball of the morphological opening [mm]. | `8` | Skin thinner than the ball's diameter, sticking out of the head, counts as ear. Smaller radii leave thicker parts of the ear in place. |
 
 ### Manual Placement (`placement.manual`)
 
@@ -65,16 +79,13 @@ See [Heuristic Transducer Placement](doc_placement_heuristic.md).
 
 | **Parameter** | **Description** | **Default** | **Comments** |
 |---|---|---|---|
-| `save_localite_t1` | Save Localite-aligned T1 output for header correction? | `false` | See [Heuristic Transducer Placement](doc_placement_heuristic.md). |
 | `dist_close` | Distance from target considered sufficiently close [mm]. | `[]` | |
-| `ear_radius` | Radius of the ear exclusion zone [mm]. | `35` | |
-| `left_ear_center` | Approximate coordinates for left ear [image voxels]. | `[]` | Optional |
-| `right_ear_center` | Approximate coordinates for right ear [image voxels]. | `[]` | Optional |
 | `criterion_intersection` | Max fraction of exit plane intersecting the skull. | `0.05` | Reduces skull traversal. Expanded by `expand_step` up to 0.3 when no candidate meets it. |
 | `criterion_skin_mean` | Mean distance of EP voxels from skin [quantile]. | `[]` | Favours a short exit-plane distance to the skin. `[]` = off. |
 | `criterion_skull_mean` | Mean distance of EP voxels from skull [quantile]. | `[]` | Favours a short exit-plane distance to the skull. `[]` = off. |
 | `criterion_skin_var` | Variance of EP voxel distance from skin [quantile]. | `[]` | Favours an exit plane parallel to the skin (little curvature). `[]` = off. |
 | `criterion_skull_var` | Variance of EP voxel distance from skull [quantile]. | `[]` | Favours an exit plane parallel to the skull (irregular bone distorts the wavefront). `[]` = off. |
+| `criterion_air` | Max share of a beam cross-section in internal air [fraction]. | `[]` | Experimental, not validated. Avoids beam paths through the sinuses, nasal cavity, and mastoid cells, for example `0.1`; the air comes from [`headmodel.air_cavities`](doc_parameters_head-model.md). When every candidate exceeds it, those with the least air are kept. `[]` = off. See [position selection](doc_placement_heuristic.md#position-selection). |
 | `expand_step` | Expansion step for skin intersection criterion. | `0.01` | 1% |
 | `candidate` | Candidate to place instead of the heuristic's choice. | `[]` | `idx` in `tpars_sub-XXX_<target>.csv` of the last run; the criteria are not applied. Set by *Place here* on the Nexus Heuristic page. See [position selection](doc_placement_heuristic.md#position-selection). |
 

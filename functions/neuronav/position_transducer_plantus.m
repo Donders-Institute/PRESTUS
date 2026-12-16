@@ -217,28 +217,14 @@ function [trans_pos, focus_pos, trans_pos_ras, focus_pos_ras, target_ras] = ...
 
     % ── Call PlanTUS ──────────────────────────────────────────────────────
 
-    % Probe several layouts in order of specificity:
-    %   1. Official installer:  <root>/simnibs_env/bin/python
-    %   2. Windows installer:   <root>/simnibs_env/Scripts/python.exe
-    %   3. Conda env (bin/ given directly): <path>/python
-    %   4. Conda env (env root given):      <path>/bin/python
-    %   (env_path empty: the interpreter charm of startup.simnibs_bin_path runs)
-    if isempty(env_path)
-        candidates = {''};
-        if isfield(parameters, 'startup') && isfield(parameters.startup, 'simnibs_bin_path') ...
-                && ~isempty(parameters.startup.simnibs_bin_path)
-            info = simnibs_install_info(char(parameters.startup.simnibs_bin_path));
-            candidates = {info.python};
-        end
-    else
-        candidates = { ...
-            fullfile(env_path, 'simnibs_env', 'bin',     'python'), ...
-            fullfile(env_path, 'simnibs_env', 'Scripts', 'python.exe'), ...
-            fullfile(env_path, 'python'), ...
-            fullfile(env_path, 'python.exe'), ...
-            fullfile(env_path, 'bin', 'python') ...
-        };
+    % Installer and conda layouts, in order of specificity (env_path empty: the
+    % interpreter charm of startup.simnibs_bin_path runs); see PLANTUS_PYTHON_CANDIDATES
+    simnibs_bin = '';
+    if isfield(parameters, 'startup') && isfield(parameters.startup, 'simnibs_bin_path') ...
+            && ~isempty(parameters.startup.simnibs_bin_path)
+        simnibs_bin = char(parameters.startup.simnibs_bin_path);
     end
+    candidates = plantus_python_candidates(env_path, simnibs_bin);
     python_bin = '';
     for i_cand = 1:numel(candidates)
         if isfile(candidates{i_cand})

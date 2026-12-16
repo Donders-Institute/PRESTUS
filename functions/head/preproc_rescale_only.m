@@ -2,7 +2,7 @@ function [rescaled_img, trans_pos_new, focus_pos_new, transformation_matrix, rot
     preproc_rescale_only(nii_image, nii_header, trans_pos_grid, focus_pos_grid, scale_factor, parameters)
 % PREPROC_RESCALE_ONLY  Rescale a 3D image to grid resolution without rotation
 %
-% Isotropically rescales a 3D image to the target grid resolution while
+% Rescales a 3D image to the target grid resolution (per axis) while
 % keeping the volume in its original (RAS+) orientation. Used as the
 % grid.mode='ras_plus' alternative to PREPROC_ALIGN_TO_FOCAL_AXIS, which
 % additionally rotates the volume to align the focal axis with z.
@@ -22,7 +22,8 @@ function [rescaled_img, trans_pos_new, focus_pos_new, transformation_matrix, rot
 %   nii_header     - NIfTI header struct (from niftiinfo)
 %   trans_pos_grid - [1x3] transducer position in voxel coordinates
 %   focus_pos_grid - [1x3] focus position in voxel coordinates
-%   scale_factor   - image scaling factor (T1_res / grid_res; 1 = no scaling)
+%   scale_factor   - voxel size / grid resolution, per axis (1x3, VOXEL_SCALE)
+%                    or one value for isotropic voxels; 1 = no scaling
 %   parameters     - (1,1) simulation parameters struct
 %
 % Output:
@@ -42,7 +43,7 @@ function [rescaled_img, trans_pos_new, focus_pos_new, transformation_matrix, rot
         nii_header     (1,1) struct
         trans_pos_grid (1,3) double
         focus_pos_grid (1,3) double
-        scale_factor   (1,1) double
+        scale_factor   (1,:) double {mustBeScaleVector}
         parameters     (1,1) struct
     end
 
@@ -87,7 +88,12 @@ function [rescaled_img, trans_pos_new, focus_pos_new, transformation_matrix, rot
         parameters.interpolation = 'linear';
     end
 
-    rescaled_img = affine_resample_3d(nii_image, transformation_matrix, newdims, parameters.interpolation, 0);
+    fill = 0;   % outside the input image; parameters.fill_value_override (NaN for the CT: outside its field of view)
+    if isfield(parameters, 'fill_value_override') && ~isempty(parameters.fill_value_override)
+        fill = parameters.fill_value_override;
+        if isnan(fill) && ~isfloat(nii_image), nii_image = single(nii_image); end
+    end
+    rescaled_img = affine_resample_3d(nii_image, transformation_matrix, newdims, parameters.interpolation, fill);
 
     %% Update transducer and focus positions
 
@@ -101,8 +107,14 @@ function [rescaled_img, trans_pos_new, focus_pos_new, transformation_matrix, rot
         trans_pos_grid, focus_pos_grid, parameters);
 
     rescaled_with_transducer_img = plot_t1_with_transducer(rescaled_img, ...
-        nii_header.PixelDimensions(1) / scale_factor, trans_pos_new, focus_pos_new, parameters);
+        nii_header.PixelDimensions(1) / scale_factor(1), trans_pos_new, focus_pos_new, parameters);
 
     montage_img = imtile({orig_with_transducer_img, rescaled_with_transducer_img}, ...
         'GridSize', [1 nan], 'BackgroundColor', [0.5 0.5 0.5]);
+end
+
+function mustBeScaleVector(s)
+    if ~any(numel(s) == [1 3])
+        error('PRESTUS:preproc:scale', 'scale_factor must be a scalar or a scale per axis (1x3).');
+    end
 end

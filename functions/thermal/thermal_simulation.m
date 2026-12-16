@@ -77,6 +77,8 @@ function [thermal_diff_obj, time_status_seq, results_heating] = thermal_simulati
 %     focal_planeCEM43     - CEM43 in focal plane [x, z, time] [min]
 %     CEM43_end            - CEM43 at the final recorded step [min]
 %     timeseries           - struct from THERMAL_UPDATE_TIMESERIES
+%                            (+ .points: T [steps+1 x points] at each transducer focus and
+%                            thermal.record_pos; .vox (grid), .names; THERMAL_PROBE_INDEX)
 %     CEM43_iso            - running max ISO CEM43 [min]
 %     focal_planeCEM43_iso - ISO CEM43 in focal plane [x, z, time] [min]
 %     CEM43_iso_end        - ISO CEM43 at the final recorded step [min]
@@ -393,7 +395,13 @@ prestus_progress('thermal', 0, 1, 'solver kWaveDiffusion');
 
 % initialize field temperature
 if strcmp(parameters.simulation.code_type, 'matlab_gpu') || strcmp(parameters.simulation.code_type, 'cpp_gpu')
-    thermal_diff_obj.T = gpuArray(thermal_diff_obj.T);
+    try   % first GPU allocation: a MATLAB GPU failure gets advice on another backend
+        thermal_diff_obj.T = gpuArray(thermal_diff_obj.T);
+    catch err
+        advice = matlab_gpu_advice(err.message);
+        if isempty(advice); rethrow(err); end
+        error('prestus:matlabGpu', '%s', advice);
+    end
 end
 T_max = thermal_diff_obj.T;
 
@@ -443,7 +451,7 @@ sched = thermal_schedule(parameters, n_src, src_opts{:});
 % factor, from the pd of the transducer whose windows it follows (THERMAL_RAMP_FACTORS)
 ramp_eta = thermal_ramp_factors(params_thermal, sched);
 % Partly overlapping pulses: the schedule's pairs must be the cache's (same
-% sources, COMBINE_ASYNC_INTENSITY), and ramped pulses are not modelled for them
+% sources, COMBINE_ASYNC_INTENSITY)
 ov = sched.overlap;
 K_ov = size(ov.pairs, 1);
 if K_ov > 0 || ~isempty(Q_cross)
@@ -459,10 +467,12 @@ if K_ov > 0 || ~isempty(Q_cross)
              'combine the fields again with this timing.'], mat2str(ov.pairs), ...
             mat2str(sensor_data.p_async_cross_pairs));
     end
-    if any(ramp_eta ~= 1)
-        error('thermal_simulation:rampOverlap', ...
-            ['Ramped pulses (timing.pulse_ramp_dur) that partly overlap at one frequency are not ' ...
-             'modelled: their interference depends on both envelopes. Remove the ramp or the overlap.']);
+    % Ramped pulses: each source's own heat carries its ramp factor (below); the
+    % interference heat carries cross_eta, the mean product of the two envelopes
+    % while both are on (THERMAL_OVERLAP_TERMS, already in ov.cos_w / ov.sin_w)
+    for kk = find(arrayfun(@(q) abs(q.cross_eta - 1) > 1e-12, ov.pulse(:)'))
+        fprintf('[thermal_simulation] Ramped overlap (sources %s): interference heat x %.3f\n', ...
+            mat2str(ov.pairs(kk, :)), ov.pulse(kk).cross_eta);
     end
 end
 for i = find(ramp_eta ~= 1)
@@ -558,6 +568,14 @@ for f = fieldnames(ts_masks)'
     end
 end
 timeseries = thermal_update_timeseries(parameters, ts_masks);
+% Temperature at each transducer's focus and at thermal.record_pos, every
+% step (the per-tissue series hold maxima, which can sit far from the targets)
+[probe_idx, probe_vox, probe_names] = thermal_probe_index(parameters, size(thermal_diff_obj.T), transf);
+if ~isempty(probe_idx)
+    timeseries.points.T     = reshape(gather(thermal_diff_obj.T(probe_idx)), 1, []);
+    timeseries.points.vox   = probe_vox;
+    timeseries.points.names = probe_names;
+end
 
 % Heat source for each set of source weights that is on together (computed once).
 % Weights are 1 for a source that is on; with thermal.pulse_model 'train_averaged'
@@ -586,20 +604,23 @@ for j = 1:size(patterns, 1)
 end
 clear Q_src Q_cross;
 
-% Train-averaged segments last seconds: step them at the diffusion time step
-% CFL * dx^2 / max diffusivity (CFL 0.1, as k-Plan's thermal solver)
+% Step limit inside pulse trains: the diffusion time step
+% dt_max = CFL * dx^2 / max diffusivity (CFL 0.1, as k-Plan's thermal solver).
+% Train-averaged trains are stepped at dt_max; pulse-resolved pulses and gaps
+% get at least ceil(dur / dt_max) steps (THERMAL_STEP_LIMIT).
+D = kwave_medium.thermal_conductivity ./ (kwave_medium.density .* kwave_medium.specific_heat);
+spacing = [kgrid.dx, kgrid.dy, kgrid.dz];
+dx = min(spacing(1:kgrid.dim));
+dt_max = 0.1 * dx^2 / double(gather(max(D(:))));
+n_before = sched.total_steps;
+sched = thermal_step_limit(sched, dt_max);
+total_thermal_steps = sched.total_steps;
 if strcmp(sched.pulse_model, 'train_averaged')
-    D = kwave_medium.thermal_conductivity ./ (kwave_medium.density .* kwave_medium.specific_heat);
-    spacing = [kgrid.dx, kgrid.dy, kgrid.dz];
-    dx = min(spacing(1:kgrid.dim));
-    dt_max = 0.1 * dx^2 / double(gather(max(D(:))));
-    avg = sched.fine;
-    sched.n_steps(avg) = max(1, ceil(sched.dur(avg) / dt_max));
-    sched.step_dur = sched.dur ./ sched.n_steps;
-    sched.total_steps = sum(sched.n_steps);
-    total_thermal_steps = sched.total_steps;
     fprintf('[thermal_simulation]   pulse model    : train_averaged (step %.3f s, %d steps)\n', ...
         dt_max, sched.total_steps);
+elseif sched.total_steps > n_before
+    fprintf(['[thermal_simulation]   pulse model    : pulse_resolved; pulses and gaps split into steps ' ...
+        'of at most %.3f s (%d steps, %d from the timing block)\n'], dt_max, sched.total_steps, n_before);
 end
 
 cur_timepoint = 1;
@@ -685,6 +706,9 @@ for seg_i = 1:n_seg
     CEM43_max     = max(CEM43_max,     CEM43_cur);
     CEM43_iso_max = max(CEM43_iso_max, CEM43_iso_cur);
     timeseries = thermal_update_timeseries(parameters, ts_masks, timeseries, T_cur, CEM43_cur, CEM43_iso_cur);
+    if ~isempty(probe_idx)
+        timeseries.points.T(end+1, :) = reshape(gather(T_cur(probe_idx)), 1, []);
+    end
     % Simulated time and the peak temperature so far (computed only when the line is printed)
     prestus_progress('thermal', seg_i, n_seg, @() sprintf('t=%.2fs Tmax=%.2fC', ...
         sched.t0(seg_i) + sched.dur(seg_i), gather(max(T_max(:)))));

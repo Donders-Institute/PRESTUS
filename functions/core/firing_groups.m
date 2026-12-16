@@ -9,7 +9,8 @@ function fg = firing_groups(parameters)
 %     same timing_offset_s and the same effective pulse timing (the timing
 %     block with transducer(i).timing applied: pd, pri, ptd, ptri, ptrd) form
 %     one group. Transducers whose windows overlap without being identical
-%     stay separate (THERMAL_SCHEDULE rejects that overlap at one frequency).
+%     stay separate; at one frequency, THERMAL_SCHEDULE adds their
+%     interference heat while both are on (THERMAL_OVERLAP_TERMS).
 %   - Coherent transducers at different frequencies (IS_SIMULTANEOUS_MULTIFREQ):
 %     one group of all transducers.
 %   - Otherwise every transducer is its own group.

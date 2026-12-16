@@ -54,6 +54,13 @@ if ~has_acoustic_fov
     return;
 end
 
+% The beam-axis sub-grid is 3-D; 2-D and axisymmetric runs (e.g. the free-water
+% baseline of a partial-FOV head run) are small already and keep their full grid.
+if numel(parameters.grid.dims) < 3
+    fprintf('[pipeline] Acoustic FOV crop skipped: %d-D grid.\n', numel(parameters.grid.dims));
+    return;
+end
+
 % jwave embeds its PML inside the domain. Expand the requested FOV by one
 % PML thickness on each side so the physical FOV occupies the non-PML region.
 % The thickness is resolved as jwave_wrapper does (resolve_jwave_pml_size,

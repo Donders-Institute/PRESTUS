@@ -34,11 +34,14 @@
 # the calibration workflow and are not reported as unknown.
 #
 # Field attributes:
-#   kind:        str | int | float | number | numbers | vec3 | flag | bool |
+#   kind:        str | int | float | number | numbers | vec3 | gridpos | flag | bool |
 #                tristate | dir | file | path | strlist | yaml
 #                (flag = 0/1 integer shown as a checkbox; numbers = scalar or
-#                row vector; yaml = free YAML text, e.g. int-or-'auto')
+#                row vector; gridpos = [x, y, z], or [x, z] on a 2D grid;
+#                yaml = free YAML text, e.g. int-or-'auto')
 #   choices:     allowed values (rendered as a drop-down)
+#   legacy_choices: values still accepted but not offered in the drop-down (shown
+#                only when a config already has one)
 #   unit:        display unit
 #   visible_if:  {key: <dotted path>, in: [values]}  (or not_in); a list of
 #                such conditions shows the field when all of them hold;
@@ -53,7 +56,7 @@ sections:
   compute:            {label: Compute device, icon: chip, sub: 'Where the solver runs: CPU, GPU, or compiled code.', virtual: true, doc: doc_kwave.md#solver-implementations-code_type}
   tx_geometry:        {label: Geometry, icon: elem_bowl, sub: 'Array type, frequency, and element layout.', virtual: true, doc: doc_transducer.md#transducer-fields}   # array type, frequency, element geometry (group: tx_geometry)
   tx_drive:           {label: Drive and steering, icon: steer_1d, sub: 'Target intensity, focal depth, element amplitudes and phases, and steering.', virtual: true, doc: doc_transducer.md#amplitude-and-phases}
-  coupling:           {label: Multi-transducer coupling, icon: coupling_coherent, sub: Whether several transducers add as pressure fields (coherent) or as intensities (async)., virtual: true, doc: doc_multitransducer.md#configuration}   # Sonication tab; only with several transducers (group: coupling)   # per-run drive: target ISPPA, amplitudes, phases, steering (group: tx_drive)   # the selected solvers' device fields (group: compute)
+  coupling:           {label: Stances and firing, icon: coupling_coherent, sub: Which transducer stances are on at the same time and whether they fire together or take turns; steps one after another., virtual: true, doc: doc_multitransducer.md#configuration}   # Sonication tab; only with several transducers (group: coupling)   # per-run drive: target ISPPA, amplitudes, phases, steering (group: tx_drive)   # the selected solvers' device fields (group: compute)
   path:               {label: Paths, icon: folder, sub: 'Where PRESTUS finds the anatomical images and segmentation, and where it writes results.', doc: doc_parameters_run.md#data-paths-path}
   startup:            {label: Environment, icon: wrench, sub: Locations of SimNIBS and the other external tools., doc: doc_parameters_run.md#environment-toolbox-paths-startup}
   io:                 {label: Input and output, icon: io, sub: 'Output naming, the optional outputs that are saved, and how existing outputs are reused.', doc: doc_outputs_reuse.md#overwrite-behaviour}
@@ -70,7 +73,7 @@ sections:
   segmentation:       {label: SimNIBS segmentation, icon: segmentation, sub: SimNIBS charm segmentation of the T1 (and T2 or UTE) into tissues., doc: doc_segmentation.md}
   headmodel:          {label: Segmentation refinement, icon: refine, sub: 'How the segmentation is cleaned up before simulation, e.g. how holes in the skull are filled.', doc: doc_head-model.md#from-segmentation-to-grid}
   head_smoothing:     {label: Smoothing, icon: smooth, sub: Smoothing of the tissue boundaries on the simulation grid., virtual: true, doc: doc_head-model.md#layer-mapping-and-smoothing}       # headmodel.smooth_* (group: head_smoothing)
-  grid_refinement:    {label: Head padding, icon: pad, sub: Margin around the head and CSF expansion before the grid is cropped., virtual: true, doc: doc_head-model.md#cropping}  # headmodel.csf_expansion, head_pad_mm
+  grid_refinement:    {label: Head crop, icon: pad, sub: Head region the grid is cropped to, and padding around it., virtual: true, doc: doc_head-model.md#cropping}  # headmodel.crop_region, skull_base_margin_mm, csf_expansion, head_pad_mm
   pct:                {label: CT-based skull mapping, icon: ct, sub: Subject-specific skull properties from a measured CT or a pseudo-CT made from a UTE image., doc: doc_pseudoCT.md}
   layers:             {label: Tissue layers, icon: layers, sub: Which SimNIBS labels make up each simulated tissue., advanced: true, locked: true, lock_note: 'These map the SimNIBS charm labels onto the simulated tissues (skin, skull, brain, …). The defaults match charm''s labels; change them only for a different segmentation or a phantom, and report the mapping you used.', doc: doc_head-model.md#layer-mapping-and-smoothing}   # the SimNIBS charm labels per tissue
   timing:             {label: Sonication protocol, icon: pulse, sub: 'Pulse duration, repetition, and the length of the sonication.', doc: doc_simulations-thermal.md#protocol-timing}
@@ -139,11 +142,11 @@ fields:
   path.transducer_library: {kind: dir}
   path.localite*: {kind: dir}
   path.localite_t1_pattern: {kind: str, visible_if: {key: placement.mode, in: [localite]}}
-  # Localite folders: read by placement.mode 'localite'; the export folder is written by heuristic placement
+  # Localite folders: read by placement.mode 'localite'; the export folder is written by placement.save_localite_t1 and heuristic placement
   path.localite_raw: {visible_if: {key: placement.mode, in: [localite]}}
   path.localite_post: {visible_if: {key: placement.mode, in: [localite]}}
   path.localite_t1: {visible_if: {key: placement.mode, in: [localite]}}
-  path.localite_export: {visible_if: {key: placement.mode, in: [heuristic]}}
+  path.localite_export: {visible_if: {any_of: [{key: placement.mode, in: [heuristic]}, {key: placement.save_localite_t1, in: [1, true]}]}}
   path.localite: {visible_if: {key: placement.mode, in: [localite, heuristic]}}
   path.pct: {kind: dir, visible_if: [{key: pct.enabled, in: [1, true]}, {key: path.ct_pattern, in: ['', null]}]}
   path.ct_pattern: {kind: str, visible_if: [{key: simulation.medium, in: [layered]}, {key: pct.enabled, in: [1, true]}]}
@@ -178,6 +181,7 @@ fields:
   # Scheduler settings only when a run is submitted: 'slurm'/'qsub', or 'auto' on a computer
   # with sbatch/qsub or an SSH submission host (__scheduler, set by the main window)
   hpc.*: {visible_if: {any_of: [{key: platform, in: [slurm, qsub]}, [{key: platform, in: [auto]}, {key: __scheduler, in: [true]}]]}}
+  hpc.auto_*: {visible_if: [{any_of: [{key: platform, in: [slurm, qsub]}, [{key: platform, in: [auto]}, {key: __scheduler, in: [true]}]]}, {key: hpc.cores, in: [auto]}]}
   hpc.posthoc_water_*: {visible_if: [{any_of: [{key: platform, in: [slurm, qsub]}, [{key: platform, in: [auto]}, {key: __scheduler, in: [true]}]]}, {key: modules.run_posthoc_water_sims, in: [1, true]}, {key: simulation.medium, in: [layered, phantom]}]}
   snellius: {visible_if: {key: hpc.name, in: [snellius]}}
 
@@ -194,8 +198,8 @@ fields:
   transducer.type: {kind: str, choices: [annular, matrix]}
   transducer.freq_hz: {kind: number, unit: Hz}
   transducer.target_isppa_wcm2: {kind: numbers, unit: W/cm²}
-  transducer.trans_pos: {kind: vec3, group: placement}
-  transducer.focus_pos: {kind: vec3, group: placement}
+  transducer.trans_pos: {kind: gridpos, group: placement}
+  transducer.focus_pos: {kind: gridpos, group: placement}
   transducer.focal_distance_ep: {kind: number, unit: mm, group: tx_drive, group_first: true}
   transducer.focal_distance_bowl: {kind: number, unit: mm, group: tx_drive, advanced: true}
   transducer.focal_distance_offset: {kind: number, unit: mm, derived: true, group: tx_drive, advanced: true}
@@ -249,6 +253,7 @@ fields:
   placement.mode: {choices: [manual, localite, heuristic, mni, plantus, tus_entry]}
   placement.reuse: {choices: [auto, always, never]}
   placement.skin_gap_mm: {unit: mm}
+  placement.save_localite_t1: {kind: bool}
   placement.manual: {visible_if: {key: placement.mode, in: [manual]}}
   placement.manual.coordinate_space: {choices: [voxel, ras, mni]}
   placement.localite: {visible_if: {key: placement.mode, in: [localite]}}
@@ -264,10 +269,9 @@ fields:
   placement.heuristic.*: {kind: number}
   placement.heuristic.mni_target_mm: {kind: vec3, unit: MNI mm}
   placement.heuristic.target_name: {kind: str}
-  placement.heuristic.save_localite_t1: {kind: bool}
-  placement.heuristic.left_ear_center: {kind: vec3, unit: voxels}
-  placement.heuristic.right_ear_center: {kind: vec3, unit: voxels}
-  placement.heuristic.ear_radius: {unit: mm}
+  placement.ears.posterior_shift_mm: {unit: mm}
+  placement.ears.search_radius_mm: {unit: mm}
+  placement.ears.opening_radius_mm: {unit: mm}
   placement.heuristic.dist_close: {unit: mm}
   placement.mni: {visible_if: {key: placement.mode, in: [mni]}}
   placement.mni.trans_pos_mm: {kind: vec3, unit: MNI mm}
@@ -289,6 +293,8 @@ fields:
   placement.plantus.avoid_electrodes_cap:
     kind: str
     help: "SimNIBS cap in m2m eeg_positions/: EEG10-10_UI_Jurak_2007, EEG10-10_Cutini_2011, EEG10-10_Neuroelectrics, EEG10-20_Okamoto_2004, EEG10-20_extended_SPM12 or easycap_BC_TMS64_X21."
+  placement.plantus.hemisphere: {choices: ['', target, left, right]}
+  placement.plantus.hemisphere_margin_mm: {visible_if: {key: placement.plantus.hemisphere, in: [target, left, right]}}
 
   # ── Grid ─────────────────────────────────────────────────────────────
   grid.resolution_mm: {unit: mm}
@@ -299,6 +305,7 @@ fields:
   grid.axisymmetric: {kind: flag}
   grid.axisymmetric_output: {choices: [auto, 2d, 3d], visible_if: {key: grid.axisymmetric, in: [1, true]}}
   grid.mode: {choices: [focal_axis, transducer_axis, ras_plus]}
+  grid.fft_sizing: {choices: [joint, separate]}
   grid.focal_axis_min_norm: {visible_if: [{key: __n_transducers, not_in: [0, 1, 2]}, {key: grid.mode, in: [focal_axis]}]}
 
   # Head-model sections apply only to media built from a segmentation
@@ -312,7 +319,10 @@ fields:
   segmentation.settings_file: {kind: file}
   segmentation.deface: {kind: flag}
 
-  headmodel.csf_expansion: {unit: mm, group: grid_refinement, group_first: true}
+  headmodel.crop_region: {choices: [skin, csf_expansion], group: grid_refinement, group_first: true}
+  headmodel.brain_margin_mm: {unit: mm, group: grid_refinement, visible_if: {key: headmodel.crop_region, in: [skin]}}
+  headmodel.skull_base_margin_mm: {kind: number, unit: mm, group: grid_refinement, visible_if: {key: headmodel.crop_region, in: [skin]}}
+  headmodel.csf_expansion: {unit: mm, group: grid_refinement, visible_if: {key: headmodel.crop_region, in: [csf_expansion]}}
   headmodel.head_pad_mm: {unit: mm, group: grid_refinement}
   headmodel.smooth_method: {choices: [gaussian, box, 'off'], group: head_smoothing, group_first: true}
   headmodel.smooth_threshold_*: {visible_if: {key: headmodel.smooth_method, not_in: ['off']}, group: head_smoothing}
@@ -321,11 +331,13 @@ fields:
   headmodel.skull_fill_method: {choices: [rubberwrap, imclose, 'off']}
   headmodel.skull_wrap_radius_mm: {unit: mm, visible_if: {key: headmodel.skull_fill_method, in: [rubberwrap]}}
   headmodel.skull_wrap_visualize: {kind: flag, visible_if: {key: headmodel.skull_fill_method, in: [rubberwrap]}}
+  headmodel.fill_enclosed_water: {kind: flag, advanced: true}
   headmodel.air_cavities.source: {choices: [none, simnibs, segmentation, hu]}
   headmodel.air_cavities.simnibs_labels: {kind: yaml, visible_if: {key: headmodel.air_cavities.source, in: [simnibs]}}
   headmodel.air_cavities.labels: {kind: yaml, visible_if: {key: headmodel.air_cavities.source, in: [segmentation]}}
   headmodel.air_cavities.hu_window: {kind: numbers, unit: HU, visible_if: {key: headmodel.air_cavities.source, in: [hu]}}
   headmodel.air_cavities.keep_boundary: {kind: bool, visible_if: {key: headmodel.air_cavities.source, in: [hu]}}
+  headmodel.air_cavities.model: {choices: [none, pressure_off], visible_if: {key: headmodel.air_cavities.source, not_in: [none]}}
   headmodel.air_cavities.warn_db: {kind: number, unit: dB, visible_if: {key: headmodel.air_cavities.source, not_in: [none]}}
   headmodel.air_cavities.warn_beam_fraction: {kind: number, min: 0, max: 1, visible_if: {key: headmodel.air_cavities.source, not_in: [none]}}
 
@@ -333,7 +345,15 @@ fields:
   # The mapping settings apply only with pct.enabled
   # Pseudo-CT generation (UTE → HU) applies only without a measured CT (path.ct_pattern)
   pct.debug: {kind: flag, visible_if: [{key: pct.enabled, in: [1, true]}, {key: path.ct_pattern, in: ['', null]}]}
-  pct.skull_mapping: {choices: [miscouridou, carpino, wiesinger, treeby, kosciessa, custom], visible_if: [{key: pct.enabled, in: [1, true]}, {key: path.ct_pattern, in: ['', null]}]}
+  pct.ute_sequence: {choices: [auto, petra, zte], visible_if: [{key: pct.enabled, in: [1, true]}, {key: path.ct_pattern, in: ['', null]}]}
+  pct.skull_mapping: {choices: ['', miscouridou, cph2025, wiesinger, treeby, custom], legacy_choices: [carpino, kosciessa], visible_if: [{key: pct.enabled, in: [1, true]}, {key: path.ct_pattern, in: ['', null]}]}
+  pct.ute_invert: {kind: tristate, visible_if: [{key: pct.enabled, in: [1, true]}, {key: path.ct_pattern, in: ['', null]}], advanced: true}
+  pct.ute_normalisation: {choices: ['', soft_tissue_peak, head_histogram_peak, image_histogram_peaks, brain_percentile], visible_if: [{key: pct.enabled, in: [1, true]}, {key: path.ct_pattern, in: ['', null]}], advanced: true}
+  pct.ute_normalisation_percentile: {min: 0, max: 100, visible_if: [{key: pct.enabled, in: [1, true]}, {key: path.ct_pattern, in: ['', null]}, {key: pct.ute_normalisation, in: [brain_percentile]}], advanced: true}
+  pct.air_touching_bone: {choices: [air, bone], visible_if: [{key: pct.enabled, in: [1, true]}, {key: path.ct_pattern, in: ['', null]}], advanced: true}
+  pct.bone_floor: {kind: flag, visible_if: [{key: pct.enabled, in: [1, true]}, {key: path.ct_pattern, in: ['', null]}], advanced: true}
+  pct.smoothing_sigma_mm: {min: 0, visible_if: [{key: pct.enabled, in: [1, true]}, {key: path.ct_pattern, in: ['', null]}], advanced: true}
+  pct.ute_peak_distance: {min: 0, visible_if: [{key: pct.enabled, in: [1, true]}, {key: path.ct_pattern, in: ['', null]}, {key: pct.ute_normalisation, in: [image_histogram_peaks]}], advanced: true}
   pct.custom_*: {visible_if: [{key: pct.enabled, in: [1, true]}, {key: path.ct_pattern, in: ['', null]}, {key: pct.skull_mapping, in: [custom]}]}
   pct.mapping_density: {choices: [k-plan, k-wave, marsac, marsac-babelbrain, aubry, air-tissue, none], visible_if: {key: pct.enabled, in: [1, true]}}
   pct.density_calibration: {visible_if: [{key: pct.enabled, in: [1, true]}, {key: pct.mapping_density, in: [k-plan]}]}
@@ -344,12 +364,14 @@ fields:
   pct.hu_reference_layers: {visible_if: {key: pct.enabled, in: [1, true]}, advanced: true}
   pct.hu_reference_percentile: {visible_if: {key: pct.enabled, in: [1, true]}, advanced: true}
   pct.hu_reference_resolution_mm: {visible_if: {key: pct.enabled, in: [1, true]}, advanced: true}
-  pct.bone_source: {choices: [segmentation, hu, mask], visible_if: {key: pct.enabled, in: [1, true]}, advanced: true}
-  pct.bone_hu_threshold: {visible_if: [{key: pct.enabled, in: [1, true]}, {key: pct.bone_source, in: [hu, mask]}], advanced: true}
-  pct.bone_median_mm: {visible_if: [{key: pct.enabled, in: [1, true]}, {key: pct.bone_source, in: [hu, mask]}], advanced: true}
-  pct.bone_open_mm: {visible_if: [{key: pct.enabled, in: [1, true]}, {key: pct.bone_source, in: [hu, mask]}], advanced: true}
-  pct.bone_close_mm: {visible_if: [{key: pct.enabled, in: [1, true]}, {key: pct.bone_source, in: [hu, mask]}], advanced: true}
-  pct.bone_soft_layer: {visible_if: [{key: pct.enabled, in: [1, true]}, {key: pct.bone_source, in: [hu, mask]}], advanced: true}
+  pct.bone_source: {choices: [segmentation, segmentation_bone, hu, mask], visible_if: {key: pct.enabled, in: [1, true]}, advanced: true}
+  pct.bone_hu_threshold: {visible_if: [{key: pct.enabled, in: [1, true]}, {key: pct.bone_source, in: [hu, mask, segmentation_bone]}], advanced: true}
+  pct.bone_low_hu: {choices: [floor, soft], visible_if: [{key: pct.enabled, in: [1, true]}, {key: pct.bone_source, in: [mask, segmentation_bone]}], advanced: true}
+  pct.bone_median_mm: {visible_if: [{key: pct.enabled, in: [1, true]}, {key: pct.bone_source, in: [hu, mask, segmentation_bone]}], advanced: true}
+  pct.bone_open_mm: {visible_if: [{key: pct.enabled, in: [1, true]}, {key: pct.bone_source, in: [hu, mask, segmentation_bone]}], advanced: true}
+  pct.bone_close_mm: {visible_if: [{key: pct.enabled, in: [1, true]}, {key: pct.bone_source, in: [hu, mask, segmentation_bone]}], advanced: true}
+  pct.bone_fill_cavity_ml: {unit: mL, min: 0, visible_if: [{key: pct.enabled, in: [1, true]}, {key: pct.bone_source, in: [hu, mask, segmentation_bone]}], advanced: true}
+  pct.bone_soft_layer: {visible_if: [{key: pct.enabled, in: [1, true]}, {key: pct.bone_source, in: [hu, mask, segmentation_bone]}], advanced: true}
   pct.soft_hu_threshold: {visible_if: {key: pct.enabled, in: [1, true]}, advanced: true}
 
   layers.*: {kind: numbers}
@@ -531,9 +553,13 @@ deprecated:
   calibration.seed: {use: calibration.opt_seed, kind: rename, since: v0.6.0}
   calibration.addEPdistance: {use: calibration.add_FDO, kind: rename, since: v0.6.0}
   placement.plantus.additional_offset_mm: {use: placement.skin_gap_mm, kind: rename, since: v0.7.0}
+  placement.heuristic.save_localite_t1: {use: placement.save_localite_t1, kind: rename, since: v0.7.0}
   calibration.weights: {use: calibration.opt_weights, kind: convert, convert: calibration_weights, since: v0.6.0, note: "the meaning is inverted (now 0 = uniform, w >= 1 = Gaussian with SD = centre/w); set calibration.opt_weights"}
   calibration.path_input_phase: {use: [], kind: removed, since: v0.7.0, note: "no longer read"}
   calibration.submit_medium: {use: [], kind: removed, since: v0.6.0, note: "calibration runs use platform"}
+  placement.heuristic.ear_radius: {use: [], kind: removed, since: v0.7.0, note: "the outer ear is found from the SimNIBS fiducials: placement.ears.avoid_in_heuristic"}
+  placement.heuristic.left_ear_center: {use: [], kind: removed, since: v0.7.0, note: "the outer ear is found from the SimNIBS fiducials: placement.ears.avoid_in_heuristic"}
+  placement.heuristic.right_ear_center: {use: [], kind: removed, since: v0.7.0, note: "the outer ear is found from the SimNIBS fiducials: placement.ears.avoid_in_heuristic"}
   calibration.save_in_calibration_folder: {use: [], kind: removed, since: v0.7.0, note: "outputs go to calibration.path_output, path_output_profiles, and library_path"}
   calibration.interpolateToEP: {use: [], kind: removed, since: v0.6.0, note: "v0.5.0 overwrote it before use, so it had no effect"}
   calibration.fit_velocity_to_intensity: {use: [], kind: removed, since: v0.6.1, note: "the drive scales with sqrt(ISPPA)"}
@@ -593,12 +619,17 @@ extra:
     kind: bool
     default: []
     help: BabelBrain narrow-beam domain (saves compute; the pre-focal field is not emitted). Ignored when grid.acoustic_fov_length_mm is set.
+  fit_alpha_power:
+    kind: number
+    default: []
+    advanced: true
+    help: "k-Wave attenuation law: [] or 1 refits every tissue's attenuation to alpha_power 2 at the drive frequency (medium_setup); 0 keeps each tissue's own alpha_power (e.g. one power law for all tissues in a tool emulation)."
   transducer.timing_offset_s:
     kind: number
     default: []
     unit: s
     visible_if: [{key: __n_transducers, not_in: [0, 1]}, {key: simulation.transducer_coupling, in: [async]}, {key: timing.async_schedule, in: [custom]}]
-    help: "Async 'custom' schedule: delay of this transducer's first pulse [s]. Empty = 0."
+    help: "Async 'custom' schedule: delay of this transducer's first pulse [s]. Set by Sonication › Stances and firing. Left out of transducer 2 or later, it is transducer 1's delay (PRESTUS merge rule); empty ([]) = 0."
   transducer.timing.pd:
     kind: number
     default: []
@@ -649,10 +680,11 @@ extra:
     help: "Rise (= fall) duration of the amplitude ramp at the start and end of each pulse [s]; 0 = rectangular pulse. Scales the pulse-average intensity (Ipa = factor × Itp), the heat of every pulse, and the emitted power behind TIC by the same factor; needs 2 × ramp ≤ PD."
   timing.pulse_ramp_shape:
     kind: str
-    default: linear
+    default: tukey
     choices: [linear, tukey]
     unit: ''              # not a duration (timing.* defaults to s)
-    help: "Shape of the pulse ramp: 'linear' or 'tukey' (raised cosine)."
+    visible_if: {key: timing.pulse_ramp_dur, not_in: [0, 0.0, '', null, []]}   # shown with a ramp only
+    help: "Shape of the pulse ramp: 'tukey' (raised cosine, default) or 'linear'. Used only when timing.pulse_ramp_dur > 0."
   transducer.annular.elem_phase_rad:
     kind: numbers
     default: []
@@ -700,16 +732,19 @@ extra:
     kind: yaml
     default: []
     unit: mm
-    help: Lateral diameter of the beam-axis-aligned acoustic sub-grid; 'auto' = outermost element diameter.
+    help: Lateral diameter of the beam-axis-aligned acoustic sub-grid; 'auto' = outermost element diameter + 4 grid voxels per side. Empty (this or the length) = no sub-grid, the whole head.
+    visible_if: {key: __acoustic_fov, in: [partial, incomplete]}    # Whole head / Partial FOV selector (fov.py)
   grid.acoustic_fov_length_mm:
     kind: yaml
     default: []
     unit: mm
-    help: Axial length of the acoustic sub-grid; 'auto' = focal depth + z_beyond_focus_mm.
+    help: Axial length of the acoustic sub-grid; 'auto' = bowl apex to focus + z_beyond_focus_mm. Empty (this or the diameter) = no sub-grid, the whole head.
+    visible_if: {key: __acoustic_fov, in: [partial, incomplete]}
   grid.thermal_use_acoustic_fov:
     kind: flag
     default: 0
     help: Run the thermal simulation within the acoustic FOV as well (faster, less accurate cooling boundary).
+    visible_if: {key: __acoustic_fov, in: [partial]}
   grid.thermal_resolution_mm:
     kind: number
     default: []
@@ -942,6 +977,7 @@ docs:
   placement.mode: doc_placement.md#choosing-a-placement-mode
   placement.manual*: doc_placement_manual.md#entering-coordinates
   placement.heuristic*: doc_placement_heuristic.md
+  placement.save_localite_t1: doc_placement.md#localite-planning-image
   placement.mni*: doc_placement_mni.md#how-a-position-is-resolved
   placement.localite*: doc_placement_neuronav_coordinates.md
   placement.plantus*: doc_placement_plantus.md#running-plantus
@@ -998,7 +1034,7 @@ display:
   path.localite_post: {label: Ingested Localite markers, group: placement}
   path.localite_t1: {label: Localite planning T1 folder, group: placement, advanced: true}
   path.localite_t1_pattern: {label: Localite planning T1 pattern, group: placement, advanced: true}
-  path.localite_export: {label: Localite export folder, group: placement, advanced: true}
+  path.localite_export: {label: Localite export folder, group: placement, help: "Files to import into Localite: the planning T1 and positions (Write Localite planning image) and the heuristic position table; per subject in sub-XXX/."}
   path.localite: {label: Localite folder (deprecated), group: placement, advanced: true}
   path.pct: {label: Pseudo-CT output folder, advanced: true, group: pct}
   path.ct_pattern: {label: Measured CT file pattern (empty = pseudo-CT from UTE), group: pct, group_first: true}
@@ -1125,6 +1161,7 @@ display:
   placement.report: {label: Write placement report}
   placement.export_formats: {label: Export poses for, help: "Also write the placed poses for other tools: 'brainsight', 'slicer', 'kplan'."}
   placement.reuse: {label: Reuse recorded placement run}
+  placement.save_localite_t1: {label: Write Localite planning image, help: "Write a Localite planning T1 (header without rotation) and, after placement, the transducer and focus positions in its coordinates, to the Localite export folder. Any placement method."}
   placement.skin_gap_mm: {label: Gap to the scalp, help: "Gap between scalp and transducer exit plane along the beam axis (e.g. a gel pad); heuristic, MNI, PlanTUS, and TUS_entry placement."}
   placement.manual: {label: Manual coordinates}
   placement.manual.coordinate_space: {label: Coordinate space of the positions}
@@ -1146,15 +1183,17 @@ display:
   placement.heuristic.mni_target_mm: {label: Target (MNI), advanced: false}
   placement.heuristic.target_name: {label: Target name, advanced: false}
   placement.heuristic.dist_close: {label: Minimum distance to target, help: Minimum allowed transducer-to-target distance of candidate positions.}
-  placement.heuristic.ear_radius: {label: Ear exclusion radius, help: Candidate positions within this radius of the ear centres are excluded.}
-  placement.heuristic.left_ear_center: {label: Left ear centre, help: Voxel position of the left ear centre (empty = estimated).}
-  placement.heuristic.right_ear_center: {label: Right ear centre, help: Voxel position of the right ear centre (empty = estimated).}
-  placement.heuristic.save_localite_t1: {label: Save Localite-aligned T1}
+  placement.ears.ignore_in_clearance: {label: Ignore the outer ear in the clearance check, help: "The outer ear folds under a transducer, so the run does not stop when only the ear lies behind the exit plane."}
+  placement.ears.avoid_in_heuristic: {label: Avoid the outer ear, help: Heuristic placement drops candidate positions whose transducer would cover the outer ear.}
+  placement.ears.posterior_shift_mm: {label: Ear point shift, help: "The ear point is the SimNIBS preauricular fiducial (LPA, RPA) moved this far towards posterior, as in PlanTUS."}
+  placement.ears.search_radius_mm: {label: Ear search radius, help: Skin within this distance of an ear point can count as outer ear.}
+  placement.ears.opening_radius_mm: {label: Ear opening radius, help: "Skin thinner than this ball's diameter that sticks out of the head counts as outer ear."}
   placement.heuristic.criterion_intersection: {label: Max. beam intersection criterion, help: Maximum fraction of the beam path that may intersect excluded tissue.}
   placement.heuristic.criterion_skin_mean: {label: Skin mean criterion, help: Limit on the mean skin value along the beam entry (empty = no limit).}
   placement.heuristic.criterion_skull_mean: {label: Skull mean criterion, help: Limit on the mean skull value along the beam path (empty = no limit).}
   placement.heuristic.criterion_skin_var: {label: Skin variance criterion, help: Limit on the skin variance at the entry (empty = no limit).}
   placement.heuristic.criterion_skull_var: {label: Skull variance criterion, help: Limit on the skull variance along the beam path (empty = no limit).}
+  placement.heuristic.criterion_air: {label: Max. air on beam path (experimental), help: 'Experimental, not validated. Largest share of a beam cross-section, between the exit plane and the target (approximated by a cone), that may lie in internal air (sinuses, nasal cavity, mastoid cells), for example 0.1. Air from headmodel.air_cavities. Empty = off (default).'}
   placement.heuristic.expand_step: {label: Search sphere expansion step, help: Relative growth of the search sphere per iteration.}
   placement.mni: {label: MNI coordinates}
   placement.mni.trans_pos_mm: {label: Transducer entry (MNI)}
@@ -1169,6 +1208,8 @@ display:
   placement.plantus.max_angle_deg: {label: Max. tilt angle, advanced: true}
   placement.plantus.mask_radius_mm: {label: Target mask radius, advanced: true}
   placement.plantus.skin_smoothing_iterations: {label: Skin smoothing passes, advanced: true}
+  placement.plantus.hemisphere: {label: Transducer hemisphere, help: "Keep the transducer on one side of the midline (plane from the SimNIBS fiducials). 'Target side' stops for targets within 3 mm of the midline: name the side there."}
+  placement.plantus.hemisphere_margin_mm: {label: Min. distance from midline, advanced: true}
   placement.heuristic.candidate: {label: Chosen candidate, advanced: true, help: "Set on the Heuristic page (Place here): this candidate (idx in tpars_sub-XXX_<target>.csv) is placed as it is, instead of the heuristic's criteria. [] lets the heuristic choose."}
   placement.plantus.vertex: {label: Chosen skin vertex, advanced: true, help: "Set on the PlanTUS page (Place here): this vertex of the earlier run's maps is placed without recomputing them. [] computes the maps and places the optimum."}
   placement.plantus.weight_*: {advanced: true}
@@ -1211,6 +1252,7 @@ display:
   grid.source_cfl: {label: CFL number}
   grid.source_limit_fraction: {label: Time-step stability fraction}
   grid.max_expand: {label: Max. grid expansion (FFT speed)}
+  grid.fft_sizing: {label: FFT grid sizing, advanced: true}
   grid.use_kWaveArray: {label: Use kWaveArray source}
   grid.axisymmetric: {label: Axisymmetric (2-D) simulation}
   grid.axisymmetric_output: {label: Axisymmetric output form}
@@ -1311,18 +1353,22 @@ display:
   transducer.matrix.matrix_shape.extract_from_file.ROC_projection: {label: "Projection"}
   transducer.matrix.matrix_shape.extract_from_file.ROC_projection.new_ROC_mm: {label: "New radius of curvature"}
   headmodel.csf_expansion: {label: "CSF mask expansion"}
+  headmodel.crop_region: {label: "Crop to"}
+  headmodel.brain_margin_mm: {label: "Margin beyond grey matter"}
+  headmodel.skull_base_margin_mm: {label: "Cut below skull base"}
   headmodel.smooth_method: {label: "Smoothing filter"}
   headmodel.smooth_threshold_skull: {label: "Skull mask threshold"}
   headmodel.smooth_threshold_other: {label: "Other tissue mask threshold"}
   headmodel.skull_fill_method: {label: "Skull hole filling"}
   headmodel.skull_wrap_radius_mm: {label: "Rubber-wrap radius"}
   headmodel.reuse_across_placements: {label: "Reuse the head model across placements"}
-  headmodel.air_cavities: {label: "Air-cavity check"}
+  headmodel.air_cavities: {label: "Air-cavity check (experimental)"}
   headmodel.air_cavities.source: {label: "Air cavities from"}
   headmodel.air_cavities.simnibs_labels: {label: "Charm air labels", advanced: true}
   headmodel.air_cavities.labels: {label: "Air-cavity labels"}
   headmodel.air_cavities.hu_window: {label: "Air HU window", advanced: true}
   headmodel.air_cavities.keep_boundary: {label: "Keep air at the grid edge", advanced: true}
+  headmodel.air_cavities.model: {label: "Simulate air (experimental)", help: "Experimental. none: air is filled like water and only reported. pressure_off: the pressure in air is held at zero, so the field includes its reflection (k-Wave runs the transducer as a velocity source; jwave needs the conservative Helmholtz solver)."}
   headmodel.air_cavities.warn_db: {label: "Warn above (re brain peak)", advanced: true}
   headmodel.air_cavities.warn_beam_fraction: {label: "Warn above beam share", advanced: true}
   pct.enabled: {label: "Use CT-based skull mapping"}
@@ -1440,13 +1486,18 @@ choice_labels:
   placement.reuse: {auto: Auto, always: Always, never: Never}
   placement.manual.coordinate_space: {voxel: Voxel indices, ras: Subject RAS (mm), mni: MNI (mm)}
   placement.plantus.interactive: {0: Take the optimum, 1: Choose in Workbench}
+  placement.plantus.hemisphere: {'': No restriction, target: Target side, left: Left, right: Right}
   grid.mode: {focal_axis: Focal axis, transducer_axis: Transducer axis, ras_plus: RAS+ (no rotation)}
+  grid.fft_sizing: {joint: Grid and PML together, separate: 'Grid, then PML (earlier)'}
+  headmodel.crop_region: {skin: Outer skin, csf_expansion: CSF expansion (earlier)}
   grid.axisymmetric_output: {auto: Auto, '2d': 2D plane, '3d': 3D volume}
   grid.water_baseline_grid: {beam: Beam box, full: Full grid}
   headmodel.smooth_method: {gaussian: Gaussian, box: Box, 'off': 'Off'}
   headmodel.skull_fill_method: {rubberwrap: Rubber wrap, imclose: Morphological closing, 'off': 'Off'}
   headmodel.air_cavities.source: {none: 'Off', simnibs: SimNIBS air label, segmentation: Segmentation labels, hu: CT HU window}
-  pct.skull_mapping: {miscouridou: Miscouridou, carpino: Carpino (deprecated), wiesinger: Wiesinger, treeby: Treeby, kosciessa: Kosciessa, custom: Custom}
+  pct.ute_sequence: {auto: Auto (from the UTE image), petra: PETRA, zte: ZTE}
+  pct.ute_normalisation: {'': By UTE sequence, soft_tissue_peak: Soft-tissue peak, head_histogram_peak: Head histogram peak, image_histogram_peaks: Image histogram peaks, brain_percentile: Brain percentile}
+  pct.skull_mapping: {'': By UTE sequence, miscouridou: Miscouridou, cph2025: CPH 2025, carpino: Carpino (deprecated), wiesinger: Wiesinger, treeby: Treeby, kosciessa: Kosciessa (fitted per subject), custom: Custom}
   pct.mapping_density: {k-plan: k-Plan, k-wave: k-Wave, marsac: Marsac, marsac-babelbrain: Marsac (BabelBrain), aubry: Aubry, air-tissue: Air/tissue, none: None}
   pct.mapping_soundspeed: {k-plan: k-Plan, marsac: Marsac, aubry: Aubry, webb: Webb, pichardo: Pichardo, mcdannold: McDannold, none: None}
   pct.mapping_attenuation: {k-plan: k-Plan, mueller: Mueller, aubry: Aubry, webb: Webb, pichardo: Pichardo, mcdannold: McDannold, none: None}
@@ -1457,6 +1508,7 @@ choice_labels:
   simulation.uncertainty_fov: {config: As configured, partial: "Partial FOV (rescaled, experimental)"}
   time_reversal.pose_workflow.rank_by: {target_intensity: Target intensity, focus_error: Focus error}
   jwave.solver: {helmholtz: Helmholtz (frequency domain), pseudo_spectral: Pseudo-spectral (time domain), finite_differences: Finite differences (time domain)}
+  headmodel.air_cavities.model: {none: Report only (filled like water), pressure_off: Pressure release (p = 0 in air)}
   elastic.shear_mapping: {pichardo: Pichardo et al. 2017, 'off': Off (fluid skull)}
   elastic.long_attenuation: {elastic: Elastic model, medium: Fluid medium}
   babelbrain.computing_backend: {auto: Auto, cuda: CUDA, opencl: OpenCL, metal: Metal, cpu: CPU}
@@ -1522,6 +1574,10 @@ tuning:
   grid.resolution_mm: [speed, accuracy, memory]
   grid.pml_size: [speed]
   grid.max_expand: [speed]
+  grid.fft_sizing: [speed, memory]
+  headmodel.crop_region: [speed, memory]
+  headmodel.brain_margin_mm: [speed, memory]
+  headmodel.skull_base_margin_mm: [speed, memory]
   grid.source_ppw: [speed, accuracy]
   grid.source_cfl: [speed, accuracy]
   grid.source_limit_fraction: [speed, accuracy]

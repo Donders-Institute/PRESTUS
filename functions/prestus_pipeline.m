@@ -76,6 +76,9 @@ function [parameters] = prestus_pipeline(parameters, options, legacy_options)
     % Stop before any computation if a tool a requested stage needs is missing
     % (SimNIBS binaries, k-Wave binary, GPU, JVM).
     check_tool_availability(parameters);
+    % ... and on settings that a later stage would reject (thermal timing,
+    % ISPPA baseline, output folder).
+    check_run_settings(parameters);
 
     % ====================================================================
     %% TELEMETRY  (opt-in, fully anonymous)
@@ -133,6 +136,9 @@ function [parameters] = prestus_pipeline(parameters, options, legacy_options)
             ov = {'OverlapGroups', parameters.async_combine.overlap_groups, ...
                   'OverlapFreqs', parameters.async_combine.overlap_freqs(:), ...
                   'OverlapThetas', parameters.async_combine.overlap_thetas};
+            if isfield(parameters.async_combine, 'overlap_weights') && ~isempty(parameters.async_combine.overlap_weights)
+                ov = [ov, {'OverlapWeights', parameters.async_combine.overlap_weights}];
+            end
         end
         combine_async_intensity( ...
             parameters.async_combine.files_in, ...
@@ -157,6 +163,10 @@ function [parameters] = prestus_pipeline(parameters, options, legacy_options)
         disp('No head segmentation necessary...')
     end
     log_timer('stop','segmentation');
+
+    % Localite planning T1 (placement.save_localite_t1), before placement so a
+    % segmentation-only run gives the image to record a neuronavigation session on
+    export_localite_planning(parameters, Positions=false);
 
     if isfield(parameters.modules, 'segmentation_only') && parameters.modules.segmentation_only
         fprintf('Only segmentation requested: finishing.\n');
@@ -202,6 +212,8 @@ function [parameters] = prestus_pipeline(parameters, options, legacy_options)
 
     [parameters, planimg, medium_masks, segmentation, bone_mask, pseudoCT, trans_pos, focus_pos] = ...
         grid_stage(parameters);
+    % No transducer inside the head (placement.max_head_overlap_mm), whatever the placement mode
+    check_transducer_head_clearance(parameters, medium_masks, planimg);
     % Internal air from the charm atlas labelling (headmodel.air_cavities.source
     % 'simnibs', the default), mapped like the segmentation; [] for every other
     % source and when the acoustic analysis does not run
@@ -213,7 +225,7 @@ function [parameters] = prestus_pipeline(parameters, options, legacy_options)
     log_timer('stop','preproc');
 
     % Head-model postprocessing, step by step (report.segmentation; layered media)
-    generate_segmentation_report(parameters);
+    generate_segmentation_report(parameters, 'AirCavities', charm_air, 'Segmentation', segmentation);
 
     % ====================================================================
     %% STAGE 4 — MEDIUM PROPERTY MAPPING
@@ -329,6 +341,13 @@ function [parameters] = prestus_pipeline(parameters, options, legacy_options)
     % ====================================================================
 
     acoustic_provenance = struct();
+    % The grid this field is simulated on, by content: a later run reuses a
+    % kept field only on a grid with the same fingerprint (async pipeline)
+    grid_fp = grid_cache_fingerprint(grid_cache_filename(parameters));
+    if ~isempty(grid_fp)
+        acoustic_provenance.grid_fingerprint = grid_fp;
+    end
+    clear grid_fp
     if fov_state.active
         acoustic_provenance.fov_offset_ac = fov_state.offset;
         acoustic_provenance.full_ac_dims  = fov_state.full_dims;
@@ -356,6 +375,12 @@ function [parameters] = prestus_pipeline(parameters, options, legacy_options)
     % After the free-water baseline, so that ISPPA targeting keeps the drive
     % amplitudes of the geometric drive when time-reversal phases are applied.
 
+    if isfield(parameters, 'time_reversal') && parameters.time_reversal.enabled && ...
+            strcmp(air_model(parameters), 'pressure_off')
+        error('prestus_pipeline:airModelTimeReversal', ...
+            ['time_reversal does not support headmodel.air_cavities.model ''pressure_off'' ' ...
+             '(its point source would need the pressure-source mode the air mask uses).']);
+    end
     if isfield(parameters, 'time_reversal') && parameters.time_reversal.enabled
         if isempty(kgrid)
             warning('prestus_pipeline:timeReversalNoGrid', ...
@@ -388,14 +413,24 @@ function [parameters] = prestus_pipeline(parameters, options, legacy_options)
     fprintf('========================================\n\n========================================\n\n');
     log_timer('start','acoustic', parameters.io.dir_output);
 
+    % headmodel.air_cavities.model 'pressure_off' (experimental): the solvers
+    % hold the pressure in internal air at zero, so the mask is built first, on
+    % the simulation grid (axisymmetric grids are refused)
+    air_modelled = strcmp(air_model(parameters), 'pressure_off');
+    aircav_mask = [];
+    if air_modelled
+        aircav_mask = air_cavity_mask(parameters, segmentation, pseudoCT, charm_air);
+    end
     [sensor_data, parameters, kgrid, kwave_medium, medium_masks, segmentation, ...
      source, source_labels, acoustic_provenance] = ...
         acoustic_stage(parameters, kgrid, kwave_medium, source, sensor, ...
                        medium_masks, segmentation, source_labels, acoustic_provenance, ...
-                       planimg, trans_pos, focus_pos, pseudoCT);
+                       planimg, trans_pos, focus_pos, pseudoCT, aircav_mask);
     % Internal air cavities for the beam-path check (headmodel.air_cavities),
     % on the grid of the analysed field
-    aircav_mask = air_cavity_mask(parameters, segmentation, pseudoCT, charm_air);
+    if ~air_modelled
+        aircav_mask = air_cavity_mask(parameters, segmentation, pseudoCT, charm_air);
+    end
     clear pseudoCT charm_air
 
     log_timer('stop', 'acoustic');
@@ -467,17 +502,22 @@ function [parameters] = prestus_pipeline(parameters, options, legacy_options)
             if ~isempty(acoustic_Ita)
                 acoustic_Ita_full = fov_backproject_volume(acoustic_Ita, fov_state.offset, fov_state.full_dims);
             end
+            aircav_full = [];
+            if ~isempty(aircav_mask)
+                aircav_full = fov_backproject_volume(uint8(aircav_mask), fov_state.offset, fov_state.full_dims) > 0;
+            end
             nifti_acoustic(params_nii, planimg, results_acoustic, ...
                 fov_backproject_volume(acoustic_Itp,      fov_state.offset, fov_state.full_dims), ...
                 fov_backproject_volume(acoustic_Ipa,      fov_state.offset, fov_state.full_dims), ...
                 acoustic_Ita_full, ...
                 fov_backproject_volume(acoustic_MI,       fov_state.offset, fov_state.full_dims), ...
                 fov_backproject_volume(acoustic_pressure, fov_state.offset, fov_state.full_dims), ...
-                fov_to_grid_pos(highlighted_pos, fov_state.offset));
-            clear params_nii acoustic_Ita_full
+                fov_to_grid_pos(highlighted_pos, fov_state.offset), 'AirCavities', aircav_full);
+            clear params_nii acoustic_Ita_full aircav_full
         else
             nifti_acoustic(parameters, planimg, results_acoustic, ...
-                acoustic_Itp, acoustic_Ipa, acoustic_Ita, acoustic_MI, acoustic_pressure, highlighted_pos);
+                acoustic_Itp, acoustic_Ipa, acoustic_Ita, acoustic_MI, acoustic_pressure, highlighted_pos, ...
+                'AirCavities', aircav_mask);
         end
         log_timer('stop', 'nifti_acoustic');
 

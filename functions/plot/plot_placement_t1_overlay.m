@@ -20,6 +20,9 @@ function plot_placement_t1_overlay(parameters, trans_pos, focus_pos, label)
 %   focus_pos  - [1×3] focus position in T1 voxel space
 %   label      - short string appended to the output filename (e.g. 'plantus')
 
+    if strcmp(get_nonempty_field(parameters, {'simulation', 'medium'}, ''), 'water')
+        return   % a water run has no T1
+    end
     filename_t1 = fullfile(parameters.path.anat, ...
         sprintf(parameters.path.t1_pattern, parameters.subject_id));
     if ~isfile(filename_t1)

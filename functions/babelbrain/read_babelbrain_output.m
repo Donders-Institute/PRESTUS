@@ -247,10 +247,14 @@ if isfile(anchor_json)
     end
 end
 
-% Resample onto PRESTUS acoustic grid when resolutions differ.
+% Resample onto PRESTUS acoustic grid when resolutions or dims differ. With
+% babelbrain.match_grid the steps agree but BabelBrain sizes its own domain
+% (e.g. 332 against 356 voxels in depth), so the field must still be placed on
+% the PRESTUS grid by the tissue-anchored resample.
 % Use abs() because dz_bb_mm is negative (depth flip makes it decreasing).
 needs_resample = has_params && coord_read_ok && ~isnan(dx_bb_mm) && ~isempty(xdim) ...
-                 && (abs(abs(dx_bb_mm) - parameters.grid.resolution_mm) > 1e-3 ...
+                 && (~isequal(size(p_amp), parameters.grid.dims(:)') ...
+                  || abs(abs(dx_bb_mm) - parameters.grid.resolution_mm) > 1e-3 ...
                   || abs(abs(dy_bb_mm) - parameters.grid.resolution_mm) > 1e-3 ...
                   || abs(abs(dz_bb_mm) - parameters.grid.resolution_mm) > 1e-3);
 
@@ -298,9 +302,11 @@ if needs_resample
         try
             mat_raw_am = double(h5read(h5_path, '/MaterialMap'));
             mat_bb_am  = permute(mat_raw_am, [3, 2, 1]);
-            sensor_data.babelbrain_material_map = resample_bb_to_prestus(mat_bb_am, ...
+            % index + 1, so that 0 marks voxels outside BabelBrain's domain (zero fill)
+            m1 = resample_bb_to_prestus(mat_bb_am + 1, ...
                 x_mm, y_mm, z_mm, planimg, parameters.grid.dims, res_mm, ...
                 focus_pos, focal_length_mm_effective, 'mode', beam_sign);
+            sensor_data = babelbrain_material_on_grid(sensor_data, m1, h5_path, ds_names, parameters);
         catch ME
             warning('read_babelbrain_output:materialMapResampleFailed', ...
                 'Could not resample /MaterialMap for tissue masking: %s', ME.message);
@@ -396,7 +402,7 @@ elseif has_params && coord_read_ok && ~isnan(dx_bb_mm)
     if any(strcmp(ds_names, 'MaterialMap'))
         try
             mat_raw_nm = double(h5read(h5_path, '/MaterialMap'));
-            sensor_data.babelbrain_material_map = permute(mat_raw_nm, [3, 2, 1]);
+            sensor_data = babelbrain_material_on_grid(sensor_data, permute(mat_raw_nm, [3, 2, 1]) + 1, h5_path, ds_names, parameters);
         catch ME
             warning('read_babelbrain_output:materialMapReadFailed', ...
                 'Could not read /MaterialMap for tissue masking: %s', ME.message);

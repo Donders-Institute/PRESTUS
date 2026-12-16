@@ -8,8 +8,8 @@ function [density] = medium_pct_density(parameters, density, pseudoCT, skull_idx
 % hounsfield2density with a +1000 HU offset; 'marsac' uses the linear model from Marsac et al.
 % 2017; 'marsac-babelbrain' is BabelBrain's version of it (1000 + 1700*HU/max HU,
 % HU raised to 300; max HU from MEDIUM_PCT_HU_MAX); 'aubry' uses the porosity mixture model from Aubry et al. 2003;
-% 'air-tissue' uses the linear air-to-bone model (Pichardo and McDannold
-% workflows); 'none' uses the fixed scalar from parameters.medium_properties.skull.
+% 'air-tissue' uses BabelBrain's linear air-to-soft-tissue line, extrapolated into
+% bone (Pichardo and McDannold workflows); 'none' uses the fixed scalar from parameters.medium_properties.skull.
 % 'k-wave' caps density at 2100 kg/m^3 and 'marsac' clamps HU to [300, 2000] HU
 % (density from water to 2100 kg/m^3), as part of those models. Limits (by
 % default at least water density) are applied afterwards by
@@ -44,7 +44,7 @@ show_fit = debug_on(parameters, 'medium', 'figures');
 
 % A UTE->HU line returns HU on the scale of the CT it was fitted to; density needs
 % that CT's calibration (doc: Pairing a UTE->HU mapping with its CT calibration)
-coupled = struct('treeby', 'ucl_lowdose_80kvp');       % skull_mapping -> its density_calibration
+coupled = struct('treeby', 'ucl_lowdose_80kvp', 'cph2025', 'cph2025');  % skull_mapping -> its density_calibration
 if isfield(parameters, 'pct') && isfield(parameters.pct, 'skull_mapping') && isfield(coupled, char(parameters.pct.skull_mapping))
     need = coupled.(char(parameters.pct.skull_mapping));
     have = '';
@@ -150,7 +150,9 @@ switch algorithm
             rho_bone * (1-phi(skull_idx));
 
     case 'air-tissue'
-        % Linear HU→density calibrated to air (HU≈-1000) and cortical bone (HU≈1000).
+        % Linear HU→density through air (-1000 HU, 1.293 kg/m^3) and soft tissue
+        % (27 HU, 1041 kg/m^3), BabelBrain's HUtoDensityAirTissue; bone densities
+        % extrapolate it (no bone calibration point).
         % Coefficients: slope=1.01237293, intercept=1013.66593 kg/m³.
         density(skull_idx) = 1.01237293 * pseudoCT(skull_idx) + 1013.66593;
 

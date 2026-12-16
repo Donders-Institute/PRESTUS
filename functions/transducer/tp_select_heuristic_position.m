@@ -4,6 +4,9 @@ function [trans_pos_grid, target_pos_grid, best_trans_pos] = ...
 %
 % Applies a multi-step heuristic: filters candidates by intersection
 % fraction, auto-expands the criterion (up to 0.3) if no candidates survive,
+% drops candidates with internal air on the beam path (criterion_air on the
+% air_frac_max column of TP_AIR_PATH; the least-air ones are kept when none
+% passes), applies the optional skin/skull quantile criteria,
 % then selects the position with minimum distance to the target. Errors when
 % no candidate survives. Exports Localite-compatible coordinates.
 %
@@ -34,6 +37,7 @@ defaults = struct( ...
     'criterion_skull_mean',   NaN,  ...
     'criterion_skin_var',     NaN,   ...
     'criterion_skull_var',    NaN,  ...
+    'criterion_air',          NaN,  ...   % experimental, off by default (TP_AIR_PATH)
     'expand_step',            0.01 ...
 );
 
@@ -80,6 +84,25 @@ else
         end
     else
         tppf = locs;
+    end
+
+    %% STEP 1b — Internal air (sinuses) on the beam path (TP_AIR_PATH)
+    if ~isnan(parameters.placement.heuristic.criterion_air) && ~isempty(tppf) && ...
+            ismember('air_frac_max', tppf.Properties.VariableNames) && any(isfinite(tppf.air_frac_max))
+        crit_air = parameters.placement.heuristic.criterion_air;
+        tmp = tppf(tppf.air_frac_max <= crit_air, :);
+        if ~isempty(tmp)
+            fprintf('[TP_HEURISTIC] Air criterion (%.2f): %d of %d candidates kept.\n', ...
+                crit_air, height(tmp), height(tppf));
+            tppf = tmp;
+        else
+            least = min(tppf.air_frac_max);
+            tppf = tppf(tppf.air_frac_max == least, :);
+            warning('PRESTUS:heuristic:airPath', ...
+                ['Every candidate has internal air in more than %.0f%% of a beam cross-section ' ...
+                 '(placement.heuristic.criterion_air); keeping those with the least (%.0f%%).'], ...
+                100 * crit_air, 100 * least);
+        end
     end
 
     %% STEP 2 — Skin proximity

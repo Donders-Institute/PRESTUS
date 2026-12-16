@@ -5,9 +5,10 @@ A head simulation takes minutes to hours on a GPU, and a study runs many of them
 On this page:
 
 - [Where a Run Executes](#where-a-run-executes): what each `platform` value does, and where job logs go.
-- [Job Resources](#job-resources): wall time, memory, and the other `hpc.*` keys.
+- [Job Resources](#job-resources): wall time, memory, the other `hpc.*` keys, and the [load-aware core count](#load-aware-core-count).
 - [GPU Support](#gpu-support): requesting GPUs and partitions.
 - [Post-Job Resource Report](#post-job-resource-report): what a finished SLURM job used.
+- [Why a Job Failed](#why-a-job-failed): checks before submission, and one table of every job's outcome.
 
 !!! note "At a glance"
     - **When you need it:** For head simulations without a local GPU, and whenever you run many simulations.
@@ -63,6 +64,24 @@ PRESTUS works in `prestus_<jobid>/sub-NNN<affix>/` inside that folder and remove
 
 If no node can provide `--tmp=<tmp_gb>G`, the job stays pending: lower `hpc.tmp_gb` or set it to `0`.
 
+### Load-Aware Core Count
+
+A CPU-solver job (`cpp_cpu`, `matlab_cpu`) requests 8 cores unless `hpc.cores` says otherwise. More cores finish sooner (16 cores about 1.35 to 1.55 times faster than 8), but SLURM starts a job only once a node has all its cores free, so on a busy cluster a smaller request can start hours earlier. With `hpc.cores: 'auto'` (SLURM only, opt-in), PRESTUS picks the count for each job when it submits it:
+
+```yaml
+hpc:
+  cores: auto
+```
+
+It takes the fastest of 16, 8, 4, 2, and 1 cores that can start now: a node must have that many idle cores and the job's memory unallocated, and the job must stay within your per-user cluster limits. Above 8 cores it may use at most half of those limits, so a large batch leaves room for your other work. Your own pending jobs count as already placed, so the jobs of a batch spread over the free nodes and fall back to fewer cores as the cluster fills. When no count can start now, the job requests 8 cores and waits in the queue as usual. GPU jobs keep the cluster default.
+
+The wall time follows the choice. When the [Nexus](doc_nexus.md) submits, it passes its predicted job time for each core count (`hpc.auto_predicted_s`), and the wall time becomes 1.5 times the prediction (`hpc.auto_walltime_buffer`), at least 30 minutes (`hpc.auto_walltime_floor`). Without a prediction, `hpc.timelimit` applies, raised in proportion when fewer than 8 cores are chosen. The submission prints the decision with every candidate, and the run record keeps it (`cores_auto` in `run_stats.jsonl`).
+
+The check is a snapshot: jobs submitted by others a minute later can take the cores. A pending job keeps its core count.
+
+??? developer "How the load is read"
+    `hpc_auto_cores` (called by `hpc_submit_job`) reads the partition with `sinfo` (idle cores, `Memory - AllocMem` per node in state idle or mixed), the per-user caps (`MaxTRESPerUser` cpu and mem) of your default QoS and the partition QoS with `sacctmgr` and `scontrol`, and your running and pending jobs with `squeue`; the decision is `hpc_auto_cores_decide`, a pure function. Run time per core count comes from the load model's CPU thread fit (`ns_serial + ns_parallel / cores` in `nexus/prestus_nexus/throughput.yaml`). `sbatch --test-only` is not used: on the Donders cluster (Slurm 22.05) its predicted start times were wrong in both directions. If a query or the fit fails, the job gets the fixed 8 cores and one line says why.
+
 All keys are listed in [Parameters](doc_parameters_run.md#high-performance-computing-hpc). Which simulations need a GPU and which settings are fastest is described in [k-Wave](doc_kwave.md). Predicted run time and memory, and the time and memory earlier runs needed, are on [Run time and resources](doc_run-time.md).
 
 ## GPU Support
@@ -76,7 +95,7 @@ A job requests a GPU when a solver it runs computes on one:
 
 `hpc.partition` and `hpc.gpu` override the partition and GPU type.
 
-PRESTUS is a MATLAB toolbox and only supports *Nvidia GPUs*. When Nvidia GPUs are digitally partitioned, MATLAB R2024+ can fail to identify the assigned GPU. Submitted SLURM jobs therefore load `matlab/R2023b`, whichever MATLAB version submits them (`MATLAB/2024b` with `hpc.name: 'snellius'`). PBS jobs load `matlab/R2022b`, because the PBS nodes support CUDA 11.2 only.
+PRESTUS is a MATLAB toolbox and only supports *Nvidia GPUs*. On the Donders cluster (Nvidia driver 580), MATLAB R2024a and R2024b cannot open partitioned (MIG) GPUs (`gpuDevice` fails with an NVML error; a MathWorks bug, fixed in R2025a), and R2026b cannot use any GPU because it needs a newer driver. R2021a to R2023b and R2025a to R2026a work on partitioned GPUs. Submitted SLURM jobs therefore load `matlab/R2023b`, whichever MATLAB version submits them (`MATLAB/2024b` with `hpc.name: 'snellius'`). PBS jobs load `matlab/R2022b`, because the PBS nodes support CUDA 11.2 only.
 
 `hpc.gpu` requests a specific GPU type and is usually not needed. On the Donders cluster, set `hpc.partition: 'gpu40g'` (GPUs with more than 40 GB vRAM) for most thermal simulations; `hpc.reservation` selects a reserved queue, if you have one. See [HPC parameters](doc_parameters_run.md#high-performance-computing-hpc).
 
@@ -98,3 +117,24 @@ After a SLURM job finishes, `hpc_job_report` writes `log_hpc/sub-XXX_job<ID>_rep
 
     For local runs, each BabelBrain run also prints one summary line to the pipeline log, e.g.
     `[memory_summary] BabelBrain: BabelBrain peak=7.2 GB | MATLAB peak=3.1 GB | cgroup peak=10.5 GB, limit=64.0 GB`.
+
+??? note "How the CO₂e estimate is computed"
+    The estimate follows [Green Algorithms](https://doi.org/10.1002/advs.202100707), with the same model and constants as the Nexus [prediction](doc_run-time.md#energy-and-co2): energy = PUE (1.67) × wall time × (GPUs × GPU power + cores × 12 W + peak memory × 0.37 W per GB), and CO₂e = energy × 270 g per kWh. Each GPU counts with its rated power for the whole job (`gpu_power_w`; for example 250 W for an A100 PCIe 40GB). The report identifies the GPU (`gpu_model`) from the SLURM allocation, else from the GPU name in the job log, else from `hpc.gpu`; an unidentified GPU counts as 300 W. Passing `tdp_per_gpu_w` in `carbon_params` replaces the rated power, and other `carbon_params` fields replace the other constants for another site.
+
+## Why a Job Failed
+
+Before a job is submitted, `prestus_pipeline_start` checks the tools the enabled stages need and the settings that only a late stage reads, so that a run with an invalid value stops in seconds instead of after its acoustic simulation. The settings check stops with `prestus:invalidRunSettings` and lists every problem:
+
+- **Thermal timing:** with `modules.run_heating_sims`, the pulse protocol (`timing.*`) must divide into whole time steps.
+- **ISPPA baseline:** a `transducer.target_isppa_wcm2` with `modules.run_water_baseline: 0` and no calibration ISPPA cannot be met; set `run_water_baseline: auto`.
+- **Output folder:** it must be writable; less than 1 GB free stops the run, and less than 10 GB free warns.
+
+After jobs have run, `hpc_job_triage` reads the scheduler state and each job's SLURM logs, and gives every job one class with its cause: `ok`, `running`, `pending`, `dependency` (waits on a failed job and will never start), `timeout`, `out_of_memory`, `gpu_error`, `matlab_error` (message and the function and line it came from), `python_error`, `node_fail`, `cancelled`, or `failed`.
+
+```matlab
+T = hpc_job_triage('/project/<id>/data/tussim/<study>', Recursive=true);   % every log_hpc folder below
+T = hpc_job_triage(log_dir, Since="2026-11-20", CsvFile="triage.csv");      % one folder, recent jobs
+T = hpc_job_triage([56447388 56447390]);                                    % job IDs
+```
+
+It prints one line per job that needs attention and a count per class. For `timeout` and `out_of_memory`, raise `hpc.timelimit` or `hpc.memorylimit` (the [post-job report](#post-job-resource-report) shows what a similar job used). A `dependency` job never starts: cancel it, fix the job it waits on, and resubmit both. Run it where `sacct` is available (a cluster node); elsewhere the class comes from the logs alone.

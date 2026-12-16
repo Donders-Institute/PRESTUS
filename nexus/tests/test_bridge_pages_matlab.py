@@ -17,6 +17,7 @@ from PyQt6.QtCore import Qt  # noqa: E402
 from PyQt6.QtWidgets import QApplication  # noqa: E402
 
 from prestus_nexus import bridge as br  # noqa: E402
+from prestus_nexus import launcher  # noqa: E402
 from prestus_nexus import yamlio  # noqa: E402
 from prestus_nexus.equipment import EquipmentLibrary  # noqa: E402
 from prestus_nexus.model import ConfigModel  # noqa: E402
@@ -49,7 +50,7 @@ def study(prestus_root, tmp_path_factory):
             "make_synthetic_localite_export('{r}/raw', 'sub-001', 'ses-01', "
             "{{[rz(20), [40; 90; 140]; 0 0 0 1], [rz(160), [140; 95; 135]; 0 0 0 1]}}, [1; 1; 0], "
             "{{'LEFT PUL', 'RIGHT PUL'}})").format(p=prestus_root, r=root)
-    subprocess.run([MATLAB, "-batch", body], check=True, capture_output=True, timeout=300)
+    subprocess.run(launcher.batch_command(MATLAB, body, root), check=True, capture_output=True, timeout=300)
     return root
 
 

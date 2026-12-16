@@ -3,6 +3,7 @@
 import os
 import stat
 import subprocess
+from pathlib import Path
 
 import pytest
 
@@ -98,10 +99,11 @@ def test_study_launcher_and_commands(tmp_path, prestus_root):
     text = path.read_text()
     assert f"prestus_study_start('{study.resolve()}', 'Platform', 'matlab');" in text
     argv = launcher.study_dry_run_command("/x/matlab", study, prestus_root)
-    assert argv[:2] == ["/x/matlab", "-batch"] and "'DryRun', true" in argv[2]
-    assert launcher.OK_SENTINEL in argv[2]
+    text = (Path(argv[2]) / f"{argv[4]}.m").read_text()
+    assert argv[:2] == ["/x/matlab", "-sd"] and "'DryRun', true" in text
+    assert launcher.OK_SENTINEL in text
     argv = launcher.group_report_command("/x/matlab", study, prestus_root)
-    assert "prestus_group_report_start(" in argv[2]
+    assert "prestus_group_report_start(" in (Path(argv[2]) / f"{argv[4]}.m").read_text()
 
 
 # ── Study page (offscreen) ──────────────────────────────────────────────
@@ -151,7 +153,9 @@ def test_study_page_edit_save_and_dry_run(schema, prestus_root, tmp_path):
     page.dry_run()
     loop.exec()
     assert results == [("Study dry run", True)]
-    assert "prestus_study_start" in (tmp_path / "args.txt").read_text()
+    sd, folder, batch, name = (tmp_path / "args.txt").read_text().split()
+    assert (sd, batch) == ("-sd", "-batch")
+    assert "prestus_study_start" in (Path(folder) / f"{name}.m").read_text()
 
 
 def test_study_page_empty_state_add_subjects_default_save(schema, prestus_root, tmp_path):

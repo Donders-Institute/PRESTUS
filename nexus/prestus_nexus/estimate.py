@@ -104,18 +104,24 @@ def thermal_steps(model: ConfigModel) -> int | None:
         if equal:
             if t["pt_timestep"] <= 0:
                 return None
-            on_n = round(t["pd"] / t["pt_timestep"])
-            off_n = round((t["pri"] - t["pd"]) / t["pt_timestep"])
+            on_n = _steps(t["pd"], t["pt_timestep"])
+            off_n = _steps(t["pri"] - t["pd"], t["pt_timestep"])
         else:
             on_n = off_n = 1
         pulses = round(t["ptd"] / t["pri"])
         reps = round(t["ptrd"] / t["ptri"])
         ptri_off = t["ptri"] - t["ptd"]
-        ptri_off_n = round(ptri_off / t["post_pt_timestep"]) if ptri_off > 0 else 0
-        post_n = round(t["post_ptri_dur"] / t["post_pt_timestep"]) if t["post_ptri_dur"] > 0 else 0
+        ptri_off_n = _steps(ptri_off, t["post_pt_timestep"])
+        post_n = _steps(t["post_ptri_dur"], t["post_pt_timestep"])
     except (TypeError, ValueError):
         return None
     return reps * (pulses * (on_n + off_n) + ptri_off_n) + post_n
+
+
+def _steps(dur: float, dt: float) -> int:
+    """Steps for a period, as thermal_parameters.m fit_steps: the nearest whole number
+    (halves up, as MATLAB round), at least 1; 0 for an empty period."""
+    return 0 if dur <= 1e-12 else max(1, math.floor(dur / dt + 0.5))
 
 
 # ── matching ─────────────────────────────────────────────────────────────

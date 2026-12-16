@@ -129,6 +129,10 @@ def read_input(h5_path):
         density     = read_field('/medium/density')
         alpha_coeff = read_field('/medium/alpha_coeff')
         alpha_power = read_field('/medium/alpha_power')
+        # Internal air held at p = 0 (headmodel.air_cavities.model 'pressure_off')
+        air = None
+        if '/medium/air' in f:
+            air = np.asarray(read_field('/medium/air')) > 0.5
 
         mask_indices        = f['/source/mask_indices'][()].flatten().astype(int)
         # MATLAB writes source.p as [N_unique x Nt] in column-major; h5py reads
@@ -172,7 +176,7 @@ def read_input(h5_path):
     return dict(
         N=N, dx=dx, Nt=Nt, dt=dt,
         sound_speed=sound_speed, density=density,
-        alpha_coeff=alpha_coeff, alpha_power=alpha_power,
+        alpha_coeff=alpha_coeff, alpha_power=alpha_power, air=air,
         mask_indices=mask_indices, source_p=source_p, source_coeffs=source_coeffs,
         record_start_index=record_start_index,
         pml_size=pml_size, freq_hz=freq_hz, dims=dims, save_p_complex=save_p_complex,
@@ -296,6 +300,8 @@ def auto_pad_for_pml(inp, stencil_clearance=0):
     new_inp = dict(inp)
     for key in ('sound_speed', 'density', 'alpha_coeff', 'alpha_power'):
         new_inp[key] = pad_field(inp[key])
+    if inp.get('air') is not None:
+        new_inp['air'] = np.pad(inp['air'], pad, mode='constant', constant_values=False)
 
     # New grid dimensions
     new_N = np.array([N[ax] + pad[ax][0] + pad[ax][1] for ax in range(ndim)],
@@ -341,7 +347,31 @@ def _apply_helmholtz_attenuation_floor(alpha_coeff):
     return np.maximum(arr, floor)
 
 
-def build_medium_and_domain(inp, use_fourier_series=False):
+def _is_scalar_like(val):
+    """True for a Python/NumPy scalar or a one-element array (HDF5 reads give (1,1))."""
+    return np.isscalar(val) or np.asarray(val).size == 1
+
+
+def _medium_values(inp, need_field=False):
+    """Sound speed, density and alpha for jwave's Medium.
+
+    Scalar-like values become floats. jwave's time-domain PML builder
+    (ongrid_wave_prop_params) needs at least one medium property as a field, so
+    a homogeneous medium (free-water baseline) gets its sound speed as a
+    uniform map when need_field is set (time-domain solvers); the physics is
+    unchanged. The Helmholtz path keeps scalars.
+    """
+    N = tuple(inp['N'].tolist())
+    vals = []
+    for key in ('sound_speed', 'density', 'alpha_coeff'):
+        v = inp[key]
+        vals.append(float(np.asarray(v).ravel()[0]) if _is_scalar_like(v) else v)
+    if need_field and all(isinstance(v, float) for v in vals):
+        vals[0] = np.full(N, vals[0], dtype=np.float32)
+    return vals
+
+
+def build_medium_and_domain(inp, use_fourier_series=False, need_field=False):
     """Construct jwave Domain and Medium from input dict.
 
     use_fourier_series: wrap spatially-varying arrays as FourierSeries fields.
@@ -358,8 +388,8 @@ def build_medium_and_domain(inp, use_fourier_series=False):
     _live_state['spacing_mm'] = [1e3 * float(dx[0]), 1e3 * float(dx[-1])]
 
     def to_field(val):
-        if np.isscalar(val):
-            return float(val)
+        if isinstance(val, float):
+            return val
         arr = jnp.array(val, dtype=jnp.float32)
         if use_fourier_series:
             from jaxdf.discretization import FourierSeries
@@ -372,11 +402,12 @@ def build_medium_and_domain(inp, use_fourier_series=False):
 
     # jwave Medium uses alpha in dB/(MHz^y * cm) — same convention as k-Wave.
     # The Helmholtz wavevector operator converts via db2neper with fixed y=2.0.
+    c_val, rho_val, alpha_val = _medium_values(inp, need_field)
     medium = Medium(
         domain=domain,
-        sound_speed=to_field(inp['sound_speed']),
-        density=to_field(inp['density']),
-        attenuation=to_field(inp['alpha_coeff']),
+        sound_speed=to_field(c_val),
+        density=to_field(rho_val),
+        attenuation=to_field(alpha_val),
         pml_size=pml_scalar,
     )
     return domain, medium
@@ -425,17 +456,18 @@ def build_medium_and_domain_fd(inp, accuracy=8):
     _live_state['spacing_mm'] = [1e3 * float(dx[0]), 1e3 * float(dx[-1])]
 
     def to_fd_field(val):
-        if np.isscalar(val):
-            return float(val)
+        if isinstance(val, float):
+            return val
         arr = jnp.array(val, dtype=jnp.float32)
         return FiniteDifferences(params=arr[..., np.newaxis], domain=domain, accuracy=accuracy)
 
     pml_scalar = int(np.asarray(inp['pml_size']).max())
+    c_val, rho_val, alpha_val = _medium_values(inp, need_field=True)
     medium = Medium(
         domain=domain,
-        sound_speed=to_fd_field(inp['sound_speed']),
-        density=to_fd_field(inp['density']),
-        attenuation=to_fd_field(inp['alpha_coeff']),
+        sound_speed=to_fd_field(c_val),
+        density=to_fd_field(rho_val),
+        attenuation=to_fd_field(alpha_val),
         pml_size=pml_scalar,
     )
     return domain, medium
@@ -682,7 +714,7 @@ def run_pseudo_spectral(inp):
     # FourierSeries fields are required for jwave's spectral operator dispatch to
     # select optimised FFT-based stencils.  Plain JAX arrays trigger a slow generic
     # fallback path (jwave warns: "All inputs are Arrays. This is not recommended").
-    domain, medium = build_medium_and_domain(inp, use_fourier_series=True)
+    domain, medium = build_medium_and_domain(inp, use_fourier_series=True, need_field=True)
     sources = build_sources(inp, domain)
 
     Nt   = inp['Nt']
@@ -980,7 +1012,14 @@ def conservative_helmholtz_parts(inp, domain, op_params):
     # 1/rho at x + dx/2 along each axis (the stagger=+0.5 points of gradient);
     # periodic wrap is harmless: the grid edges are homogeneous PML water
     inv_stag = np.stack([0.5 * (inv + np.roll(inv, -1, axis=d)) for d in range(nd)], axis=-1)
+    # Internal air held at p = 0: identity rows there (keep = 0), the operator
+    # acting on the field with air set to zero elsewhere (see conservative_helmholtz)
+    keep = None
+    if inp.get('air') is not None and np.any(inp['air']):
+        keep = FourierSeries(params=jnp.array((~inp['air'])[..., np.newaxis], dtype=jnp.float32),
+                             domain=domain)
     return dict(
+        keep=keep,
         pml=lap['pml_on_grid'],
         fft_u=lap['fft_u'],
         rho=FourierSeries(params=jnp.array(rho[..., np.newaxis], dtype=jnp.float32), domain=domain),
@@ -990,7 +1029,20 @@ def conservative_helmholtz_parts(inp, domain, op_params):
 
 
 def conservative_helmholtz(u, medium, omega, parts):
-    """rho*div((1/rho)*grad u) with PML, plus jwave's wavevector term (k^2 u with attenuation)."""
+    """rho*div((1/rho)*grad u) with PML, plus jwave's wavevector term (k^2 u with attenuation).
+
+    With parts['keep'] (internal air, 0 in air): A'(u) = keep*A(keep*u) + (1-keep)*u, so the
+    solution is 0 in air (zero right-hand side there) and satisfies the equation elsewhere
+    with p = 0 in air: a pressure-release region, as BabelBrain's air mask."""
+    keep = parts.get('keep')
+    if keep is not None:
+        u_in = u
+        u = u * keep
+        return keep * _conservative_operator(u, medium, omega, parts) + u_in * (1.0 - keep)
+    return _conservative_operator(u, medium, omega, parts)
+
+
+def _conservative_operator(u, medium, omega, parts):
     from jaxdf.operators import gradient, diag_jacobian, sum_over_dims
     from jwave.acoustics.operators import wavevector
 
@@ -1150,6 +1202,26 @@ def _chunked_conservative_forward(omega, gmres_restart, gmres_maxiter, gmres_tol
     return forward
 
 
+def _helmholtz_dft_start(record_start, Nt, dt, freq_hz):
+    """First sample (0-based) of the window the Helmholtz source DFT uses.
+
+    A caller-given steady-state window (record_start > 0) is kept. Without one
+    (record_start == 0), the DFT would span the cosine start-up ramp and a
+    non-integer number of periods: at 59.3 periods the drive amplitude came out
+    0.85 of its true value (scalloping plus ramp). Fall back to the largest
+    whole number of periods that fits in the second half of the signal.
+    """
+    record_start = int(record_start)
+    if record_start > 0:
+        return record_start
+    samples_per_period = 1.0 / (freq_hz * dt)
+    n_periods = int(np.floor((Nt / 2) / samples_per_period))
+    if n_periods < 1:
+        return 0
+    n_win = int(round(n_periods * samples_per_period))
+    return max(0, Nt - n_win)
+
+
 def run_helmholtz(inp, gmres_restart=10, gmres_maxiter=1000, gmres_tol=1e-3, debug=False,
                   helmholtz_operator='conservative'):
     """
@@ -1213,7 +1285,7 @@ def run_helmholtz(inp, gmres_restart=10, gmres_maxiter=1000, gmres_tol=1e-3, deb
     # number of cycles of freq_hz.
     Nt = inp['Nt']
     dt = inp['dt']
-    record_start = inp['record_start_index']
+    record_start = _helmholtz_dft_start(inp['record_start_index'], Nt, dt, freq_hz)
     source_p = inp['source_p'][:, record_start:]      # [N_src or 2 (factored) x Nt_steady]
     Nt_steady = source_p.shape[1]
     if record_start > 0:
@@ -1282,6 +1354,9 @@ def run_helmholtz(inp, gmres_restart=10, gmres_maxiter=1000, gmres_tol=1e-3, deb
         from jax.scipy.sparse.linalg import gmres
         parts = conservative_helmholtz_parts(inp, domain, op_params)
         rhs   = scaled_source_local_c(source_field, inp, domain)
+        if parts['keep'] is not None:
+            rhs = rhs * parts['keep']
+            print(f'[run_jwave_sim] Internal air held at p = 0: {int(np.sum(inp["air"]))} voxels')
         print('[run_jwave_sim] Helmholtz operator: conservative (rho*div((1/rho) grad p), '
               'source scaled by local sound speed)')
 
@@ -1472,6 +1547,8 @@ def main():
         if args.debug and args.solver in ('pseudo_spectral', 'finite_differences'):
             _debug_print_steady_state_margin(inp)
 
+        if inp.get('air') is not None and args.solver != 'helmholtz':
+            raise ValueError('[run_jwave_sim] Internal air (pressure release) needs the helmholtz solver.')
         if args.solver == 'pseudo_spectral':
             p_max_all, p_min_all, p_final, p_complex = run_pseudo_spectral(inp)
             if np.any(np.isnan(np.asarray(p_max_all))):
@@ -1502,6 +1579,9 @@ def main():
                 )
 
         else:  # helmholtz
+            if inp.get('air') is not None and args.helmholtz_operator != 'conservative':
+                raise ValueError('[run_jwave_sim] Internal air (pressure release) needs '
+                                 '--helmholtz_operator conservative.')
             p_max_all, p_min_all, p_final, P_complex, source_field, residual_norm = run_helmholtz(
                 inp,
                 gmres_restart=args.gmres_restart,

@@ -2,9 +2,12 @@
 
 The study folder must be visible on both sides, e.g. the project drive
 mounted on a laptop (/Volumes/2425122.01) and the same drive on the cluster
-(/project/2425122.01). Paths are translated by prefix (path_map): the study
-folder, PRESTUS, and every config value under a mapped folder (path_overrides,
-passed to load_parameters as overrides, so the config file stays as it is).
+(/project/2425122.01). Paths are translated by folder mappings (path_map, the
+longest matching folder wins): the study folder, PRESTUS, and every config value
+under a mapped folder (classify_paths; passed to load_parameters as overrides, so
+the config file stays as it is). A config path on this computer outside every
+mapping stops the submit, and one ssh call checks the inputs on the host first
+(host_check_command).
 The Nexus then runs, on the login node,
 
     ssh <host> bash -lc '<setup> && cd <study dir> && matlab -batch "..."'
@@ -199,18 +202,35 @@ def host_of(argv: list[str]) -> str:
     return ""
 
 
-# Paths that can only be on this (macOS) computer; /home/... may well be a cluster path
-LOCAL_ONLY = ("/Volumes/", "/Users/")
+# Roots that exist only on this kind of computer, never on a Linux cluster
+LOCAL_ONLY = ("/Volumes/", "/Users/", "/private/", "/Applications/", "/Library/", "/System/",
+              "/opt/homebrew/")
 
 
-def path_overrides(model, remote: RemoteHost) -> tuple[list[tuple[str, str]], list[str]]:
-    """Config values to translate for the host, as (dotted key, remote value) overrides
-    for load_parameters, and keys whose value looks local but is under no mapped folder.
+@dataclass
+class BlockedPath:
+    """A config value that is a path on this computer and has no cluster form."""
+    key: str
+    value: str
+    fix: str
 
-    Walks the merged config (toolbox + project defaults + study, as model.effective());
-    transducers are keyed 'transducer.x' (one) or 'transducer(i).x' (several), as
-    apply_config_overrides expects.
-    """
+
+@dataclass
+class PathPlan:
+    """Every path in a config, sorted for a run on the host (classify_paths)."""
+    mapped: list[tuple[str, object]] = field(default_factory=list)   # overrides for load_parameters
+    kept: list[tuple[str, str]] = field(default_factory=list)        # already host paths
+    blocked: list[BlockedPath] = field(default_factory=list)
+    checks: list[tuple[str, str, str]] = field(default_factory=list)  # (key, host path, need)
+
+
+def _is_absolute(text: str) -> bool:
+    return text.startswith(("/", "~")) or _windows_style(text)
+
+
+def _config_leaves(model) -> list[tuple[str, object]]:
+    """(dotted key, value) of every leaf of the merged config; transducers keyed
+    'transducer.x' (one) or 'transducer(i).x' (several), as apply_config_overrides expects."""
     from .model import iter_leaves
     eff = model.effective()
     txs = eff.get("transducer")
@@ -220,20 +240,234 @@ def path_overrides(model, remote: RemoteHost) -> tuple[list[tuple[str, str]], li
             leaves += [(f"transducer({i}).{k}", v) for k, v in iter_leaves(tx)]
     elif isinstance(txs, dict):
         leaves += list(iter_leaves(txs, "transducer"))
-    mapped, unmapped = [], []
-    for key, value in leaves:
-        if not isinstance(value, str) or not value:
-            continue
-        new = remote.map_value(value)
-        if new is not None:
-            mapped.append((key, new))
-        elif value.startswith(LOCAL_ONLY) and not any(r and value.startswith(r) for _, r in remote.path_map):
-            unmapped.append(key)
-    return mapped, unmapped
+    return leaves
+
+
+def _fix_for(key: str) -> str:
+    base = _base_key(key)
+    if base.startswith("startup.simnibs_bin_path"):
+        return "choose the cluster's SimNIBS (Medium › Segmentation › Scan cluster)"
+    if base.startswith("startup."):
+        return "set the program's folder on the cluster, or add a folder mapping"
+    return "add a folder mapping, or set the path as the cluster sees it"
+
+
+def classify_value(remote: RemoteHost, key: str, value: str) -> tuple[str, str | None]:
+    """('mapped', host path) | ('kept', value) | ('blocked', None) | ('skip', None) for one
+    string. Relative values and templates without a folder (t1_pattern) are skipped;
+    a path under a folder mapping is translated; a path that is already the host's
+    (under a mapped cluster folder, or absent here: /project/..., /home/...) is kept;
+    a path that exists only here (Windows, /Volumes, /Users, or present on this computer)
+    blocks the submit."""
+    if not value or not _is_absolute(value):
+        return "skip", None
+    new = remote.map_value(value)
+    if new is not None:
+        return "mapped", new
+    if _windows_style(value):
+        return "blocked", None
+    if any(r and _under(value, r.rstrip("/"), False) for _, r in remote.path_map):
+        return "kept", value
+    if value.startswith(LOCAL_ONLY) or value.rstrip("/") in {p.rstrip("/") for p in LOCAL_ONLY}:
+        return "blocked", None
+    if value.startswith("~"):
+        return "kept", value                      # the cluster account's home
+    probe = value.split("%", 1)[0].split("*", 1)[0]
+    if probe not in ("", "/") and Path(probe).exists():
+        return "blocked", None                    # exists here: a path on this computer
+    return "kept", value
+
+
+# What the host check tests per key: inputs a run reads must exist ('dir', 'file', 'exists',
+# 'charm' = SimNIBS bin folder with charm); folders a run makes need their parent ('parent').
+# A key of a placement mode is tested only when that mode is chosen; other paths are not
+# tested (a feature that is off may name a path that is not there).
+_CHECKS = {"path.anat": "dir", "path.seg": "parent", "path.sim": "parent",
+           "startup.simnibs_bin_path": "charm", "path.acoustic_input": "file",
+           "path.transducer_library": "exists", "transducer.library_path": "exists",
+           "path.pct": "exists"}
+_MODE_CHECKS = {"localite": {"path.localite_raw": "dir", "path.localite": "dir",
+                             "path.localite_t1": "dir", "placement.localite.file": "file"},
+                "plantus": {"placement.plantus.script_path": "dir", "placement.plantus.env_path": "dir"},
+                "tus_entry": {"placement.tus_entry.script_path": "file",
+                              "placement.tus_entry.env_path": "dir"}}
+
+
+def _base_key(key: str) -> str:
+    """'transducer(2).library_path' -> 'transducer.library_path'."""
+    return "transducer." + key.split(").", 1)[1] if key.startswith("transducer(") else key
+
+
+def _need(model, key: str) -> str | None:
+    base = _base_key(key)
+    if base in _CHECKS:
+        return _CHECKS[base]
+    return _MODE_CHECKS.get(str(model.get("placement.mode") or ""), {}).get(base)
+
+
+def _t1_file(model, anat_host: str) -> str | None:
+    """The host path of the subject's T1 (path.anat + path.t1_pattern % subject_id);
+    None when the pattern cannot be filled in here."""
+    pattern, sid = model.get("path.t1_pattern"), model.get("subject_id")
+    if not isinstance(pattern, str) or not pattern or _is_absolute(pattern):
+        return None
+    try:
+        name = pattern % int(sid) if "%" in pattern else pattern
+    except (TypeError, ValueError):
+        return None
+    return anat_host.rstrip("/") + "/" + name
+
+
+def classify_paths(model, remote: RemoteHost) -> PathPlan:
+    """Sort every path value of the config (lists element by element) for a run on the host:
+    overrides that translate the mapped ones, the ones kept as they are, the ones that block
+    the submit (no cluster form), and the host-side existence checks (host_check_command)."""
+    plan = PathPlan()
+    for key, value in _config_leaves(model):
+        if isinstance(value, str):
+            kind, new = classify_value(remote, key, value)
+            if kind == "mapped":
+                plan.mapped.append((key, new))
+            elif kind == "kept":
+                plan.kept.append((key, value))
+            elif kind == "blocked":
+                plan.blocked.append(BlockedPath(key, value, _fix_for(key)))
+            need = _need(model, key) if kind in ("mapped", "kept") else None
+            if need:
+                host = new if kind == "mapped" else value
+                plan.checks.append((key, host, need))
+                t1 = _t1_file(model, host) if key == "path.anat" else None
+                if t1:
+                    plan.checks.append(("path.t1_pattern", t1, "file"))
+        elif isinstance(value, list) and value and all(isinstance(v, str) for v in value):
+            out, changed = [], False
+            for i, v in enumerate(value):
+                kind, new = classify_value(remote, f"{key}[{i + 1}]", v)
+                if kind == "blocked":
+                    plan.blocked.append(BlockedPath(f"{key}[{i + 1}]", v, _fix_for(key)))
+                out.append(new if kind == "mapped" else v)
+                changed |= kind == "mapped"
+            if changed:
+                plan.mapped.append((key, out))
+    return plan
+
+
+def path_overrides(model, remote: RemoteHost) -> tuple[list[tuple[str, object]], list[str]]:
+    """(overrides that translate the mapped paths, keys of paths that block the submit);
+    see classify_paths."""
+    plan = classify_paths(model, remote)
+    return plan.mapped, [b.key for b in plan.blocked]
+
+
+_MISSING = "PRESTUS_MISSING"
+_DONE = "PRESTUS_CHECK_DONE"
+
+
+def host_check_command(remote: RemoteHost, checks: list[tuple[str, str, str]]) -> list[str] | None:
+    """One ssh call that tests the host paths of a run: inputs exist (a folder, a file, charm
+    in the SimNIBS folder); a folder the run makes ('parent') exists or has a writable folder
+    above it. Prints one PRESTUS_MISSING line per failure, then PRESTUS_CHECK_DONE; None
+    when there is nothing to test.
+    Paths with templates (%, *) are tested up to the folder before the template."""
+    lines = []
+    for key, path, need in checks:
+        path = path.rstrip("/") or "/"
+        if any(c in path for c in "%*?"):
+            cut = min(i for i in (path.find(c) for c in "%*?") if i >= 0)
+            path, need = path[:cut].rsplit("/", 1)[0] or "/", "dir"
+        q, k = shlex.quote(path), shlex.quote(key)
+        if need == "charm":
+            test = f"test -e {q}/charm"
+            what = "no charm in this folder"
+        elif need == "dir":
+            test, what = f"test -d {q}", "folder not found"
+        elif need == "file":
+            test, what = f"test -f {q}", "file not found"
+        elif need == "exists":
+            test, what = f"test -e {q}", "not found"
+        else:   # made by the run (mkdir makes missing parents): the nearest existing folder must be writable
+            test = (f"{{ d={q}; test -d \"$d\" || {{ while [ ! -e \"$d\" ]; do d=$(dirname \"$d\"); done; "
+                    f"test -d \"$d\" -a -w \"$d\"; }}; }}")
+            what = "cannot be made here (no writable folder above it)"
+        lines.append(f"{test} || printf '%s\\t%s\\t%s\\t%s\\n' {_MISSING} {k} {q} {shlex.quote(what)}")
+    if not lines:
+        return None
+    return remote.ssh("; ".join(lines + [f"echo {_DONE}"]))
+
+
+def parse_host_check(text: str) -> tuple[bool, list[tuple[str, str, str]]]:
+    """(the check ran to its end, [(key, host path, what) not found])."""
+    missing = []
+    for line in text.splitlines():
+        parts = line.split("\t")
+        if len(parts) == 4 and parts[0] == _MISSING:
+            missing.append((parts[1], parts[2], parts[3]))
+    return _DONE in text, missing
+
+
+def run_host_check(remote: RemoteHost, checks: list[tuple[str, str, str]], runner=None,
+                   timeout: float = 45) -> tuple[bool, list[tuple[str, str, str]], str]:
+    """Run host_check_command: (completed, missing, error text). runner(argv) -> (code, out)."""
+    argv = host_check_command(remote, checks)
+    if argv is None:
+        return True, [], ""
+    if runner is None:
+        import subprocess
+
+        def runner(a):
+            try:
+                r = subprocess.run(a, capture_output=True, text=True, timeout=timeout)
+            except (OSError, subprocess.TimeoutExpired) as e:
+                return 255, str(e)
+            return r.returncode, (r.stdout or "") + (r.stderr or "")
+    code, out = runner(argv)
+    done, missing = parse_host_check(out)
+    if not done:
+        return False, missing, (out.strip().splitlines() or [f"ssh exit {code}"])[-1]
+    return True, missing, ""
+
+
+# ── folder mappings (session) ───────────────────────────────────────────
+MAP_KEY = "remote_path_map"            # [[local, remote], ...]
+
+
+def session_path_map(session) -> list[tuple[str, str]]:
+    """The folder mappings saved in the session; before the list existed, the one mapping
+    of remote_local_prefix / remote_remote_prefix."""
+    rows = session.get(MAP_KEY, None)
+    if rows is None:
+        local, rem = session.get("remote_local_prefix", ""), session.get("remote_remote_prefix", "")
+        return [(str(local), str(rem))] if local and rem else []
+    out = []
+    for row in rows or []:
+        if isinstance(row, (list, tuple)) and len(row) == 2 and str(row[0]).strip() and str(row[1]).strip():
+            out.append((str(row[0]).strip(), str(row[1]).strip()))
+    return out
+
+
+def set_session_path_map(session, rows: list[tuple[str, str]]) -> None:
+    session.set(MAP_KEY, [[a, b] for a, b in rows if a and b])
+
+
+def suggested_mappings(local_os: str | None = None) -> list[tuple[str, str]]:
+    """Donders cluster: every mounted project share is /project/<share> there."""
+    local_os = local_os or ("windows" if os.name == "nt" else sys.platform)
+    if local_os == "windows":
+        return [("\\\\fileserver.dccn.nl\\project", "/project")]
+    if local_os == "darwin":
+        return [("/Volumes", "/project")]
+    return []
+
+
+def _override_value(v) -> str:
+    """A MATLAB literal; a list of strings becomes a cell (as load_parameters reads YAML)."""
+    if isinstance(v, (list, tuple)) and any(isinstance(x, str) for x in v):
+        return "{" + ", ".join(launcher.matlab_value(x) for x in v) + "}"
+    return launcher.matlab_value(v)
 
 
 def _overrides_cell(overrides: list[tuple[str, object]]) -> str:
-    return "{" + "; ".join(f"{launcher._q(k)}, {launcher.matlab_value(v)}" for k, v in overrides) + "}"
+    return "{" + "; ".join(f"{launcher._q(k)}, {_override_value(v)}" for k, v in overrides) + "}"
 
 
 def submit_command(remote: RemoteHost, study: Path, prestus_root: Path,
@@ -265,8 +499,9 @@ def submit_command(remote: RemoteHost, study: Path, prestus_root: Path,
     body = (f"addpath(genpath(fullfile({launcher._q(rroot)}, 'functions'))); "
             f"parameters = load_parameters({launcher._q(study.name)}, {launcher._q(str(rdir))}{cell}); "
             f"{extra + ' ' if extra else ''}{' '.join(opts) + ' ' if opts else ''}{start}")
-    matlab = f"{remote.matlab} -batch {shlex.quote(launcher._wrapped(body))}"
-    return remote.ssh(f"cd {shlex.quote(str(rdir))} && {matlab}")
+    # the script goes into the study folder, which the host sees as rdir (path_map)
+    name = launcher.batch_script(body, study.parent)
+    return remote.ssh(f"cd {shlex.quote(str(rdir))} && {remote.matlab} -sd {shlex.quote(str(rdir))} -batch {name}")
 
 
 def probe_command(remote: RemoteHost, prestus_root: Path) -> list[str]:
@@ -390,9 +625,8 @@ def host_from_session(session) -> RemoteHost | None:
     """The SSH host runs are submitted to (Run tab, saved in the session), or None."""
     if not session.get("remote_enabled", False) or not str(session.get("remote_host", "") or "").strip():
         return None
-    local, rem = session.get("remote_local_prefix", ""), session.get("remote_remote_prefix", "")
     return RemoteHost(host=str(session.get("remote_host")).strip(),
-                      path_map=[(local, rem)] if local and rem else [],
+                      path_map=session_path_map(session),
                       setup=str(session.get("remote_setup", "") or ""),
                       matlab=str(session.get("remote_matlab", "") or "matlab"),
                       prestus_root=str(session.get("remote_prestus_root", "") or ""))

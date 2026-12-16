@@ -21,6 +21,7 @@ On this page:
 | `acoustic_water_baseline`               | Decide and run the free-water baseline simulation. |
 | `acoustic_wrapper`                      | Run the acoustic simulation and convert axisymmetric output to 2D or 3D |
 | `air_cavity_metrics`                    | How much of the beam enters internal air cavities |
+| `air_pressure_off_source`               | Model internal air as a pressure-release region in k-Wave |
 | `axisymmetric_output_mode`              | Form into which axisymmetric results are expanded |
 | `cache_acoustic`                        | Save or load the slim acoustic results cache. |
 | `coherent_drive_calibration`            | Set each transducer's drive to its own ISPPA target (coherent runs) |
@@ -29,6 +30,8 @@ On this page:
 | `fov_backproject_volume`                | Zero-pad a FOV sub-grid volume back to the full acoustic grid. |
 | `fov_restore_transducers`               | Put every transducer back at its full-grid position after an FOV crop. |
 | `fov_to_grid_pos`                       | Convert FOV-grid voxel indices to full sim-grid indices. |
+| `freefield_levels`                      | Free-water ISPPA of the reported field and at the simulated drive |
+| `freefield_prediction`                  | Analytical free-water ISPPA at the configured drive |
 | `is_acoustic_dry_run`                   | True when the configured acoustic backend only writes inputs |
 | `kwave_pml_settings`                    | PML size and absorption for a k-Wave run (PML outside the grid) |
 | `load_acoustic_input`                   | Start a run from a prior pressure map instead of simulating |
@@ -44,6 +47,7 @@ On this page:
 | `steady_state_complex_amplitude`        | Complex pressure amplitude at given frequencies from a recorded window |
 | `superpose_complex_fields`              | Coherent sum of complex pressure fields from separate runs. |
 | `targeting_analysis`                    | Targeting accuracy of one run from its focal-mask NIfTIs |
+| `tic_beam_diameter_mm`                  | Equivalent aperture D_eq of the TIC at the outer skull surface |
 | `time_reversal_pose_metrics`            | Target intensity and focus position of one pose-verification run |
 | `time_reversal_pose_parameters`         | Run parameters that place the transducer at a pose of a pose search |
 | `time_reversal_refocus`                 | Element transfers, refocusing phases and aberration metrics of one transducer |
@@ -59,9 +63,11 @@ On this page:
 | `babelbrain_grid_step_mm`               | BabelBrain's own spatial step for a run |
 | `babelbrain_insitu_isppa`               | In-brain peak ISPPA of an acoustic field, as BabelBrain's thermal Isppa input |
 | `babelbrain_match_grid`                 | Build the PRESTUS grid at BabelBrain's own step (babelbrain.match_grid) |
+| `babelbrain_material_on_grid`           | BabelBrain's material map and medium on the PRESTUS grid |
 | `babelbrain_medium_table`               | Quantise the PRESTUS acoustic medium into BabelBrain materials |
 | `babelbrain_placement_correction`       | Mechanical Tx offset that puts BabelBrain's apex at trans_pos |
 | `babelbrain_preset`                     | Resolve a BabelBrain preset from BabelBrain's transducer registry |
+| `babelbrain_property_maps`              | Write the acoustic property maps of a BabelBrain run |
 | `babelbrain_skull_elastic`              | Skull elastic properties for BabelBrain, matched to kwave_elastic |
 | `babelbrain_thermal_timing`             | Convert PRESTUS timing to BabelBrain thermal parameters |
 | `babelbrain_thermal_wrapper`            | Run BabelBrain thermal simulation and read results |
@@ -231,6 +237,10 @@ On this page:
 | `air_cavity_charm`                      | Internal air from the SimNIBS charm atlas labelling, on the simulation grid |
 | `air_cavity_mask`                       | Internal air cavities (sinuses, mastoid air cells) on the simulation grid |
 | `autopad_grid_for_transducers`          | Expand grid if any transducer/focus position falls outside |
+| `ear_mask`                              | Outer-ear (pinna) voxels on the simulation grid |
+| `ear_options`                           | placement.ears with its defaults |
+| `ear_points_grid`                       | Ear points from the SimNIBS fiducials, in simulation-grid voxels |
+| `ear_points_ras`                        | Ear points from the SimNIBS fiducials, in subject RAS |
 | `export_placement`                      | Write the placed transducer poses for other tools (placement.export_formats) |
 | `head_model_load_or_build`              | Pose-independent head model of one subject, built once and cached |
 | `head_model_place`                      | Simulation grid of one transducer placement from the shared head model |
@@ -256,10 +266,12 @@ On this page:
 | `skull_fill_holes`                      | Expand skull mask and fill gaps to maintain continuity |
 | `skull_from_hu`                         | Define the skull layer by a Hounsfield threshold on the simulation grid |
 | `skull_reconcile`                       | Make a bone mask the skull layer, reconciled with the segmentation |
+| `skull_reconciled_sources`              | The pct.bone_source values whose skull SKULL_RECONCILE builds |
 | `skull_rubber_wrap`                     | Fill skull holes where brain meets skin, as a rubber sheet around the skull would |
 | `skull_rubber_wrap_visualize`           | 3-D visualisation of skull balloon expansion |
 | `smooth_img`                            | Smooth an image with a Gaussian or box kernel defined by FWHM |
-| `tissue_from_hu`                        | Soft tissue against water by a CT threshold on the simulation grid |
+| `tissue_from_hu`                        | Soft tissue against water by a CT threshold, and enclosed water as tissue |
+| `voxel_scale`                           | Per-axis factor from an image's voxel size to the grid resolution |
 | `write_placement_positions`             | Write the resolved transducer positions as a JSON sidecar |
 | `write_placement_record`                | Write the run record (placement_run.json) of a placement run |
 
@@ -267,6 +279,7 @@ On this page:
 
 | **Function Name**                       | **Description**                                                                                 |
 |-----------------------------------------|-------------------------------------------------------------------------------------------------|
+| `air_model`                             | How internal air enters the acoustic simulation (headmodel.air_cavities.model) |
 | `apply_config_overrides`                | Set config values by dotted key, e.g. from a study manifest row |
 | `bb_tissuemask_binary`                  | Build per-tissue binary masks from a BabelBrain material map |
 | `bwconncomp_3d`                         | Find connected components in a 3-D binary volume |
@@ -276,6 +289,8 @@ On this page:
 | `check_availability`                    | Verify that a list of files or glob patterns exist on disk |
 | `check_cache_signature`                 | Refuse to reuse a cache built from different settings |
 | `check_layers`                          | Validate requested medium layers against available segmentation values |
+| `check_matlab_gpu`                      | Check that MATLAB's GPU interface can open the GPU |
+| `check_run_settings`                    | Stop before any computation on settings that would fail a later stage |
 | `check_sidecar_signature`               | Compare a sidecar's recorded settings with the current run's |
 | `check_tool_availability`               | Check that the external tools the requested stages need exist |
 | `compute_ramp_factor`                   | Pulse-average / temporal-peak intensity ratio for a ramped pulse |
@@ -291,6 +306,8 @@ On this page:
 | `default_log_file`                      | Timestamped pipeline log (diary) path for a run |
 | `distribution_stats`                    | Summary statistics and histogram of a numeric vector |
 | `ensure_hdf5_plugin_path`               | Set HDF5_PLUGIN_PATH so MATLAB's h5read/h5write don't fail |
+| `fft_grid_size`                         | Grid size and PML thickness chosen together for fast FFTs |
+| `fft_pml_size`                          | Thinnest PML that keeps grid + PML FFT-friendly, per dimension |
 | `find_min_factor`                       | Find the integer in a range whose largest prime factor is smallest |
 | `find_nexus_python`                     | A Python that can start the PRESTUS Nexus |
 | `find_pseudoct_dir`                     | Folder holding this subject's existing pseudoCT.nii.gz |
@@ -306,6 +323,8 @@ On this page:
 | `get_slice_by_label`                    | Extract a 2D slice from a 3D volume along a named axis |
 | `get_xyz_mesh`                          | Generate an [Nx3] coordinate mesh for all voxels in a 3D image |
 | `getidx`                                | Return tissue label indices matching a name string from a layers struct |
+| `grid_cache_filename`                   | Grid cache file of a run (GRID_STAGE) |
+| `grid_cache_fingerprint`                | Content fingerprint of a grid cache (labels and pseudo-CT) |
 | `iff`                                   | Inline conditional: return a if cond is true, else b. |
 | `imfill_holes_3d`                       | Fill interior holes in a 3-D binary volume |
 | `kwave_version`                         | Print k-Wave toolbox version, git commit, and CUDA binary version |
@@ -315,6 +334,8 @@ On this page:
 | `manual_coordinate_space`               | Coordinate space of transducer.trans_pos / focus_pos |
 | `masked_max_3d`                         | Find the maximum value and its 3D subscript within a masked region |
 | `matlab_escape_quotes`                  | Escape text for a single-quoted MATLAB char literal |
+| `matlab_gpu_advice`                     | Suggest another backend when MATLAB's GPU interface fails |
+| `matlab_mig_bug_note`                   | Warning text for MATLAB releases that cannot open partitioned GPUs |
 | `mergestruct`                           | Recursively merge the fields of structure B into structure A |
 | `morph_close_sphere`                    | Morphological closing of a 3-D mask by a sphere of radius r |
 | `nearest_fill_nan`                      | Replace NaN voxels with the value of the nearest non-NaN voxel |
@@ -364,12 +385,20 @@ On this page:
 
 | **Function Name**                       | **Description**                                                                                 |
 |-----------------------------------------|-------------------------------------------------------------------------------------------------|
+| `gpu_rated_power`                       | Rated board power of a GPU, for the CO2e estimate |
 | `hpc_add_dependency`                    | Add scheduler job IDs to the jobs a submission waits for |
+| `hpc_auto_cores`                        | Resolve hpc.cores 'auto' to a core count and wall time before a SLURM submission |
+| `hpc_auto_cores_decide`                 | Core count and wall time for hpc.cores 'auto' (decision rule only) |
+| `hpc_classify_job`                      | Classify one scheduler job from its state and log text |
+| `hpc_cores_is_auto`                     | True when hpc.cores is 'auto' (load-aware core count, HPC_AUTO_CORES) |
 | `hpc_detect_system`                     | Detect the available HPC job scheduler |
 | `hpc_job_active`                        | True while a scheduler job is queued or running |
+| `hpc_job_cores`                         | CPU cores to request for a PRESTUS cluster job |
 | `hpc_job_info`                          | Build a formatted job-info struct and optionally print it |
 | `hpc_job_name`                          | Generate a standardised HPC job name for a PRESTUS pipeline run |
 | `hpc_job_report`                        | Query scheduler for post-job resource usage and carbon metrics |
+| `hpc_job_triage`                        | Classify the SLURM jobs of a run folder (or a list of job IDs) and say why each failed |
+| `hpc_queue_state`                       | SLURM partition load and the user's limits, for hpc.cores 'auto' |
 | `hpc_scratch_finalize`                  | Remove a job's node-local scratch folder |
 | `hpc_scratch_setup`                     | Put the k-Wave .h5 files of a SLURM job on node-local scratch |
 | `hpc_setup_temp_files`                  | Create output/log directories and timestamped temp files |
@@ -377,6 +406,7 @@ On this page:
 | `hpc_submit_report_job`                 | Submit a lightweight dependent job to generate the post-run report |
 | `hpc_validate_parameters`               | Validate and enforce settings required for HPC batch submission |
 | `hpc_wait_for_completion`               | Poll an HPC job until it completes or times out |
+| `hpc_walltime_seconds`                  | SLURM wall time text -> seconds |
 | `parse_sbatch_job_id`                   | Job ID from the output of sbatch |
 
 #### JWAVE
@@ -424,6 +454,7 @@ On this page:
 |-----------------------------------------|-------------------------------------------------------------------------------------------------|
 | `export_brainsight_trajectory`          | Write a Brainsight version-14 trajectory file. |
 | `export_kplan_plan`                     | Write a transducer pose and its images for k-Plan |
+| `export_localite_planning`              | Localite planning T1 and the planned positions in its coordinates |
 | `export_slicer_transform`               | Write the transducer pose as a 3D Slicer ITK transform (.tfm) |
 | `grid_to_localite_mm`                   | Voxel indices to coordinates in the Localite planning image |
 | `localite_matrix_to_positions`          | Convert a Localite 4×4 matrix to voxel positions. |
@@ -461,14 +492,17 @@ On this page:
 | `neuronav_series_qc_flag`               | Tracking problem of one detected series, as text |
 | `neuronav_suggest_target_names`         | Heuristic target names for ingested series. |
 | `neuronav_summary_to_mni`               | Add MNI coordinates to a neuronav ingest summary. |
+| `plantus_python_candidates`             | Python interpreters PlanTUS may run in, in order of preference |
 | `position_transducer_localite`          | Determine transducer/focus positions from a Localite XML file. |
 | `position_transducer_plantus`           | Optimise transducer placement using PlanTUS. |
 | `position_transducer_tus_entry`         | Determine transducer placement using TUS_entry. |
+| `tus_entry_rscript_candidates`          | Where Rscript sits in the TUS_entry conda environment |
 
 #### NIFTI
 
 | **Function Name**                       | **Description**                                                                                 |
 |-----------------------------------------|-------------------------------------------------------------------------------------------------|
+| `acoustic_nifti_types`                  | Continuous acoustic maps NIFTI_ACOUSTIC writes, from the io.save_* flags |
 | `get_t1_mni_file`                       | Path of a subject's T1-in-MNI image, outside the SimNIBS m2m folder |
 | `nifti_acoustic`                        | Export acoustic-stage data to NIfTI in T1 and MNI space |
 | `nifti_medium`                          | Export medium-stage data to NIfTI |
@@ -507,6 +541,9 @@ On this page:
 | `pct_soft_tissue_peak`                  | Identify the soft tissue peak from a UTE image intensity distribution |
 | `pct_tissues_mask`                      | Tissue labels for a CT-mapped skull, from the SimNIBS segmentation |
 | `pct_uses_hu_reference`                 | Whether a pCT mapping of this run scales by the densest-bone HU |
+| `pct_ute_invert`                        | Invert UTE contrast: value -> image maximum - value |
+| `pct_ute_normalisation`                 | Divisor that normalises a bias-corrected UTE before the UTE→HU line |
+| `pct_ute_preset`                        | Fill the pseudo-CT UTE settings from the UTE sequence (BabelBrain's defaults) |
 
 #### PLOT
 
@@ -529,7 +566,7 @@ On this page:
 | **Function Name**                       | **Description**                                                                                 |
 |-----------------------------------------|-------------------------------------------------------------------------------------------------|
 | `build_config_dump`                     | Searchable HTML block of the full parameters struct. |
-| `compute_tic`                           | Cranial Thermal Index (TIC) after IEC 62359 / AIUM-NEMA ODS. |
+| `compute_tic`                           | Cranial Thermal Index (TIC) after IEC 62359, as ITRUSST specifies it |
 | `css_styles_base`                       | Shared design system for all PRESTUS HTML reports. |
 | `generate_debug_report`                 | One HTML page indexing all debug outputs of a run |
 | `generate_group_report`                 | Generate a self-contained group-level HTML report |
@@ -549,6 +586,7 @@ On this page:
 | `report_styles`                         | Alternative visual skins for the PRESTUS HTML reports |
 | `risk_color`                            | Return a colour string based on a value relative to an ITRUSST risk limit |
 | `table2html`                            | Convert a MATLAB table to an HTML table element |
+| `tic_nsr_levels`                        | ITRUSST thermal-index levels and exposure times (Table 1) |
 
 #### SOURCE
 
@@ -562,7 +600,9 @@ On this page:
 | `grid_tissue_setup`                     | Set up computational grid and tissue masks for TUS simulation |
 | `grid_transducer_location`              | Map transducer and focus positions into the simulation grid |
 | `source_create`                         | Build a k-Wave source struct from PRESTUS transducer parameters |
+| `source_dense_signal`                   | Dense per-point source signals, built in blocks of time steps |
 | `source_sensor_setup`                   | Create kWaveGrid, CW source, and full-grid sensor for a TUS simulation |
+| `transducer_velocity_source`            | Turn the transducer's pressure source into a normal-velocity source |
 | `water_grid_dims`                       | Free-water grid size from the transducer aperture and focal depth |
 
 #### TELEMETRY
@@ -599,10 +639,12 @@ On this page:
 | `thermal_plane_frames`                  | Timepoints whose focal-plane frames the thermal simulation keeps. |
 | `thermal_plot_protocol`                 | Plot the sonication protocol of a thermal simulation |
 | `thermal_plot_sim`                      | Visualise heating simulation results over time and save figures |
+| `thermal_probe_index`                   | Grid voxels whose temperature is recorded at every thermal step |
 | `thermal_ramp_factors`                  | Heat factor of a ramped pulse for each heat source |
 | `thermal_schedule`                      | Firing schedule of one or more heat sources as thermal time segments |
 | `thermal_simulation`                    | Simulate thermal effects of transcranial ultrasound using k-Wave |
 | `thermal_stage`                         | Run or load the bio-heat thermal simulation. |
+| `thermal_step_limit`                    | Split the pulse-train segments of a thermal schedule into diffusion steps |
 | `thermal_update_timeseries`             | Accumulate per-tissue-layer thermal metric timeseries |
 
 #### TRANSDUCER
@@ -612,6 +654,7 @@ On this page:
 | `annular_aperture_points`               | Sample points on the radiating surface of a curved annular array |
 | `annular_bowl_depth_mm`                 | Distance from the transducer position (bowl apex) to the exit plane |
 | `annular_geometric_phases`              | Ring phases that steer a curved annular array to a point, in water |
+| `check_transducer_head_clearance`       | Stop a run whose transducer lies inside the head |
 | `convert_to_element_pos`                | Generate element positions for matrix transducers |
 | `exit_plane_depth_mm`                   | Distance from the bowl apex to the exit plane used for placement |
 | `extract_element_pos`                   | Read matrix transducer element positions from file |
@@ -625,17 +668,20 @@ On this page:
 | `matrix_element_aim`                    | Point each matrix element faces (its normal), curved or flat |
 | `reciprocity_pose_candidates`           | Transducer poses around the planned one, for scoring on one reverse field |
 | `reciprocity_score_poses`               | Score transducer poses on one reverse field (acoustic reciprocity) |
+| `tp_air_path`                           | Internal air on the beam path of each heuristic candidate |
 | `tp_candidate_mesh`                     | Build coordinate mesh and candidate transducer geometry |
+| `tp_ear_candidates`                     | Outer ear under each heuristic candidate; drop those that cover it |
 | `tp_evaluate_candidate_positions`       | Evaluate candidate transducer positions on skull surface |
 | `tp_find_initial_candidate`             | Find an initial candidate transducer position on the skull surface |
+| `tp_head_clearance`                     | Gap between a transducer's exit plane and the head, within its aperture |
 | `tp_plot_candidate_positions`           | Plot transducer candidate positions on a skull surface slice |
 | `tp_plot_geometry_overlay`              | Visualise transducer geometry on a skin segmentation slice |
 | `tp_plot_heuristic_position`            | Create visualisation of heuristic transducer placement |
-| `tp_remove_ear_locations`               | Exclude candidate positions near ear centres |
 | `tp_scalp_boundary`                     | Outer (scalp) boundary voxels of a segmented head volume |
 | `tp_select_heuristic_position`          | Select optimal transducer position and export Localite coordinates |
 | `transducer_analyze_position`           | Compute geometric and statistical measures for a transducer position |
 | `transducer_analyze_position_fast`      | GPU-accelerated transducer position analysis |
+| `transducer_grid_extent`                | Voxel bounding box of a whole transducer, also where it leaves the volume |
 | `transducer_positioning`                | Heuristic transducer placement for MNI targets |
 | `transducer_positioning_start`          | Dispatch transducer positioning to MATLAB or HPC |
 | `transducer_scalp_geometry`             | Place a transducer on the scalp with a standoff gap |

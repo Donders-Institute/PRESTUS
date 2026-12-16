@@ -42,14 +42,17 @@ function sig = cache_signature(parameters, kind)
         sig.(f{1}) = get_field(parameters, f);
     end
     % headmodel.air_cavities is a read-out (ACOUSTIC_ANALYSIS) that leaves the
-    % medium and field unchanged, so it never invalidates a cache
+    % grid and medium unchanged; with model 'pressure_off' it changes the
+    % field, which the 'acoustic' signature records below
     if isstruct(sig.headmodel) && isfield(sig.headmodel, 'air_cavities')
         sig.headmodel = rmfield(sig.headmodel, 'air_cavities');
     end
-    % The bone-mask settings (SKULL_RECONCILE) count only with pct.bone_source
-    % 'hu' or 'mask', so caches of segmentation-skull runs keep their signature
-    bone_keys = {'bone_source', 'bone_hu_threshold', 'bone_median_mm', 'bone_open_mm', 'bone_close_mm', 'bone_soft_layer'};
-    if isstruct(sig.pct) && ~(isfield(sig.pct, 'bone_source') && any(strcmp(char(sig.pct.bone_source), {'hu', 'mask'})))
+    sig.headmodel = strip_default_headmodel(sig.headmodel);
+    % The bone-mask settings (SKULL_RECONCILE) count only with a pct.bone_source
+    % in SKULL_RECONCILED_SOURCES, so caches of segmentation-skull runs keep their signature
+    bone_keys = {'bone_source', 'bone_hu_threshold', 'bone_low_hu', 'bone_median_mm', 'bone_open_mm', 'bone_close_mm', ...
+                 'bone_fill_cavity_ml', 'bone_soft_layer'};
+    if isstruct(sig.pct) && ~(isfield(sig.pct, 'bone_source') && any(strcmp(char(sig.pct.bone_source), skull_reconciled_sources())))
         sig.pct = rmfield(sig.pct, intersect(fieldnames(sig.pct), bone_keys));
     end
     % CT interpolation and limits count only when they differ from linear and
@@ -113,6 +116,14 @@ function sig = cache_signature(parameters, kind)
             % the solver that computed the field (as ACOUSTIC_STORE_KEY); a run
             % starting from the map (LOAD_ACOUSTIC_INPUT) does not compare it
             sig.acoustic_solver = acoustic_solver(parameters);
+            % internal air held at p = 0 changes the field (field only when set,
+            % so existing pressure maps keep their signature)
+            if strcmp(air_model(parameters), 'pressure_off')
+                ac = parameters.headmodel.air_cavities;
+                sig.air_model = struct('model', 'pressure_off', 'source', get_field(ac, {'source'}, ''), ...
+                    'labels', get_field(ac, {'labels'}, []), 'simnibs_labels', get_field(ac, {'simnibs_labels'}, []), ...
+                    'hu_window', get_field(ac, {'hu_window'}, []), 'keep_boundary', get_field(ac, {'keep_boundary'}, []));
+            end
             if isstruct(sig.grid)
                 g = fieldnames(sig.grid);
                 sig.grid = rmfield(sig.grid, g(startsWith(g, 'thermal_')));
@@ -127,9 +138,10 @@ function sig = cache_signature(parameters, kind)
             hmod = get_field(parameters, {'headmodel'});
             sig.headmodel = struct();
             for f = {'smooth_method', 'smooth_threshold_skull', 'smooth_threshold_other', 'smooth_fwhm_mm', ...
-                     'skull_fill_method', 'skull_wrap_radius_mm'}
+                     'skull_fill_method', 'skull_wrap_radius_mm', 'fill_enclosed_water'}
                 if isstruct(hmod) && isfield(hmod, f{1}), sig.headmodel.(f{1}) = hmod.(f{1}); end
             end
+            sig.headmodel = strip_default_headmodel(sig.headmodel);
             mp = get_field(parameters, {'medium_properties'});
             if isstruct(mp), sig.tissue_labels = fieldnames(mp); end
         otherwise
@@ -266,8 +278,21 @@ function pct = strip_default_pct(pct, parameters)
     if isfield(pct, 'soft_hu_threshold') && isempty(pct.soft_hu_threshold)
         pct = rmfield(pct, 'soft_hu_threshold');
     end
+    if isfield(pct, 'bone_low_hu') && strcmp(char(pct.bone_low_hu), 'floor')
+        pct = rmfield(pct, 'bone_low_hu');
+    end
+    if isfield(pct, 'bone_fill_cavity_ml') && isequal(pct.bone_fill_cavity_ml, 0)
+        pct = rmfield(pct, 'bone_fill_cavity_ml');
+    end
     if ~pct_uses_hu_reference(parameters)
         pct = rmfield(pct, intersect(fieldnames(pct), ...
             {'hu_reference_layers', 'hu_reference_percentile', 'hu_reference_resolution_mm'}));
+    end
+end
+
+function hm = strip_default_headmodel(hm)
+% Drop headmodel keys at values that reproduce the behaviour before they existed
+    if isstruct(hm) && isfield(hm, 'fill_enclosed_water') && isequal(double(hm.fill_enclosed_water), 0)
+        hm = rmfield(hm, 'fill_enclosed_water');
     end
 end

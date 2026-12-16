@@ -72,9 +72,11 @@ classdef (SharedTestFixtures = {prestus_paths}, TestTags = {'unit'}) test_report
             tc.verifySubstring(info.note, 'source intensity');
             [~, info2] = compute_tic(p, tr, 20, 2);
             tc.verifyEqual(info2.W0_mW, 4 * info.W0_mW, 'RelTol', 1e-12);
+            % repeating trains of unknown total duration: largest share of a 30 s window
+            % (ITRUSST), not the whole-period duty 0.2 * 20/40
             p.timing.ptd = 20; p.timing.ptri = 40;
             [~, info3] = compute_tic(p, tr, 20);
-            tc.verifyEqual(info3.duty_cycle, 0.1, 'AbsTol', 1e-12);
+            tc.verifyEqual(info3.duty_cycle, 0.2 * 20/30, 'AbsTol', 1e-12);
         end
 
         function test_compute_tic_ramp_only_on_source_power(tc)
@@ -87,7 +89,11 @@ classdef (SharedTestFixtures = {prestus_paths}, TestTags = {'unit'}) test_report
             [~, flat] = compute_tic(p, tr, 20);
             p.timing.pulse_ramp_dur = 0.004;
             [~, ramped] = compute_tic(p, tr, 20);
-            tc.verifyEqual(ramped.W0_mW, flat.W0_mW * compute_ramp_factor(0.02, 0.004, 'linear'), 'RelTol', 1e-12);
+            tc.verifyEqual(ramped.W0_mW, flat.W0_mW * compute_ramp_factor(0.02, 0.004, 'tukey'), 'RelTol', 1e-12);   % no shape set: tukey
+            p.timing.pulse_ramp_shape = 'linear';
+            [~, lin] = compute_tic(p, tr, 20);
+            tc.verifyEqual(lin.W0_mW, flat.W0_mW * compute_ramp_factor(0.02, 0.004, 'linear'), 'RelTol', 1e-12);
+            p.timing = rmfield(p.timing, 'pulse_ramp_shape');
             tr.annular = rmfield(tr.annular, 'elem_p_amp');
             [~, fb_flat] = compute_tic(rmfield(p, 'timing'), tr, 20);
             [~, fb_ramp] = compute_tic(p, tr, 20);
@@ -158,6 +164,61 @@ classdef (SharedTestFixtures = {prestus_paths}, TestTags = {'unit'}) test_report
             iMI = strfind(txt, 'MI (transcranial)'); iTIC = strfind(txt, 'Cranial TI (TIC)');
             tc.verifyTrue(iMI(1) > iSafety(1) && iMI(1) < iOther(1), 'MI should be in the Safety section');
             tc.verifyTrue(iTIC(1) > iOther(1), 'TIC should be in the Other section');
+        end
+
+        function test_tic_limit_moves_tic_to_safety(tc)
+            % With the ITRUSST exposure level in the CSV (TIC_limit), TIC is a
+            % limited thermal metric: its tile moves from Other to Safety and
+            % shows the limit. Without the column it stays informational
+            % (test_subject_report_generates, the negative control).
+            p = local_make_subject_params(tc.tmp);
+            T = readtable(p.io.filename_table, 'VariableNamingRule', 'preserve');
+            T.TIC_limit = 4.0;
+            writetable(T, p.io.filename_table);
+            txt = fileread(generate_simulation_report(p));
+            iSafety = strfind(txt, 'id="safety"'); iOther = strfind(txt, 'id="other"');
+            iTIC = strfind(txt, 'Cranial TI (TIC)');
+            tc.verifyTrue(iTIC(1) > iSafety(1) && iTIC(1) < iOther(1), 'TIC should be in the Safety section');
+            tc.verifyTrue(contains(txt, 'NSR limit: 4 '), 'TIC tile should show its limit');
+        end
+
+        function test_freefield_rows_without_library_calibration(tc)
+            % The fixture transducer has no tx_calibration (not from the
+            % library); the free-water rows must still show, with their source,
+            % the drive level, and the prediction ratio.
+            p = local_make_subject_params(tc.tmp);
+            T = readtable(p.io.filename_table, 'VariableNamingRule', 'preserve');
+            T.freefield_isppa_wcm2 = 29.94; T.freefield_isppa_drive_wcm2 = 47.56;
+            T.freefield_source = {'kwave_simulation'}; T.freefield_isppa_predicted_wcm2 = 50.06;
+            writetable(T, p.io.filename_table);
+            txt = fileread(generate_simulation_report(p));
+            tc.verifyTrue(contains(txt, 'Free-water I<sub>sppa</sub> of the results</th><td>29.94'));
+            tc.verifyTrue(contains(txt, 'Simulated (k-Wave)'));
+            tc.verifyTrue(contains(txt, '47.56 W/cm&sup2; (results rescaled to the target)'));
+            tc.verifyTrue(contains(txt, 'reference / predicted at the simulated drive = 0.95'));
+            tc.verifyFalse(contains(txt, 'Calibration library entry'));
+        end
+
+        function test_freefield_rows_prediction_and_none(tc)
+            p = local_make_subject_params(tc.tmp);
+            T0 = readtable(p.io.filename_table, 'VariableNamingRule', 'preserve');
+            % prediction standing in: labelled, and no separate prediction row
+            T = T0; T.freefield_isppa_wcm2 = 41.5; T.freefield_isppa_drive_wcm2 = 41.5;
+            T.freefield_source = {'rayleigh_annular'}; T.freefield_isppa_predicted_wcm2 = 41.5;
+            writetable(T, p.io.filename_table);
+            txt = fileread(generate_simulation_report(p));
+            tc.verifyTrue(contains(txt, 'Predicted (Rayleigh), not simulated'));
+            tc.verifyFalse(contains(txt, 'Predicted free-water I<sub>sppa</sub> (Rayleigh)'));
+            % nothing available: stated, not silently missing
+            T = T0; T.freefield_isppa_wcm2 = NaN; T.freefield_isppa_drive_wcm2 = NaN;
+            T.freefield_source = {'none'}; T.freefield_isppa_predicted_wcm2 = NaN;
+            writetable(T, p.io.filename_table);
+            txt = fileread(generate_simulation_report(p));
+            tc.verifyTrue(contains(txt, '<span class="badge badge-gray">Not available</span>'));
+            % negative control: an older CSV without the columns shows no row
+            writetable(T0, p.io.filename_table);
+            txt = fileread(generate_simulation_report(p));
+            tc.verifyFalse(contains(txt, 'Free-water I<sub>sppa</sub> of the results'));
         end
 
         function test_methods_text_is_manuscript_ready(tc)

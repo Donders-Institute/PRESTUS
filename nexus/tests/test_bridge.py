@@ -20,10 +20,11 @@ FAKE = Path(__file__).with_name("fake_bridge.py")
 
 def test_bridge_command_starts_nexus_bridge(tmp_path):
     argv = br.bridge_command("/m/matlab", Path("/opt/PRESTUS"), tmp_path / "b")
-    assert argv[:2] == ["/m/matlab", "-batch"]
+    assert argv[:3] == ["/m/matlab", "-sd", str(tmp_path / "b")] and argv[3] == "-batch"
+    text = (tmp_path / "b" / f"{argv[4]}.m").read_text()
     fn = Path("/opt/PRESTUS") / "functions"          # the platform's separators
-    assert f"addpath('{fn / 'helper'}', '{fn / 'gui'}')" in argv[2]
-    assert f"nexus_bridge('{tmp_path / 'b'}', IdleTimeout=" in argv[2]
+    assert f"addpath('{fn / 'helper'}', '{fn / 'gui'}')" in text
+    assert f"nexus_bridge('{tmp_path / 'b'}', IdleTimeout=" in text
 
 
 def test_json_helpers_undo_matlab_scalar_collapse():
@@ -218,7 +219,12 @@ def matlab_bridge(prestus_root, tmp_path_factory):
         pytest.fail("nexus_bridge did not start:\n" + (proc.stdout.read() if proc.stdout else ""))
     yield c
     c.stop()
-    proc.wait(60)
+    try:
+        proc.communicate(timeout=120)      # drains stdout: a full pipe would keep MATLAB from exiting
+    except subprocess.TimeoutExpired:
+        proc.kill()
+        out = proc.communicate()[0]
+        pytest.fail("nexus_bridge did not stop within 120 s:\n" + (out or "")[-2000:])
 
 
 @pytest.mark.matlab

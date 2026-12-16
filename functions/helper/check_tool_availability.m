@@ -24,6 +24,12 @@ function checks = check_tool_availability(parameters, options)
 %                          matlab_gpu or cpp_gpu. Another process holding more
 %                          than half of a GPU's memory fails the check; more
 %                          than 5% raises a warning (prestus:gpuInUse).
+%                          matlab_gpu also needs MATLAB to open the device
+%                          (check_matlab_gpu; fails e.g. for R2024a/b on MIG GPUs).
+%
+% Warnings: prestus:matlabSolver for code_type matlab_cpu / matlab_gpu with the
+% k-Wave backend on a non-axisymmetric grid (the C++ codes are several times
+% faster); prestus:matlabMigBug for GPU runs under R2024a/b.
 %
 % Use as:
 %   check_tool_availability(parameters)                     % inside the job
@@ -142,9 +148,25 @@ function checks = check_tool_availability(parameters, options)
             end
         end
 
+        % The MATLAB k-Wave solvers run 3D and 2D grids several times slower than the
+        % C++ binaries (doc_kwave.md); axisymmetric grids and other backends have no C++ code.
+        backend = lower(char(get_field(parameters, {'acoustic_backend'}, 'kwave')));
+        axisym  = logical(get_field(parameters, {'grid', 'axisymmetric'}, false));
+        cpp_alt = struct('matlab_gpu', 'cpp_gpu', 'matlab_cpu', 'cpp_cpu');
+        if isfield(cpp_alt, code_type) && strcmp(backend, 'kwave') && ~any(axisym(:))
+            warning('prestus:matlabSolver', ['code_type %s runs the MATLAB k-Wave solver. ' ...
+                'The C++ code (code_type %s) solves the same equations several times faster and ' ...
+                'keeps the fields out of MATLAB''s memory; it needs the k-Wave binaries ' ...
+                '(doc_kwave.md).'], code_type, cpp_alt.(code_type));
+        end
+
         if options.Context == "run" && any(strcmp(code_type, {'matlab_gpu', 'cpp_gpu'}))
             [gpu_check, gpu_warnings] = check_gpu(code_type);
             checks(end+1) = gpu_check;
+            mig_note = matlab_mig_bug_note(string(version('-release')));
+            if ~isempty(mig_note)
+                warning('prestus:matlabMigBug', '%s', mig_note);
+            end
         end
     end
 
@@ -198,16 +220,26 @@ function [chk, warnings_out] = check_gpu(code_type)
                 ['%s on node %s. Exclude the node (hpc.exclude) or ask the cluster ' ...
                  'admins to clear the GPU.'], strjoin(blocked, '; '), host_name()));
         else
-            chk = make_check('GPU', true, '');
+            chk = matlab_gpu_check(code_type);
         end
         return
     end
     % No nvidia-smi: fall back to MATLAB's device count (Parallel Computing Toolbox).
     if exist('gpuDeviceCount', 'file') && gpuDeviceCount > 0
-        chk = make_check('GPU', true, '');
+        chk = matlab_gpu_check(code_type);
     else
         chk = make_check('GPU', false, sprintf( ...
             'code_type %s needs a GPU, but neither nvidia-smi nor gpuDeviceCount found one.', code_type));
+    end
+end
+
+function chk = matlab_gpu_check(code_type)
+% matlab_gpu also needs MATLAB's GPU interface to open the device (cpp_gpu does not).
+    if strcmp(code_type, 'matlab_gpu')
+        [ok, detail] = check_matlab_gpu();
+        chk = make_check('GPU', ok, detail);
+    else
+        chk = make_check('GPU', true, '');
     end
 end
 

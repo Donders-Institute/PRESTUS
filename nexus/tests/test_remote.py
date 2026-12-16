@@ -1,6 +1,7 @@
 """Submitting over SSH: path mapping, the ssh command and its quoting, jobs on the host."""
 
 import os
+import re
 import stat
 import subprocess
 
@@ -83,23 +84,25 @@ def test_askpass_wrapper_starts_the_nexus_askpass(tmp_path, monkeypatch):
 @pytest.mark.posix
 def test_submit_command_survives_both_shells(tmp_path, prestus_root):
     """Run the remote command string as sshd would (the login shell parses it once) with a
-    fake matlab that prints its -batch argument: the MATLAB statement must arrive intact."""
+    fake matlab that prints its arguments: it starts in the study folder with -sd and -batch
+    <script>, and the script there holds the MATLAB statement intact."""
     study_dir = tmp_path / "my study's"           # space and quote in the path
     study_dir.mkdir()
     study = study_dir / "config_a.yaml"
     study.write_text("{}\n")
     bin_dir = tmp_path / "bin"
     bin_dir.mkdir()
-    _exe(bin_dir / "matlab", 'pwd\nprintf "%s\\n" "$2"\n')
+    _exe(bin_dir / "matlab", 'pwd\nprintf "%s\\n" "$@"\n')
     r = rmt.RemoteHost("h", path_map=[(str(tmp_path), str(tmp_path))],
                        setup=f"export PATH={bin_dir}:$PATH", prestus_root="/opt/PRESTUS")
     argv = rmt.submit_command(r, study, prestus_root, [("path.sim", "/p/it's")])
     assert argv[0] == "ssh"
     out = subprocess.run(["sh", "-c", argv[-1]], capture_output=True, text=True, timeout=60).stdout
     lines = out.strip().splitlines()
-    assert lines[-2] == str(study_dir.resolve())
+    assert lines[-5:-1] == [str(study_dir.resolve()), "-sd", str(study_dir.resolve()), "-batch"]
+    script = (study_dir / f"{lines[-1]}.m").read_text().splitlines()
     rdir = str(study_dir.resolve()).replace("'", "''")
-    assert lines[-1] == launcher._wrapped(
+    assert script[-1] == launcher._wrapped(
         "addpath(genpath(fullfile('/opt/PRESTUS', 'functions'))); "
         f"parameters = load_parameters('config_a.yaml', '{rdir}', {{'path.sim', '/p/it''s'}}); "
         "prestus_pipeline_start(parameters)")
@@ -220,8 +223,7 @@ def test_run_page_submits_over_ssh(schema, prestus_root, tmp_path, monkeypatch):
     page = window._page(RUN)
     page.remote_toggle.setChecked(True)
     page.r_host.setText("me@login")
-    page.r_local.setText(str(proj))
-    page.r_remote.setText(str(proj))
+    page.r_map.add_row(str(proj), str(proj))
     page.r_setup.setText(f"export PATH={bin_dir}:$PATH")
     page.r_root.setText(str(prestus_root))
     page.refresh()
@@ -332,7 +334,8 @@ def test_submit_command_placement_only(tmp_path, prestus_root):
     argv = rmt.submit_command(r, tmp_path / "config_t.yaml", prestus_root,
                               [("path.sim", "/project/x/sim")] + launcher.plantus_overrides(False),
                               extra=launcher.PLACEMENT_ONLY)
-    cmd = argv[-1]
+    name = re.search(r"-batch (nexus_batch_[0-9a-f]{12})", argv[-1]).group(1)
+    cmd = (tmp_path / f"{name}.m").read_text()
     assert "placement.plantus.interactive" in cmd and "placement.reuse" in cmd
     assert "parameters.modules.run_transducer_placement = 1;" in cmd
     assert cmd.index("run_transducer_placement = 1") < cmd.index("prestus_pipeline_start(parameters)")

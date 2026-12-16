@@ -51,6 +51,20 @@ def test_heating_needs_timing(schema):
                  "timing.ptd": 0.3, "timing.ptrd": 80}.items():
         m.set(k, v)
     assert not checks.heating_issues(m)
+    # pulses per train and trains must be whole; each check fires alone
+    m.set("timing.ptd", 0.0125)                              # 2.5 pulses
+    assert _paths(checks.heating_issues(m), "error") == [("timing.ptd", "error")]
+    m.set("timing.ptd", 0.3)
+    m.set("timing.ptrd", 80.5)                               # 80.5 trains
+    assert _paths(checks.heating_issues(m), "error") == [("timing.ptrd", "error")]
+    # a gap between trains off the post_pt_timestep grid is fine (MR-ARFI: 4.8 s gap, 1 s step)
+    for k, v in {"timing.pd": 0.0255, "timing.pri": 1.6, "timing.ptd": 4.8, "timing.ptri": 9.6,
+                 "timing.ptrd": 288, "timing.post_pt_timestep": 1.0, "timing.post_ptri_dur": 2.5}.items():
+        m.set(k, v)
+    assert not checks.heating_issues(m)
+    for k, v in {"timing.pri": 0.005, "timing.ptri": 1.0, "timing.pd": 0.0005,
+                 "timing.ptd": 0.3, "timing.ptrd": 80, "timing.post_ptri_dur": 0}.items():
+        m.set(k, v)
     m.set("timing.pd", 0)
     assert ("timing.pd", "warning") in _paths(checks.heating_issues(m))
     m.set("timing.pd", 0.0005)

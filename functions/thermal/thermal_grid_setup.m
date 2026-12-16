@@ -32,8 +32,11 @@ function [kgrid_th, kwave_medium_th, medium_masks_th, parameters_th, transf_th] 
 %   kgrid_th        - kWaveGrid at thermal resolution / FOV
 %   kwave_medium_th - kwave_medium fields resampled to thermal grid
 %   medium_masks_th - medium_masks resampled to thermal grid (nearest)
-%   parameters_th   - parameters copy with grid.dims and transducer(1).trans_pos
-%                     updated to thermal grid coordinates; when the grids
+%   parameters_th   - parameters copy with grid.dims and every transducer's
+%                     trans_pos / focus_pos updated to thermal grid
+%                     coordinates (a focus outside a cropped thermal FOV
+%                     stays outside, with warning thermal_grid_setup:
+%                     focusOutside); when the grids
 %                     differ, also grid.thermal_fov_start_ac / _end_ac (the
 %                     acoustic-grid voxel box the thermal grid covers)
 %   transf_th       - 4×4 affine: T1 voxels → thermal grid voxels
@@ -204,8 +207,9 @@ fov_origin_mm = (fov_start_ac - 1) * ac_dx_mm;
 
 % From acoustic grid voxels to thermal grid voxels:
 %   th_vox = ((ac_vox - 1) * ac_dx - fov_origin_mm) / th_dx + 1
-trans_pos_th  = round(((trans_pos  - 1) * ac_dx_mm - fov_origin_mm) / th_dx_mm + 1);
-focus_pos_th  = round(((focus_pos  - 1) * ac_dx_mm - fov_origin_mm) / th_dx_mm + 1);
+ac_to_th = @(p) round(((double(p(:)') - 1) * ac_dx_mm - fov_origin_mm) / th_dx_mm + 1);
+trans_pos_th  = ac_to_th(trans_pos);
+focus_pos_th  = ac_to_th(focus_pos);
 
 % Clamp to thermal grid (trans_pos may be outside when using cropped FOV)
 trans_pos_th = max(1, min(trans_pos_th, th_dims));
@@ -238,6 +242,30 @@ parameters_th.grid.dims = th_dims;
 parameters_th.transducer(1).trans_pos = trans_pos_th;
 if isfield(parameters_th.transducer(1), 'focus_pos')
     parameters_th.transducer(1).focus_pos = focus_pos_th;
+end
+% The other transducers (multi-transducer runs on one shared grid): their
+% positions in acoustic grid voxels, mapped the same way. A transducer
+% position outside the thermal FOV is clamped as for transducer 1; a focus
+% outside it is left outside (with a warning), so readers of the focus
+% (thermal_probe_index) skip it instead of reading a voxel on the FOV edge.
+outside = {};
+for ti = 2:numel(parameters_th.transducer)
+    tx = parameters_th.transducer(ti);
+    if isfield(tx, 'trans_pos') && numel(tx.trans_pos) == ndim && all(isfinite(tx.trans_pos))
+        parameters_th.transducer(ti).trans_pos = max(1, min(ac_to_th(tx.trans_pos), th_dims));
+    end
+    if isfield(tx, 'focus_pos') && numel(tx.focus_pos) == ndim && all(isfinite(tx.focus_pos))
+        f_th = ac_to_th(tx.focus_pos);
+        parameters_th.transducer(ti).focus_pos = f_th;
+        if any(f_th < 1 | f_th > th_dims)
+            outside{end+1} = sprintf('transducer %d', ti); %#ok<AGROW>
+        end
+    end
+end
+if ~isempty(outside)
+    warning('thermal_grid_setup:focusOutside', ...
+        ['Focus of %s lies outside the thermal FOV (grid.thermal_fov_mm, centred on ' ...
+         'transducer 1''s focus): its temperature is not recorded.'], strjoin(outside, ', '));
 end
 % Unrounded positions and the thermal step, for readers that resample external
 % fields onto the thermal grid (read_babelbrain_thermal via

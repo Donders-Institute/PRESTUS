@@ -9,6 +9,7 @@ On this page:
 - [Choosing a Placement Mode](#choosing-a-placement-mode): the modes, what each optimises, and what each needs.
 - [Importing a Trajectory](#importing-a-trajectory): positions from Brainsight, 3D Slicer, or k-Plan.
 - [Exporting a Pose](#exporting-a-pose): the placed pose for Brainsight, 3D Slicer, or k-Plan.
+- [Localite Planning Image](#localite-planning-image): a T1 for Localite and the planned positions in its coordinates.
 - [Placement Report](#placement-report): the HTML report written after placement.
 
 !!! note "At a glance"
@@ -16,6 +17,21 @@ On this page:
     - **Before you start:** The T1w planning image; most modes also need a [SimNIBS](https://simnibs.github.io/simnibs/) segmentation.
 
 PRESTUS works with the transducer (`transducer.trans_pos`) and the target (`transducer.focus_pos`) as voxels of the T1w planning image. The transducer coordinate is the bowl apex, not the [exit plane](doc_glossary.md#exit-plane) of a curved transducer. All modes put the exit plane `curv_radius_mm − dist_geom_ep_mm` in front of the apex ([BabelBrain](https://github.com/ProteusMRIgHIFU/BabelBrain)'s `FocalLength − NaturalOutPlaneDistance`) and, where they place the transducer on the scalp, leave `placement.skin_gap_mm` (default 5 mm) between scalp and exit plane. You can enter both points directly (in voxels, subject RAS mm, or MNI mm), or let a placement mode derive them.
+
+Whatever the mode, a run stops after the grid stage if head tissue lies more than `placement.max_head_overlap_mm` (default 1 mm) behind the exit plane within the transducer's aperture. The error gives the outward shift and the corrected apex.
+
+The outer ear does not count towards this limit (`placement.ears.ignore_in_clearance`, default on): the pinna folds under a transducer, so a bowl whose rim rests on the ear is not inside the head. When the check would fail, PRESTUS marks the outer ear and measures again without it. The log gives both gaps and the ear volume. The ear stays in the simulated medium.
+
+??? note "How the outer ear is found"
+    PRESTUS marks the outer ear automatically on the simulation grid, from the segmentation alone:
+
+    1. **Ear point.** SimNIBS charm writes the preauricular fiducials LPA and RPA to `m2m_sub-XXX/eeg_positions/Fiducials.csv`. Each is moved 15 mm posterior (`posterior_shift_mm`), as [PlanTUS](doc_placement_plantus.md) does to centre its ear no-go zone, and mapped to the grid like the transducer positions.
+    2. **Search region.** Only skin within 40 mm of an ear point can be ear (`search_radius_mm`).
+    3. **Solid head.** Everything except the outside water: the water connected to the water voxel farthest from any tissue. Enclosed water (air cells, CSF) thus counts as head, and so does water that lies closer to brain than to skin, which is CSF that reaches the outside through gaps in the segmented skull. Without this, scalp and skull would form a thin shell that the next step strips away.
+    4. **Thin structures.** A morphological opening of the solid head with a ball of radius 8 mm (`opening_radius_mm`), an erosion followed by a dilation, keeps every region the ball fits into and removes structures thinner than its 16 mm diameter. The skin it removes within the search region is a candidate.
+    5. **Outer ear.** Per ear point, the largest connected (6-neighbourhood) candidate region.
+
+    The fiducials need a SimNIBS 4 segmentation. Without them, the check measures the whole head and the log says why. The defaults were set on one adult head at 0.75 mm resolution, where they mark about 5.5 ml per ear; smaller opening radii left part of the ear in place.
 
 ## Choosing a Placement Mode
 
@@ -68,6 +84,20 @@ To plan or navigate with the PRESTUS pose elsewhere, list the formats in `placem
 | `'kplan'` | `sub-XXX_placement_kplan/` | T1 and CT or pseudo-CT with the rotation removed from the header, the transducer position (`.kps`), and an entry sheet with the target and focal distance |
 
 Each export imports back into the Nexus with *Import trajectory*. For k-Plan, upload the exported images, not the originals: k-Plan counts its coordinates from their first voxel. The T1 must have (obliquely) R, A, S voxel axes. The entry sheet gives k-Plan's focal distance for the CTX-500 (exit plane 10.82 mm in front of the apex), and for other devices how to work it out.
+
+## Localite Planning Image
+
+Localite can misplace images whose header holds a rotation. With `placement.save_localite_t1: true` and `path.localite_export` set, PRESTUS writes, for any placement mode, to `<path.localite_export>/sub-XXX/`:
+
+| File | When | Contents |
+|---|---|---|
+| `sub-XXX_T1_forneuronav.nii(.gz)` | after segmentation | the SimNIBS m2m `T1.nii.gz`, stored RAS+ with a diagonal header that starts at the first voxel (`world = (voxel − 1) × voxel size`) |
+| `sub-XXX_placement_localite.tsv` | after placement | per transducer, the bowl apex (`transducer`) and the `focus`, in the planning image's mm, with T1 voxels and subject RAS mm |
+
+Load this image into Localite, both to steer to the planned positions and to record sessions that `placement.mode: 'localite'` reads back (set `path.localite_t1` to the `path.localite_export` folder). A segmentation-only run already writes the image. An existing image is kept, since Localite may already use it, unless `io.overwrite_files` is `always` or `force`; the position table is rewritten after each placement.
+
+!!! warning
+    The positions hold only in this image. Pose files from other tools, such as PlanTUS's `*_PositionMatrix_Localite.txt`, are in the coordinates of the original T1. The table gives points, not an instrument pose: the pose also depends on the offset from the tracker to the transducer ([tracker_to_bowl_mm](doc_placement_neuronav_coordinates.md)). Always check the positions visually in Localite.
 
 ## Placement Report
 

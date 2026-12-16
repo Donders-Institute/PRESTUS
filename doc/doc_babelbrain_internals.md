@@ -163,6 +163,14 @@ Field and `MaterialMap` must land exactly on `medium_masks`.
 | Thermal arrays | Saved in `z_vec` order; not reversed. Resampled onto `parameters_th` from `thermal_stage`, anchored on the thermal focus (`grid.thermal_focus_pos_exact` etc. from `thermal_grid_setup`, else `transducer(1).focus_pos`). Rises over `BaselineTemperature`, so outside voxels read baseline. |
 | Interpolation | Fields `'linear'`; `MaterialMap` `method='mode'`, because `'nearest'` drops sub-voxel cortical bone. |
 
+**Medium, intensity, and tissue masks.** BabelBrain simulates its own medium (step interfaces from the labels, or its HU conversion with `ct_mapping`), not the PRESTUS property maps. The reader therefore takes density, sound speed, and attenuation from `/Material`, indexed by the resampled `/MaterialMap`, and inside BabelBrain's domain:
+
+- intensities use that density and sound speed (p²/2ρc);
+- the run's `nii/properties` maps `sound_speed`, `density`, `alpha_coeff`, and `alpha_power` are rewritten from it (attenuation at the drive frequency, as `alpha_coeff` for the run's `alpha_power`); thermal property maps stay the PRESTUS ones;
+- on the label path, tissue masks come from `/MaterialMap` (0 water, 1 skin, 2 cortical, 3 trabecular, 4 brain). With `babelbrain.medium: prestus` or a `ct_mapping` its indices are property classes or HU levels, so the masks come from `medium_masks`.
+
+`babelbrain_config.yaml` records BabelBrain's step (`babelbrain_step_mm`) and the PRESTUS grid it is resampled to (`prestus_res_mm`).
+
 The NIfTI affine comes from `grid_to_ras_affine.m`: `planimg.inv_transf`, `planimg.t1_header`, `planimg.fov_offset_ac`, then the dim-3 flip, in that order. A diagonal-only affine misaligns whenever `grid.mode` rotates the head (the default).
 
 ## Zero-Pressure Debugging Checklist

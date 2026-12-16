@@ -5,8 +5,11 @@ function params_thermal = thermal_parameters(parameters, silent)
 % temporal resolutions: fine steps (pt_timestep) covering each pulse ON
 % and OFF interval within a pulse train (PT), and coarse steps
 % (post_pt_timestep) covering the inter-train OFF periods (PTRI-OFF) and
-% the optional post-PTRD steady-state cool-off. All step counts are
-% verified to be integers (error if not). The hierarchy is:
+% the optional post-PTRD steady-state cool-off. The pulses per train
+% (PTD/PRI) and trains per PTRD (PTRD/PTRI) define the protocol and must be
+% whole numbers (error if not). A period that is not a whole number of time
+% steps gets the nearest count, each step stretched to fill it, as
+% THERMAL_SCHEDULE steps the simulation; a note is printed. The hierarchy is:
 %   pulse (pd / pri) -> pulse train (ptd) -> PTRI reps (ptrd) -> post-PTRD
 %
 % Use as:
@@ -20,7 +23,7 @@ function params_thermal = thermal_parameters(parameters, silent)
 %                timing.post_pt_timestep [s], timing.post_ptri_dur [s],
 %                timing.equal_step_duration; optional pulse ramp:
 %                timing.pulse_ramp_dur [s] per edge, inside PD (default 0),
-%                timing.pulse_ramp_shape ('linear' | 'tukey')
+%                timing.pulse_ramp_shape ('tukey' (default) | 'linear')
 %   silent    - suppress console summary printout (optional, default: false)
 %
 % Output:
@@ -80,12 +83,10 @@ if timing.equal_step_duration == 0
     params_thermal.pt_off_steps_n  = 1;
     params_thermal.pt_off_steps_dur= pri - pd;
 else
-    % Equal duration, variable steps
-    params_thermal.pt_on_steps_dur  = pt_dt;
-    params_thermal.pt_off_steps_dur = pt_dt;
-    
-    params_thermal.pt_on_steps_n  = round_if_integer(pd  / pt_dt, 'ON steps must be integer');
-    params_thermal.pt_off_steps_n = round_if_integer((pri-pd) / pt_dt, 'OFF steps must be integer');
+    % Equal duration, variable steps: the nearest whole number of steps,
+    % each stretched to fill the period (as THERMAL_SCHEDULE steps it)
+    [params_thermal.pt_on_steps_n,  params_thermal.pt_on_steps_dur]  = fit_steps(pd,       pt_dt, 'Pulse ON (PD)',       'timing.pt_timestep', silent);
+    [params_thermal.pt_off_steps_n, params_thermal.pt_off_steps_dur] = fit_steps(pri - pd, pt_dt, 'Pulse OFF (PRI - PD)', 'timing.pt_timestep', silent);
 end
 
 % === Pulse envelope ramp (inside PD) ===
@@ -96,7 +97,7 @@ end
 % course within a pulse is not resolved.
 
 ramp_dur   = 0;
-ramp_shape = 'linear';
+ramp_shape = 'tukey';                       % default shape when timing.pulse_ramp_shape is not set
 if isfield(timing, 'pulse_ramp_dur') && ~isempty(timing.pulse_ramp_dur), ramp_dur = timing.pulse_ramp_dur; end
 if isfield(timing, 'pulse_ramp_shape') && ~isempty(timing.pulse_ramp_shape), ramp_shape = lower(char(timing.pulse_ramp_shape)); end
 
@@ -120,8 +121,8 @@ else
 end
 params_thermal.dc_eff = dc * params_thermal.ramp_eta;
 
-% Pulses per PT
-params_thermal.n_pulses_per_pt = round_if_integer(ptd / pri, 'Pulses per PT must be integer');
+% Pulses per PT: part of the protocol itself, so a non-integer count is an error
+params_thermal.n_pulses_per_pt = whole_count(ptd, pri, 'timing.ptd', 'timing.pri', 'pulses per pulse train');
 
 % === PTRI repetition ===
 
@@ -129,8 +130,7 @@ params_thermal.ptrd        = timing.ptrd;
 params_thermal.ptri        = timing.ptri;
 params_thermal.ptri_off    = timing.ptri - ptd;
 
-params_thermal.n_ptri_reps = round_if_integer(params_thermal.ptrd / params_thermal.ptri, ...
-                                             'PTRI reps in PTRD must be integer');
+params_thermal.n_ptri_reps = whole_count(timing.ptrd, timing.ptri, 'timing.ptrd', 'timing.ptri', 'pulse trains');
 
 % === PTRI-off & post-PTRI (coarse timestep: post_pt_timestep) ===
 
@@ -142,9 +142,8 @@ if params_thermal.ptri_off <= 0
     params_thermal.ptri_off_steps_n  = 0;
     params_thermal.ptri_off_step_dur = 0;
 else
-    params_thermal.ptri_off_step_dur = post_dt;
-    params_thermal.ptri_off_steps_n  = round_if_integer(params_thermal.ptri_off / post_dt, ...
-                                                       'PTRI-OFF steps must be integer');
+    [params_thermal.ptri_off_steps_n, params_thermal.ptri_off_step_dur] = ...
+        fit_steps(params_thermal.ptri_off, post_dt, 'Gap between trains (PTRI - PTD)', 'timing.post_pt_timestep', silent);
 end
 
 % Post PTRD steady-state
@@ -154,9 +153,8 @@ if post_dur <= 0
     params_thermal.post_ptri_steps_n  = 0;
     params_thermal.post_ptri_step_dur = 0;
 else
-    params_thermal.post_ptri_step_dur = post_dt;
-    params_thermal.post_ptri_steps_n  = round_if_integer(post_dur / post_dt, ...
-                                                        'Post-PTRD steps must be integer');
+    [params_thermal.post_ptri_steps_n, params_thermal.post_ptri_step_dur] = ...
+        fit_steps(post_dur, post_dt, 'Post-PTRD period', 'timing.post_pt_timestep', silent);
 end
 
 % Store derived scalars for convenience (optional)
@@ -172,9 +170,10 @@ if ~silent
     fprintf('Pulse:        PD=%.3fs, PRI=%.3fs (DC=%.1f%%, PRF=%.1fHz)\n', ...
         params_thermal.pd, params_thermal.pri, params_thermal.dc*100, params_thermal.prf);
     
-    fprintf('Pulse Train:  PTD=%.2fs = %d pulses (%d ON + %d OFF steps @ %.2g s)\n', ...
+    fprintf('Pulse Train:  PTD=%.2fs = %d pulses (%d ON steps @ %.3g s + %d OFF steps @ %.3g s)\n', ...
         params_thermal.ptd, params_thermal.n_pulses_per_pt, ...
-        params_thermal.pt_on_steps_n, params_thermal.pt_off_steps_n, params_thermal.pt_dt);
+        params_thermal.pt_on_steps_n, params_thermal.pt_on_steps_dur, ...
+        params_thermal.pt_off_steps_n, params_thermal.pt_off_steps_dur);
     
     if params_thermal.ramp_dur > 0
         fprintf('Ramp:         %s, %.3gs per edge (energy factor %.3f, effective DC=%.1f%%)\n', ...
@@ -183,7 +182,7 @@ if ~silent
 
     fprintf('PTRI:         PTRI=%.1fs (%d reps/PTD, PTRI-OFF=%.1fs = %d coarse steps @ %.2fs)\n', ...
         params_thermal.ptri, params_thermal.n_ptri_reps, params_thermal.ptri_off, ...
-        params_thermal.ptri_off_steps_n, params_thermal.post_pt_timestep);
+        params_thermal.ptri_off_steps_n, params_thermal.ptri_off_step_dur);
     
     fprintf('PTRD:         PTRD=%.1fs total sonication\n', params_thermal.ptrd);
     
@@ -200,6 +199,47 @@ if ~silent
     
     fprintf('Simulation steps:  %d fine + %d coarse = %d total\n', total_fine_steps, total_coarse_steps, total_fine_steps + total_coarse_steps);
     fprintf('========================================\n\n');
+end
+end
+
+function [n, step_dur] = fit_steps(dur, dt, label, key, silent)
+% Whole number of steps covering a period of length dur at about dt each: the
+% nearest count (at least 1), each step stretched to dur/n so the period keeps
+% its exact length. THERMAL_SCHEDULE steps the simulation the same way.
+if ~(dt > 0)
+    error('PRESTUS:thermal:timing', '%s must be > 0 (got %g s).', key, dt);
+end
+if dur <= 1e-12
+    n = 0;
+    step_dur = 0;
+    return
+end
+n = max(1, round(dur / dt));
+step_dur = dur / n;
+if ~silent && abs(step_dur - dt) > 1e-6 * dt
+    fprintf('[thermal_parameters] %s of %g s is not a whole number of %s steps (%g s): using %d steps of %g s.\n', ...
+        label, dur, key, dt, n, step_dur);
+end
+end
+
+function n = whole_count(total, interval, total_key, interval_key, what)
+% Number of intervals in a protocol duration; it must be whole, since it
+% defines the protocol (how many pulses or trains are delivered).
+if ~(interval > 0)
+    error('PRESTUS:thermal:timing', '%s must be > 0 for thermal simulations (got %g s).', interval_key, interval);
+end
+ratio = total / interval;
+n = round(ratio);
+if abs(ratio - n) > 1e-6
+    lo = floor(ratio);
+    if lo >= 1
+        hint = sprintf('%g or %g s', lo * interval, (lo + 1) * interval);
+    else
+        hint = sprintf('%g s', interval);
+    end
+    error('PRESTUS:thermal:timing', ...
+        '%s / %s = %g / %g = %g %s; the protocol needs a whole number. Set %s to a multiple of %s (nearest: %s).', ...
+        total_key, interval_key, total, interval, ratio, what, total_key, interval_key, hint);
 end
 end
 

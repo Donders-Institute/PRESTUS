@@ -57,6 +57,37 @@ classdef (SharedTestFixtures = {prestus_paths}, TestTags = {'unit'}) test_heuris
             tc.verifyEqual(best.idx, 7);
         end
 
+        function test_air_criterion_drops_air_paths(tc)
+            % idx 4 and 9 pass the intersection criterion; 9 is closer but its
+            % beam path crosses air, so 4 is placed
+            [locs, p, hdr] = setup_case(tc.TmpDir);
+            locs.air_frac_max = [0; 0.5; 0.3];
+            p.placement.heuristic.criterion_air = 0.1;
+            [~, ~, best] = evalc_select(locs, p, hdr);
+            tc.verifyEqual(best.idx, 4);
+            tc.verifyEqual(best.air_frac_max, 0);
+            % Negative controls: criterion off ([]), or no air column values (NaN)
+            p.placement.heuristic.criterion_air = [];
+            [~, ~, best] = evalc_select(locs, p, hdr);
+            tc.verifyEqual(best.idx, 9);
+            p.placement.heuristic.criterion_air = 0.1;
+            locs.air_frac_max(:) = NaN;
+            [~, ~, best] = evalc_select(locs, p, hdr);
+            tc.verifyEqual(best.idx, 9);
+        end
+
+        function test_air_everywhere_keeps_least_air(tc)
+            [locs, p, hdr] = setup_case(tc.TmpDir);
+            locs.air_frac_max = [0.4; 0.5; 0.3];
+            p.placement.heuristic.criterion_air = 0.1;
+            best = [];
+            tc.verifyWarning(@() select_into(), 'PRESTUS:heuristic:airPath');
+            tc.verifyEqual(best.idx, 9);            % least air among those passing the intersection
+            function select_into()
+                [~, ~, best] = tp_select_heuristic_position(locs, 9, 'M1', p, hdr);
+            end
+        end
+
         function test_exported_columns_agree(tc)
             % Non-integer candidate coordinates: the returned positions, the
             % table's voxel columns, and the Localite columns use the same

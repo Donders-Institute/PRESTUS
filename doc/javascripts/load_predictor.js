@@ -26,12 +26,16 @@
     while (f * f <= p) { while (p % f === 0) { out = f; p = p / f; } f++; }
     return p > 1 ? Math.max(out, p) : out;
   }
-  function optimalPml(n) {           // getOptimalPMLSize: smallest largest prime factor in [10, 40]
-    let best = 10, bestP = Infinity;
-    for (let p = 10; p <= 40; p++) { const mp = maxPrime(n + 2 * p); if (mp < bestP) { bestP = mp; best = p; } }
+  function fftPml(n) {               // fft_pml_size.m (fft_sizing 'joint', the default): the thinnest
+    let best = 10, bestP = Infinity;  // layer in [10, 40] with prime factors <= 7, else the smallest largest one
+    for (let p = 10; p <= 40; p++) {
+      const mp = maxPrime(n + 2 * p);
+      if (mp <= 7) return p;
+      if (mp < bestP) { bestP = mp; best = p; }
+    }
     return best;
   }
-  const withPml = (dims) => dims.reduce((a, n) => a * (n + 2 * optimalPml(n)), 1);
+  const withPml = (dims) => dims.reduce((a, n) => a * (n + 2 * fftPml(n)), 1);
   const prod = (dims) => dims.reduce((a, n) => a * n, 1);
 
   function headDims(dx) {            // reference head (acoustic_grid)
@@ -68,6 +72,8 @@
     '<label>Solver<select data-k="solver">' + SOLVERS.map((s) => '<option value="' + s[0] + '">' + s[1] +
       '</option>').join('') + '</select></label>' +
     '<label>Device<select data-k="dev"></select></label>' +
+    '<label data-only="cpu">Cores (hpc.cores)<select data-k="cores">' + [1, 2, 4, 8, 16, 24, 32].map((v) =>
+      '<option' + (v === 8 ? ' selected' : '') + '>' + v + '</option>').join('') + '</select></label>' +
     '<label>Medium<select data-k="medium"><option value="head">head</option><option value="water">water</option></select></label>' +
     '<label>Resolution [mm]<select data-k="dx">' + [0.5, 0.6, 0.75, 1, 1.25, 1.5, 2].map((v) =>
       '<option' + (v === 0.5 ? ' selected' : '') + '>' + v + '</option>').join('') + '</select></label>' +
@@ -121,7 +127,14 @@
     const fov = medium === 'head' && ctl.fov.value === 'fov';
     root.querySelectorAll('[data-only="fov"]').forEach((el) => { el.hidden = !fov; });
     root.querySelectorAll('[data-only="geom"]').forEach((el) => { el.hidden = !(fov || medium === 'water'); });
-    const r = d.rates[ctl.solver.value + '|single'];
+    root.querySelectorAll('[data-only="cpu"]').forEach((el) => { el.hidden = d.kind !== 'cpu'; });
+    const cores = +ctl.cores.value;
+    let r = d.rates[ctl.solver.value + '|single'];
+    if (r && r.parallel !== undefined) {   // CPU thread fit (workload.threads_ns): serial + parallel / cores
+      const ns = r.serial + r.parallel / cores;
+      r = Object.assign({}, r, { ns, lo: ns * r.ratio[0], hi: ns * r.ratio[1],
+        basis: 'CPU, ' + cores + (cores === 1 ? ' core' : ' cores') + ' (' + r.basis + ')' });
+    }
     const dims = fov ? fovDims(dx, +ctl.fovd.value || ap, +ctl.fovl.value || fb + M.z_beyond_focus_mm)
       : medium === 'head' ? headDims(dx) : waterDims(dx, ap, fb);
     const c = M.speeds[medium], nt = steps(dims, dx, c), pts = withPml(dims);
@@ -148,6 +161,7 @@
     // the settings that define this setup, for the comparison (label, value)
     const set = [['Solver', SOLVERS.find((x) => x[0] === ctl.solver.value)[1]], ['Device', d.label], ['Medium', medium],
       ['Resolution', dx + ' mm']];
+    if (d.kind === 'cpu') set.splice(2, 0, ['Cores', String(cores)]);
     if (medium === 'head') set.push(['Acoustic grid', fov ? 'limited FOV' : 'full head']);
     if (fov || medium === 'water') set.push(['Aperture', ap + ' mm'], ['Bowl to focus', fb + ' mm']);
     if (fov) set.push(['FOV', (+ctl.fovd.value || ap) + ' × ' + (+ctl.fovl.value || fb + M.z_beyond_focus_mm) + ' mm']);

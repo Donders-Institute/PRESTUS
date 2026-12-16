@@ -77,6 +77,12 @@ def study_header(path: Path) -> str:
 # Tabs whose settings change simulation time and memory: they show the expected load.
 LOAD_TABS = ("transducer", "medium", "sonication", "solver", "run")
 
+
+# keys the Sonication › Stances and firing card sets from its steps (sequence.write)
+STANCE_MANAGED = ("simulation.transducer_coupling", "timing.async_schedule",
+                  "transducer.timing_offset_s", "transducer.timing.pd", "transducer.timing.pri",
+                  "transducer.timing.ptd", "transducer.timing.ptri", "transducer.timing.ptrd")
+
 class ReviewPage(QWidget):
     def __init__(self, window: "MainWindow"):
         super().__init__()
@@ -453,7 +459,8 @@ class TabPage(QWidget):
                 n_hidden += 1
                 visible = False
             page.setVisible(visible and any(page._row_shown(r) for r in page.rows)   # also while collapsed
-                            or (visible and (page.section == TX or page.table is not None)))
+                            or (visible and (page.section == TX or page.table is not None
+                                             or page.keep_shown)))
             n_hidden += page.hidden_advanced() if visible else 0
         for card in [*self.cards, *self.headers]:
             if hasattr(card, "refresh"):
@@ -505,7 +512,10 @@ class MainWindow(QMainWindow):
         self._build_view_menu()
         self._build_tools_menu()
         self.update_context()
+        self._setup_cluster()
         self._build_tabs()
+        if RUN in self.pages:
+            self.pages[RUN].finished.connect(self._run_task_finished)
         self._apply_subtab_icons()
         self._build_help_menu()
         self._build_shortcuts()
@@ -519,6 +529,57 @@ class MainWindow(QMainWindow):
         self._refresh_issues()
         self._update_title()
         self._build_usage_status()
+
+    # ── cluster (QuickStart › Infrastructure, Run tab) ───────────────────
+    def _setup_cluster(self) -> None:
+        """Before any page or check: the SSH host runs go to (an install may be on the
+        cluster), the cluster installs found in earlier sessions, and the one scanner."""
+        from .. import simnibs as sn
+        from .simnibs_panel import ClusterScan, load_remote_installs
+        sn.remote_host = self.ssh_host_name
+        load_remote_installs(self.session)
+        self.cluster_scan = ClusterScan(self.session, self)
+        self.cluster_scan.started.connect(self._cluster_scan_started)
+        self.cluster_scan.finished.connect(self._cluster_scan_finished)
+        self._scan_tried: set[str] = set()      # hosts scanned on their own once in this window
+
+    def ssh_host_name(self) -> str | None:
+        """The SSH host runs are submitted to (QuickStart › Infrastructure), or None."""
+        from .. import remote as rmt
+        h = rmt.host_from_session(self.session)
+        return h.host if h else None
+
+    def maybe_scan_cluster(self) -> None:
+        """Scan the cluster once, unasked, when the config names a SimNIBS folder this computer
+        does not have and the SSH host has never been scanned."""
+        from .. import simnibs as sn
+        host = self.ssh_host_name()
+        if host is None or sn.was_scanned(host) or host in self._scan_tried:
+            return
+        b = self.model.get("startup.simnibs_bin_path")
+        if is_empty(b) or Path(str(b)).is_dir():
+            return
+        self._scan_tried.add(host)
+        self.cluster_scan.start()
+
+    def _run_task_finished(self, task: str, ok: bool) -> None:
+        if task == "Connect" and ok:            # logged in: look for SimNIBS there
+            self.cluster_scan.start()
+        if task in ("Connect", "Disconnect") and START in self.pages:
+            self.pages[START].refresh_infrastructure()
+
+    def _cluster_scan_started(self, _host: str) -> None:
+        self._cluster_scan_changed()
+
+    def _cluster_scan_finished(self, _host: str, _n: int, _note: str) -> None:
+        self._cluster_scan_changed(checked=True)
+
+    def _cluster_scan_changed(self, checked: bool = False) -> None:
+        """A scan started or ended: the Infrastructure card, and the checks once it ended."""
+        if START in self.pages:
+            self.pages[START].refresh_infrastructure()
+        if checked and hasattr(self, "_issue_timer"):
+            self._refresh_issues()
 
     # ── construction ────────────────────────────────────────────────────
     def _header(self) -> QWidget:
@@ -649,10 +710,13 @@ class MainWindow(QMainWindow):
     def _build_menu(self) -> None:
         file_menu = self.menuBar().addMenu("&File")
         for text, slot, key in [("New study…", self.new_study, QKeySequence.StandardKey.New),
+                                ("New study from a head image", lambda: self.new_own_study(), None),
+                                ("New free-water demo", lambda: self.new_water_demo(), None),
                                 ("Open…", lambda: self.open_study(), QKeySequence.StandardKey.Open)]:
             action = QAction(text, self)
             action.triggered.connect(slot)
-            action.setShortcut(key)
+            if key is not None:
+                action.setShortcut(key)
             file_menu.addAction(action)
         self.recent_menu = file_menu.addMenu("Open recent")
         self.recent_menu.aboutToShow.connect(self._fill_recent)
@@ -785,6 +849,8 @@ class MainWindow(QMainWindow):
                 page.retint()
         if hasattr(self, "charm_report_card"):
             self.charm_report_card.retint()
+        if hasattr(self, "fov_selector"):
+            self.fov_selector.restyle()
         self.refresh_usage_status()                  # its green/amber follow the theme
 
     def update_context(self) -> None:
@@ -879,11 +945,12 @@ class MainWindow(QMainWindow):
                     page.add_extra(self.schematic_card)
                     # several transducers: how they fire is set with the protocol
                     self.coupling_link = QLabel(
-                        "Several transducers: set how they fire (coherent or async) under "
-                        "<a href='#coupling'>Sonication › Multi-transducer coupling</a>.")
+                        "Several transducers: set which stances are on at the same time, and "
+                        "whether they fire together or take turns, under "
+                        "<a href='#coupling'>Sonication › Stances and firing</a>.")
                     self.coupling_link.setObjectName("CardSub")
-                    self.coupling_link.linkActivated.connect(
-                        lambda _l: self.goto("simulation.transducer_coupling"))
+                    self.coupling_link.setWordWrap(True)
+                    self.coupling_link.linkActivated.connect(lambda _l: self.show_stances())
                     page.add_extra(self.coupling_link)
                 if section == "babelbrain":
                     # BabelBrain's HU mapping and internal air sit with the other CT settings
@@ -910,14 +977,8 @@ class MainWindow(QMainWindow):
                 if section == "segmentation":
                     from .section import LABEL_WIDTH
                     from .simnibs_panel import SimnibsPanel
-                    from .. import remote as rmt
-                    from .. import simnibs as sn
-
-                    def _ssh_host(session=self.session):
-                        h = rmt.host_from_session(session)
-                        return h.host if h else None
-                    sn.remote_host = _ssh_host          # checks: an install may be on the cluster
-                    self.simnibs_panel = SimnibsPanel(self.model, LABEL_WIDTH, session=self.session)
+                    self.simnibs_panel = SimnibsPanel(self.model, LABEL_WIDTH, session=self.session,
+                                                      scanner=self.cluster_scan)
                     self.simnibs_panel.page = page
                     self.simnibs_panel.changed.connect(self._changed)
                     page.add_extra(self.simnibs_panel)
@@ -927,6 +988,18 @@ class MainWindow(QMainWindow):
                     self.medium_panel.goto.connect(self.goto)
                     page.set_table(self.medium_panel)
                 if section == "coupling":
+                    # stances, which fire at the same time, and how: the card sets the coupling
+                    # keys (sequence.write), so they get no rows of their own
+                    from .sequence_card import SequenceCard
+                    self.sequence_card = SequenceCard(self.model, lambda: (self.session, self.model.path),
+                                                      embedded=True)
+                    self.sequence_card.changed.connect(self._changed)
+                    self.sequence_card.edit_in_viewer.connect(self._place_stance)
+                    self.sequence_card.step_selected.connect(
+                        lambda k: getattr(self, "timing_panel", None) is not None
+                        and self.timing_panel.show_step(k))
+                    page.add_extra(self.sequence_card)
+                    page.manage(STANCE_MANAGED)
                     from .coupling_view import CouplingPrediction
                     self.coupling_view = CouplingPrediction(self.model, lambda: self.pages.get(VIEWER))
                     self.coupling_view.open_placement_requested.connect(lambda: self.show_special(VIEWER))
@@ -940,12 +1013,13 @@ class MainWindow(QMainWindow):
                                   open_=self.timing_panel.fold_button.isChecked())
                     self.timing_panel.fold_toggled.connect(
                         lambda shown, pg=page: (setattr(pg, "fold_open", shown), pg.refresh()))
-                    from .sequence_card import SequenceCard
-                    self.sequence_card = SequenceCard(self.model, lambda: (self.session, self.model.path))
-                    self.sequence_card.changed.connect(self._changed)
-                    self.sequence_card.edit_in_viewer.connect(self._place_stance)
-                    self.sequence_card.step_selected.connect(self.timing_panel.show_step)
-                    page.add_extra(self.sequence_card)
+                if section == "grid":
+                    # Whole head / Partial FOV: the key choice of the grid card; the same selector
+                    # sits in the Placement Viewer's View menu (both write the two FOV keys)
+                    from .fov_selector import FovSelector
+                    self.fov_selector = FovSelector(self.model)
+                    self.fov_selector.changed.connect(self._changed)
+                    page.add_extra(self.fov_selector)
                 if section == "hpc":
                     from .run_profile import RunProfilePanel
                     self.run_profile_panel = RunProfilePanel(self)
@@ -991,10 +1065,12 @@ class MainWindow(QMainWindow):
                 self.beam_page = BeamPage(viewer)
                 self.beam_page.bridge_getter = self.bridge  # free-water prediction (MATLAB)
                 self.beam_page.navigate.connect(self.goto)
+                self.beam_page.transducer_selected.connect(self.set_current_transducer)
                 tab.add_subtab(self.beam_page, "Beam axis")
                 from .view3d import Placement3DPage
                 self.view3d_page = Placement3DPage(viewer)
                 viewer.changed.connect(self.view3d_page.refresh)    # drawn when shown
+                self.view3d_page.transducer_selected.connect(self.set_current_transducer)
                 tab.add_subtab(self.view3d_page, "3D")
                 # several transducers: the overview sits on the Placement card (Settings), its
                 # table selecting the transducer the card's fields edit; shown with 2+ transducers
@@ -1065,7 +1141,7 @@ class MainWindow(QMainWindow):
                 self.heating_off_note.setText(
                     "Thermal simulation is off: only the pulse duration and repetition interval are "
                     "used (intensity maps, ISPTA). <a href='#on'>Turn it on</a> for the thermal model "
-                    "and the sonication sequence.")
+                    "and the heating of a sequence of steps.")
                 self.heating_off_note.linkActivated.connect(
                     lambda _l: (self.model.set("modules.run_heating_sims", 1), self._changed()))
                 tab.add_header(self.heating_off_note)
@@ -1424,12 +1500,13 @@ class MainWindow(QMainWindow):
         bar.set_bold({index} if index >= 0 else set())
 
     def _refresh_sonication_tab(self, tab: TabPage) -> None:
-        """Without the thermal stage: no thermal model card and no sequence card, one line why."""
+        """Without the thermal stage: no thermal model card, one line why. The stances card
+        stays: whether stances fire together or take turns changes the acoustic result too."""
         heating = self.model.get("modules.run_heating_sims") in (1, True)
         self.heating_off_note.setVisible(not heating)
-        for widget in (self.pages.get("thermal"), getattr(self, "sequence_card", None)):
-            if widget is not None:
-                widget.setVisible(heating)
+        widget = self.pages.get("thermal")
+        if widget is not None:
+            widget.setVisible(heating)
 
     def _refresh_medium_tab(self, tab: TabPage) -> None:
         """Water uses no head model and no skull CT; a phantom uses tissue layers but no skull CT."""
@@ -1556,6 +1633,19 @@ class MainWindow(QMainWindow):
         finally:
             self._syncing_tx = False
 
+    def show_stances(self) -> None:
+        """Open Sonication › Stances and firing."""
+        def show():
+            page = self.pages.get("coupling")
+            tab = self._select_tab(self._section_tab.get("coupling", ""))
+            if page is None or tab is None:
+                return
+            if tab.subtabs is not None:
+                tab.subtabs.setCurrentWidget(tab.subtab_of(page) or tab.settings_page)
+            tab.refresh()
+            page.focus_key("")
+        self._jump(show)
+
     def _place_stance(self, ti: int) -> None:
         """Sequence card: show transducer ti in the placement viewer."""
         viewer = self.pages.get(VIEWER)
@@ -1581,6 +1671,8 @@ class MainWindow(QMainWindow):
             self.coupling_link.setVisible(self.model.n_transducers > 1)
         if hasattr(self, "io_preview"):
             self.io_preview.refresh()
+        if hasattr(self, "fov_selector"):
+            self.fov_selector.refresh()
         run = self.pages.get(RUN)
         if run is not None and run.plan_card.isVisible():   # the Plan sub-tab refreshes it when shown
             run.update_deployment_summary()
@@ -1601,6 +1693,7 @@ class MainWindow(QMainWindow):
         self._jump(go)
 
     def _refresh_issues(self) -> None:
+        self.maybe_scan_cluster()
         self.issues = checks.all_issues(self.model)
         if VIEWER in self.pages:
             self.issues += self.pages[VIEWER].qc_issues()
@@ -1721,6 +1814,46 @@ class MainWindow(QMainWindow):
             return None
         return self._switch_to(model)
 
+    def new_own_study(self) -> "MainWindow | None":
+        """A fresh, unsaved study on the toolbox defaults: QuickStart from a head image (the way
+        back from a demo). Saving it later asks where."""
+        if not self._discard_ok():
+            return None
+        with guarded(self, "Starting a new study") as g:
+            model = ConfigModel(Schema(toolbox_default(self.prestus_root),
+                                       toolbox_path=toolbox_default(self.prestus_root)), self.model.library)
+        if g.failed:
+            return None
+        self.dirty = False
+        window = self._switch_to(model)
+        window.tabs.setCurrentIndex(0)
+        return window
+
+    def new_water_demo(self, folder: str | Path | None = None) -> "MainWindow | None":
+        """Open the free-water demo as a new study on QuickStart (examples/example_progress_water.yaml),
+        set to `folder` (default: prestus_water_demo beside the open study, else in the home folder).
+        Nothing is written until it is saved; QuickStart's Folder step changes the folder."""
+        from ..demo import DEMO_NAME, demo_settings
+        if not self._discard_ok():
+            return None
+        if folder is None:
+            folder = (self.model.path.parent if self.model.path else Path.home()) / "prestus_water_demo"
+        folder = Path(folder).expanduser().resolve()
+        with guarded(self, "Opening the free-water demo") as g:
+            model = ConfigModel(Schema(toolbox_default(self.prestus_root),
+                                       toolbox_path=toolbox_default(self.prestus_root)), self.model.library)
+            model.load_dict(demo_settings(self.prestus_root, folder))
+        if g.failed:
+            return None
+        self.dirty = False
+        window = self._switch_to(model)
+        model.path, model.unwritten = folder / DEMO_NAME, True     # after the switch: not a recent file yet
+        window.dirty = True
+        window.tabs.setCurrentIndex(0)
+        window.pages[START].refresh()
+        window._update_title()
+        return window
+
     def update_project_defaults(self) -> "MainWindow | None":
         """Refresh the project's config_default.yaml from the toolbox (prestus_config_upgrade)."""
         schema = self.model.schema
@@ -1775,10 +1908,17 @@ class MainWindow(QMainWindow):
     def save(self) -> bool:
         if self.model.path is None:
             return self.save_as()
+        if self.model.unwritten and self.model.path.exists() and QMessageBox.question(
+                self, "Save study config", f"{self.model.path} exists. Replace it?") \
+                != QMessageBox.StandardButton.Yes:
+            return False
         with guarded(self, "Saving the study config") as g:
+            if self.model.unwritten:
+                self.model.path.parent.mkdir(parents=True, exist_ok=True)
             self.model.save(header=study_header(self.model.path))
         if g.failed:
             return False
+        self.model.unwritten = False
         self.history.seal()
         self.dirty = False
         self.session.add_recent(self.model.path)

@@ -68,10 +68,17 @@ def best_match(items: list[dict], hint: str) -> dict | None:
 
 
 def entry_rate(e: dict, factor: float = 1.0, note: str = "") -> dict:
-    """workload._entry_rate"""
+    """workload._entry_rate; a CPU thread entry also gives serial, parallel and ratio, so the
+    calculator evaluates ns = serial + parallel / cores (ns, lo, hi: 1 core)."""
     lo, hi = (e.get("range") or [e["ns"], e["ns"]])[:2]
-    return {"ns": e["ns"] * factor, "lo": lo * factor, "hi": hi * factor, "t0": float(e.get("t0_s") or 0.0),
-            "basis": f"{e['device']} (n={e.get('n', '?')}){note}"}
+    out = {"ns": e["ns"] * factor, "lo": lo * factor, "hi": hi * factor, "t0": float(e.get("t0_s") or 0.0),
+           "basis": f"{e['device']} (n={e.get('n', '?')}){note}"}
+    if e.get("ns_parallel") is not None:
+        span = e.get("cores") or ["?"]
+        out.update(serial=e["ns_serial"] * factor, parallel=e["ns_parallel"] * factor,
+                   ratio=list(e.get("ratio") or [1.0, 1.0]),
+                   basis=f"thread fit over {span[0]}-{span[-1]} cores (n={e.get('n', '?')}){note}")
+    return out
 
 
 def fallbacks(pool: list[dict], want: dict, kind: str, factors: dict) -> list[tuple[list[dict], float, str]]:
@@ -120,6 +127,8 @@ def resolve(table: dict, kind: str, solver: str, precision: str, hint: str) -> d
     options = fallbacks(pool, want, kind, table.get("factors") or {})
     if not options:
         return None
+    if kind == "cpu":      # workload.table_rate_for: a thread entry over fixed core counts
+        options = [([e for e in c if e.get("ns_parallel") is not None] or c, f, n) for c, f, n in options]
     for cands, factor, note in options:
         hit = best_match(cands, hint)
         if hit is not None:

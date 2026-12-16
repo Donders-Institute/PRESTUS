@@ -35,7 +35,8 @@ function [rotated_img, trans_pos_new, focus_pos_new, transformation_matrix, rota
 %   nii_header     - NIfTI header struct (from niftiinfo)
 %   trans_pos_grid - [1x3] transducer(1) position in T1-voxel coordinates
 %   focus_pos_grid - [1x3] focus(1) position in T1-voxel coordinates
-%   scale_factor   - image scaling factor (T1_res / grid_res; 1 = no scaling)
+%   scale_factor   - voxel size / grid resolution, per axis (1x3, VOXEL_SCALE)
+%                    or one value for isotropic voxels; 1 = no scaling
 %   parameters     - (1,1) simulation parameters struct
 %
 % Output:
@@ -55,7 +56,7 @@ function [rotated_img, trans_pos_new, focus_pos_new, transformation_matrix, rota
         nii_header     (1,1) struct
         trans_pos_grid (1,3) double
         focus_pos_grid (1,3) double
-        scale_factor   (1,1) double
+        scale_factor   (1,:) double {mustBeScaleVector}
         parameters     (1,1) struct
     end
 
@@ -71,10 +72,11 @@ function [rotated_img, trans_pos_new, focus_pos_new, transformation_matrix, rota
     end
 
     n_trans = numel(parameters.transducer);
+    s3 = scale_factor .* ones(1, 3);   % rotation follows scaling: beam axes in scaled voxels
 
     % Focal unit vector for transducer(1) (honour align_to_focus flag)
     if ~isfield(parameters.transducer(1), 'align_to_focus') || parameters.transducer(1).align_to_focus
-        raw1 = focus_pos_grid - trans_pos_grid;
+        raw1 = (focus_pos_grid - trans_pos_grid) .* s3;   % physical direction (scaled voxels)
     else
         curv_radius = parameters.transducer(1).(parameters.transducer(1).type).curv_radius_mm;
         natural_focus = trans_pos_grid + [0, 0, curv_radius / parameters.grid.resolution_mm];
@@ -85,7 +87,7 @@ function [rotated_img, trans_pos_new, focus_pos_new, transformation_matrix, rota
     % Beam unit vectors of transducers 2..N (planned positions, T1 voxels)
     focal_units = u1;
     for ti = 2:n_trans
-        u_i = parameters.transducer(ti).focus_pos(:)' - parameters.transducer(ti).trans_pos(:)';
+        u_i = (parameters.transducer(ti).focus_pos(:)' - parameters.transducer(ti).trans_pos(:)') .* s3;
         focal_units(end+1,:) = u_i / norm(u_i); %#ok<AGROW>
     end
     align_vec = mean_beam_axis(focal_units, min_norm);
@@ -144,7 +146,12 @@ function [rotated_img, trans_pos_new, focus_pos_new, transformation_matrix, rota
     else
         parameters.interpolation = 'linear';
     end
-    rotated_img = affine_resample_3d(nii_image, transformation_matrix, newdims, parameters.interpolation, 0);
+    fill = 0;   % outside the input image; parameters.fill_value_override (NaN for the CT: outside its field of view)
+    if isfield(parameters, 'fill_value_override') && ~isempty(parameters.fill_value_override)
+        fill = parameters.fill_value_override;
+        if isnan(fill) && ~isfloat(nii_image), nii_image = single(nii_image); end
+    end
+    rotated_img = affine_resample_3d(nii_image, transformation_matrix, newdims, parameters.interpolation, fill);
 
     out_mat       = round(affine_apply_pts([trans_pos_grid; focus_pos_grid], transformation_matrix));
     trans_pos_new = out_mat(1,:);
@@ -153,7 +160,13 @@ function [rotated_img, trans_pos_new, focus_pos_new, transformation_matrix, rota
     orig_with_transducer_img    = plot_t1_with_transducer(nii_image, nii_header.PixelDimensions(1), ...
         trans_pos_grid, focus_pos_grid, parameters);
     rotated_with_transducer_img = plot_t1_with_transducer(rotated_img, ...
-        nii_header.PixelDimensions(1) / scale_factor, trans_pos_new, focus_pos_new, parameters);
+        nii_header.PixelDimensions(1) / scale_factor(1), trans_pos_new, focus_pos_new, parameters);
     montage_img = imtile({orig_with_transducer_img, rotated_with_transducer_img}, ...
         'GridSize', [1 nan], 'BackgroundColor', [0.5 0.5 0.5]);
+end
+
+function mustBeScaleVector(s)
+    if ~any(numel(s) == [1 3])
+        error('PRESTUS:preproc:scale', 'scale_factor must be a scalar or a scale per axis (1x3).');
+    end
 end

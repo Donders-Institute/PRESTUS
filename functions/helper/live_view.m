@@ -11,8 +11,10 @@ function varargout = live_view(action, parameters, varargin)
 %     (quantity, units, spacing_mm, shape, order, min, max, markers as 0-based
 %     plane indices). The Nexus draws them in its own theme. The thermal
 %     simulation, jwave and BabelBrain write these.
-%   - figure frames ('frame', 'watch'): the k-Wave MATLAB solvers plot the
-%     pressure field while they run (PlotSim); its figure is saved as
+%     The k-Wave MATLAB solvers plot the pressure field while they run
+%     (PlotSim); 'watch' with a layout reads the plotted array from that
+%     figure and saves it as a data frame, so the Nexus draws it in mm.
+%   - figure frames ('frame', 'watch' without a layout): a figure saved as
 %       <io.dir_output>/live/<stage>_sub-<id><affix>.png
 % Each frame file is announced once with
 %   [live] <stage> <path>
@@ -22,7 +24,9 @@ function varargout = live_view(action, parameters, varargin)
 %   on = live_view('enabled', parameters)
 %   live_view('frame', parameters, fig, stage)          % save fig now (rate-limited)
 %   live_view('frame', parameters, fig, stage, true)    % save fig now (always)
-%   t = live_view('watch', parameters, stage)           % timer saving the newest figure
+%   t = live_view('watch', parameters, stage)           % timer saving the newest figure (PNG)
+%   t = live_view('watch', parameters, stage, meta)     % timer saving k-Wave's plotted field
+%                                                       % as a data frame (meta.layout)
 %   live_view('stop', parameters, t)                    % stop it and save a last frame
 %   live_view('data', parameters, stage, plane, meta)    % save a data frame (rate-limited)
 %   live_view('data', parameters, stage, plane, meta, true)   % ... always
@@ -36,15 +40,23 @@ function varargout = live_view(action, parameters, varargin)
 %   plane      - 2D field, or a function handle returning it (evaluated only
 %                when a frame is due, e.g. a gather from the GPU)
 %   meta       - struct: quantity ('pressure' | 'temperature'), units, label,
-%                spacing_mm ([2] mm), markers (struct of [2] 0-based indices)
+%                spacing_mm ([2] mm), markers (struct of [2] 0-based indices),
+%                optional clim ([2] fixed colour limits). For 'watch' also
+%                layout ('axisymmetric' | '2d' | '3d', the k-Wave solver
+%                plotting), scale (factor from the plotted values to units) and
+%                hide (1: keep k-Wave's figure and progress bar off screen)
 %
 % Output:
 %   'enabled': logical; 'watch': timer object ([] when live view is off);
 %   'file': char path of the stage's frame ('' when live view is off)
 %
 % Note:
-%   'watch' captures k-Wave's own figure: MATLAB runs the timer when k-Wave
+%   'watch' follows k-Wave's own figure: MATLAB runs the timer when k-Wave
 %   calls drawnow while plotting, so frames follow the solver's plot updates.
+%   With a layout it reads the image data (CData), not the rendering, so a
+%   tick in the middle of k-Wave's redraw (axes not yet set to 'axis image')
+%   cannot distort the frame; 'stop' writes the last plane read, as k-Wave
+%   has closed its figure by then.
 %   Plotting slows the solver down; live view is meant for checking a setup,
 %   not for production runs. BabelBrain saves its frames itself (bb_progress.py,
 %   environment variable PRESTUS_LIVE_FILE from 'file').
@@ -100,13 +112,21 @@ function varargout = live_view(action, parameters, varargin)
 
         case 'watch'
             stage = varargin{1};
+            meta = struct();
+            if numel(varargin) >= 2 && isstruct(varargin{2}); meta = varargin{2}; end
             varargout{1} = [];
             if ~is_on(parameters)
                 return
             end
+            % UserData: stage, meta and the last plane read (data mode)
+            state = struct('stage', stage, 'meta', meta, 'plane', []);
+            hide = isfield(meta, 'hide') && logical(meta.hide);
+            % hidden figure: the first tick comes soon, to take the progress
+            % bar (which k-Wave shows explicitly) off screen
             t = timer('Period', min_interval_s, 'ExecutionMode', 'fixedSpacing', ...
-                'BusyMode', 'drop', 'StartDelay', min_interval_s, 'UserData', stage, ...
-                'TimerFcn', @(~, ~) live_view('frame', parameters, newest_figure(), stage));
+                'BusyMode', 'drop', 'StartDelay', ifelse(hide, 0.5, min_interval_s), ...
+                'UserData', state);
+            t.TimerFcn = @(src, ~) watch_tick(parameters, src);
             start(t);
             varargout{1} = t;
 
@@ -115,10 +135,19 @@ function varargout = live_view(action, parameters, varargin)
             if isempty(t) || ~isvalid(t)
                 return
             end
-            stage = t.UserData;
+            state = t.UserData;
             stop(t); delete(t);
-            if ~isempty(stage)
-                live_view('frame', parameters, newest_figure(), stage, true);
+            if ~isstruct(state) || isempty(state.stage)
+                return
+            end
+            if is_data_mode(state.meta)
+                plane = read_plane(newest_figure(), state.meta);
+                if isempty(plane); plane = state.plane; end
+                if ~isempty(plane)
+                    live_view('data', parameters, state.stage, plane, data_meta(state.meta), true);
+                end
+            else
+                live_view('frame', parameters, newest_figure(), state.stage, true);
             end
 
         otherwise
@@ -174,12 +203,103 @@ function ok = write_data(plane, meta, file)
     end
 end
 
+function watch_tick(parameters, t)
+% Timer callback of 'watch'. MATLAB stops a timer whose callback throws, so a
+% failed tick is reported and the next one tries again.
+    try
+        state = t.UserData;
+        if isfield(state.meta, 'hide') && logical(state.meta.hide)
+            hide_figures();
+        end
+        if ~is_data_mode(state.meta)
+            live_view('frame', parameters, newest_figure(), state.stage);
+            return
+        end
+        plane = read_plane(newest_figure(), state.meta);
+        if isempty(plane)
+            return                                  % before k-Wave opened its figure
+        end
+        state.plane = plane;                        % for 'stop', after k-Wave closed it
+        t.UserData = state;
+        live_view('data', parameters, state.stage, plane, data_meta(state.meta));
+    catch me
+        warning('live_view:tick', 'Live view frame not written (%s).', me.message);
+    end
+end
+
+function tf = is_data_mode(meta)
+    tf = isstruct(meta) && isfield(meta, 'layout') && ~isempty(meta.layout);
+end
+
+function meta = data_meta(meta)
+% The frame description without the fields only 'watch' reads.
+    meta = rmfield(meta, intersect(fieldnames(meta), {'layout', 'scale', 'hide'}));
+end
+
+function hide_figures()
+% Keep k-Wave's plot and its progress bar off screen (simulation.interactive = 0).
+    figs = findall(groot, 'Type', 'figure', 'Visible', 'on');
+    set(figs, 'Visible', 'off');
+end
+
+function plane = read_plane(fig, meta)
+% kwave_plane in the frame's units (meta.scale, default 1).
+    plane = kwave_plane(fig, meta.layout);
+    if ~isempty(plane) && isfield(meta, 'scale') && ~isempty(meta.scale)
+        plane = plane * meta.scale;
+    end
+end
+
+function plane = kwave_plane(fig, layout)
+% The pressure plane k-Wave last plotted, read from its image (CData), in the
+% frame convention: 1st axis across, 2nd (beam axis) downwards. k-Wave plots
+% imagesc(y, x, p), so CData rows are its x axis.
+%   axisymmetric: CData is [axial x radial]; transposed and mirrored about the axis
+%   2d:           CData is [x y] = [lateral x axial] in PRESTUS grids
+%   3d:           the x-z plane (subplot 2 of k-Wave's planeplot), [x z]
+% [] when there is no such image.
+    plane = [];
+    if isempty(fig) || ~isgraphics(fig, 'figure')
+        return
+    end
+    ims = findobj(fig, 'Type', 'image');
+    if isempty(ims)
+        return
+    end
+    switch layout
+        case 'axisymmetric'
+            c = double(ims(1).CData).';
+            plane = [flipud(c(2:end, :)); c];
+        case '2d'
+            plane = double(ims(1).CData);
+        case '3d'
+            for k = 1:numel(ims)
+                pos = get(ancestor(ims(k), 'axes'), 'Position');
+                if pos(1) > 0.5 && pos(2) > 0.5      % subplot(2, 2, 2): top right
+                    plane = double(ims(k).CData);
+                    return
+                end
+            end
+        otherwise
+            error('live_view:layout', 'Unknown layout ''%s''.', layout);
+    end
+end
+
+function out = ifelse(cond, a, b)
+    if cond; out = a; else; out = b; end
+end
+
 function fig = newest_figure()
 % The most recently created figure that is not a waitbar (k-Wave opens one
-% next to its plot); [] when there is none.
+% next to its plot); [] when there is none, e.g. before the solver opens its
+% figure or after it closed it.
     fig = [];
     figs = findall(groot, 'Type', 'figure');
-    figs = figs(~strcmp(get(figs, 'Tag'), 'TMWWaitbar'));
+    if isempty(figs)
+        return
+    end
+    tags = get(figs, 'Tag');            % char for one figure, cell for several
+    figs = figs(~strcmp(cellstr(tags), 'TMWWaitbar'));
     if isempty(figs)
         return
     end

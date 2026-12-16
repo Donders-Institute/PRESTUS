@@ -1,6 +1,6 @@
 #!/bin/bash
 
-# Create a pseudoCT from a PETRA UTE image and a SimNIBS 4 segmentation
+# Create a pseudoCT from a UTE image (PETRA or ZTE) and a SimNIBS 4 segmentation
 
 # Example usage:
 # pct_create_pseudoCT "001" "${rootpath}/data/simnibs" "/opt/matlab/R2023b/bin/matlab" "kosciessa" "1"
@@ -13,10 +13,18 @@ function pct_create_pseudoCT()
     local sub_id="$1"        # Subject ID (without 'sub-')
     local path_simnibs="$2"  # Path to SimNIBS folder
     local path_matlab="$3"   # Path to MATLAB executable (e.g., "/opt/matlab/R2023b/bin/matlab")
-    local skullmapping=${4:-"kosciessa"}  # Algorithm for linear skull mapping ["miscouridou"; "carpino" (deprecated); "wiesinger"; "treeby"; "kosciessa" (default); "custom:<slope>:<intercept>"]
+    local skullmapping=${4:-"kosciessa"}  # Algorithm for linear skull mapping ["miscouridou"; "cph2025"; "carpino" (deprecated); "wiesinger"; "treeby"; "kosciessa" (default); "custom:<slope>:<intercept>"]
     local debug=${5:-"1"}    # Save intermediate images [yes: "1" (default); no: "0"]
     local path_fun="${6:-$(dirname "$(realpath "$0")")}" # Path to PRESTUS/functions; specify when used in HPC job [default: Use path to this function]
     local path_pct_out="${7:-}"  # pCT output directory; empty = <parent of path_simnibs>/pct/sub-<id> (as get_pct_dir.m)
+    local ute_invert="${8:-0}"   # Invert the UTE (maximum - value) before bias correction ["0" (default); "1"]
+    local ute_normalisation="${9:-soft_tissue_peak}"  # UTE divisor (pct_ute_normalisation.m) ["soft_tissue_peak" (default); "head_histogram_peak"; "image_histogram_peaks"; "brain_percentile"]
+    local ute_norm_percentile="${10:-95}"  # Percentile for brain_percentile
+    local ute_peak_distance="${11:-50}"    # Minimum peak spacing for image_histogram_peaks [intensity units]
+    local air_touching_bone="${12:-air}"   # Air voxels touching charm bone ["air" (default): -1000 HU, skull = charm bone dilated once;
+                                           #   "bone": raw line values, skull = (bone + that air) dilated once]
+    local bone_floor="${13:-1}"            # Clamp line values in charm bone at the soft-tissue value ["1" (default); "0"]
+    local smoothing_sigma_mm="${14:-0.5}"  # Gaussian sigma of the boundary smoothing [mm]; 0 = no smoothing
     local path_fun_pct="${path_fun}/pct"
     local path_fun_head="${path_fun}/head"
 
@@ -43,6 +51,7 @@ function pct_create_pseudoCT()
     echo "Date: $(date)"
     echo "Subject: $sub_id"
     echo "Starting pseudoCT creation"
+    echo "Skull definition: air touching bone = ${air_touching_bone}, bone floor = ${bone_floor}, smoothing sigma = ${smoothing_sigma_mm} mm"
     echo "SimNIBS path: $path_simnibs"
     echo "pCT output root: $path_pct_root"
     echo "pCT debug dir: $path_pct"
@@ -50,6 +59,7 @@ function pct_create_pseudoCT()
     echo "Function path: $path_fun"
     echo "Function PCT path: $path_fun_pct"
     echo "Function Head path: $path_fun_head"
+    echo "UTE inversion: $ute_invert; normalisation: $ute_normalisation (percentile $ute_norm_percentile, peak distance $ute_peak_distance)"
 
     # Key file names — final outputs land in path_pct_root, intermediates in path_pct (debug_pct/)
     segmentation="${path_simnibs}/final_tissues.nii.gz"
@@ -68,8 +78,16 @@ function pct_create_pseudoCT()
 
     # Temporary file names
     ute_reg_thr0="${path_pct}/UTE_reg_thr0.nii.gz"
-    ute_reg_thr0_corr="${path_pct}/UTE_reg_thr0_corr.nii.gz"
-    ute_reg_bias="${path_pct}/UTE_thr0_BiasField.nii.gz"
+    # An inverted UTE gets its own bias-correction files, so a debug folder
+    # reused with the other setting never picks up the wrong N4 output
+    if [ "$ute_invert" = "1" ]; then
+        ute_tag="_inv"
+    else
+        ute_tag=""
+    fi
+    ute_reg_thr0_inv="${path_pct}/UTE_reg_thr0_inv.nii.gz"
+    ute_reg_thr0_corr="${path_pct}/UTE_reg_thr0${ute_tag}_corr.nii.gz"
+    ute_reg_bias="${path_pct}/UTE_thr0${ute_tag}_BiasField.nii.gz"
     ute_norm="${path_pct}/UTE_STnorm.nii.gz"
 
     # echo "========================================================================="
@@ -118,6 +136,19 @@ function pct_create_pseudoCT()
     # Apply a threshold to the UTE image at 0, eliminating negative values
     fslmaths $ute_reg -thr 0 $ute_reg_thr0
 
+    # Images with bone brighter than soft tissue (pct.ute_invert) are inverted:
+    # the UTE→HU lines expect bone darker than soft tissue
+    if [ "$ute_invert" = "1" ]; then
+        echo "Inverting the UTE (maximum - value)..."
+        cd "${path_fun_pct}" || { echo "Directory not found: $path_fun_pct"; exit 1; }
+        matlab_command="addpath(genpath('${path_fun}')); pct_ute_invert('${ute_reg_thr0}','${ute_reg_thr0_inv}'); exit"
+        "$path_matlab" -nodisplay -nosplash -batch "$matlab_command" || { echo "MATLAB pct_ute_invert failed"; exit 1; }
+        cd "${path_pct}" || { echo "Directory not found"; exit 1; }
+        n4_input="$ute_reg_thr0_inv"
+    else
+        n4_input="$ute_reg_thr0"
+    fi
+
     ################################################################################
     ##### STEP 2: UTE BIAS FIELD CORRECTION #####
     ################################################################################
@@ -140,37 +171,34 @@ function pct_create_pseudoCT()
         echo "Running N4BiasFieldCorrection."
         ${ants_exec} N4BiasFieldCorrection \
         --image-dimensionality 3 \
-        --input-image $ute_reg_thr0 \
+        --input-image $n4_input \
         --convergence [50x50x50x50,0.0000001] \
         --bspline-fitting [180] \
         --output [$ute_reg_thr0_corr, $ute_reg_bias]
     fi
 
     ################################################################################
-    ##### STEP 3: UTE SOFT TISSUE NORMALISATION #####
+    ##### STEP 3: UTE NORMALISATION #####
     ################################################################################
 
     echo "========================================================================="
-    echo "STEP 3: UTE SOFT TISSUE NORMALISATION"
+    echo "STEP 3: UTE NORMALISATION ($ute_normalisation)"
     echo "========================================================================="
 
-    # Create a file to store the soft tissue peak intensity value (for later normalization)
-    touch ${path_pct}/pCT_soft_tissue_value.txt
-
-    # Call MATLAB to run the soft_tissue_peak.m script to find the peak intensity of soft tissue
-    echo "Running MATLAB script pct_soft_tissue_peak.m..."
+    # pct_ute_normalisation.m finds the divisor (default: the soft tissue peak,
+    # pct_soft_tissue_peak.m) and writes it to pCT_ute_norm_value.txt
+    echo "Running MATLAB script pct_ute_normalisation.m..."
     cd "${path_fun_pct}" || { echo "Directory not found"; exit 1; }
-    matlab_command="addpath(genpath('${path_fun}')); pct_soft_tissue_peak(\"$path_simnibs\",\"$path_pct\"); exit"
-    "$path_matlab" -nodisplay -nosplash -batch "$matlab_command" || { echo "MATLAB pct_soft_tissue_peak failed"; exit 1; }
+    matlab_command="addpath(genpath('${path_fun}')); pct_ute_normalisation('${path_simnibs}','${path_pct}','${ute_normalisation}','$(basename "$ute_reg_thr0_corr")',${ute_norm_percentile},${ute_peak_distance}); exit"
+    "$path_matlab" -nodisplay -nosplash -batch "$matlab_command" || { echo "MATLAB pct_ute_normalisation failed"; exit 1; }
     # Move to pCT folder
     cd "${path_pct}" || { echo "Directory not found"; exit 1; }
 
-    # Read the soft tissue peak value from the file created by the MATLAB script
-    read peak_value < ${path_pct}/pCT_soft_tissue_value.txt
-    echo "The soft tissue peak value obtained from the Matlab code is: $peak_value"
+    read norm_value < ${path_pct}/pCT_ute_norm_value.txt
+    echo "UTE normalisation divisor: $norm_value"
 
-    # Normalize UTE image using the soft tissue peak value -> soft tissue peak = 1 
-    fslmaths $ute_reg_thr0_corr -div "$peak_value" $ute_norm
+    # Normalised UTE: the reference intensity of the chosen rule = 1
+    fslmaths $ute_reg_thr0_corr -div "$norm_value" $ute_norm
 
     # The skull fraction should now be between the noise/air peak (around 0) and the soft tissue peak (1).
 
@@ -266,8 +294,10 @@ function pct_create_pseudoCT()
     # ---------------------------------------------------------------------------
     # STEP 4.1.2: SKULL-AIR INTERFACE PVC
     # Problem: Voxels at skull outer/inner surface are mixed (bone+air, bone+CSF)
-    # Solution: Dilate skull by 1 voxel → captures all PVE boundary voxels,
-    #           then label them separately (value=7) for HU smoothing later
+    # Solution: Dilate skull by 1 voxel → captures all PVE boundary voxels. With
+    #           air_touching_bone "bone" the air among them joins the skull (value=7,
+    #           raw line values); by default it stays air and is smoothed with the
+    #           composite, so sinus and mastoid air cells do not read as bone
     # ---------------------------------------------------------------------------
 
     fslmaths "$skull_mask" -dilF -bin "$skull_mask_dil"
@@ -279,7 +309,13 @@ function pct_create_pseudoCT()
     fslmaths "$skull_mask" -binv "$skull_mask_inv"
     fslmaths $segmentation -mul "$skull_mask_inv" "$segmentation_no_skull"
     fslmaths "$skull_mask" -mul 7 "$skull_mask_7"
-    fslmaths "$skull_mask_7" -add "$skull_air_interface" -add "$segmentation_no_skull" "$seg_skull_air_PVC"
+    if [ "$air_touching_bone" = "bone" ]; then
+        # air touching bone joins the skull (label 7): raw line values there
+        fslmaths "$skull_mask_7" -add "$skull_air_interface" -add "$segmentation_no_skull" "$seg_skull_air_PVC"
+    else
+        # air touching bone stays air (label 0): -1000 HU before smoothing
+        fslmaths "$skull_mask_7" -add "$segmentation_no_skull" "$seg_skull_air_PVC"
+    fi
 
     # ---------------------------------------------------------------------------
     # STEP 4.1.3: SKIN-AIR INTERFACE PVC
@@ -295,6 +331,10 @@ function pct_create_pseudoCT()
 
     fslmaths "$seg_skull_air_PVC" -binv "$seg_skull_air_PVC_binv"
     fslmaths "$outer_head_contour" -mul "$seg_skull_air_PVC_binv" "$outer_head_contour"
+    if [ "$air_touching_bone" != "bone" ]; then
+        # bone counts as head, so the ring also holds the air touching bone: keep that air as air
+        fslmaths "$skull_mask_dil" -binv -mul "$outer_head_contour" "$outer_head_contour"
+    fi
     fslmaths "$outer_head_contour" -mul 5 -add "$seg_skull_air_PVC" "$seg_skull_air_skin_air_PVC"
 
     # ---------------------------------------------------------------------------
@@ -316,6 +356,13 @@ function pct_create_pseudoCT()
     # Create skull masks
     fslmaths "$seg_skull_air_skin_air_PVC" -thr 7 -uthr 7 -bin "$skull_mask_PVC"
     fslmaths "$skull_mask_PVC" -dilF "$skull_mask_PVC_dil"
+    # Voxels that receive the UTE→HU line: the dilated skull, without air when air touching bone stays air
+    skull_line_mask="${path_pct}/skull_line_mask.nii.gz"
+    if [ "$air_touching_bone" = "bone" ]; then
+        fslmaths "$skull_mask_PVC_dil" "$skull_line_mask"
+    else
+        fslmaths "$seg_skull_air_skin_air_PVC" -bin -mul "$skull_mask_PVC_dil" "$skull_line_mask"
+    fi
 
     echo "========================================================================="
     echo "STEP 4.2: UTE→HU MAPPING on PVC-corrected pure tissue masks"
@@ -331,24 +378,27 @@ function pct_create_pseudoCT()
     # Skull: UTE→HU linear mapping (use dilated skull mask to avoid rough transitions!)
     case "$skullmapping" in
     miscouridou)
-        fslmaths "$ute_norm" -mul -2085 -add 2329 -mul "$skull_mask_PVC_dil" "$pCT_skull" ;;
+        fslmaths "$ute_norm" -mul -2085 -add 2329 -mul "$skull_line_mask" "$pCT_skull" ;;
+    # cph2025: petra2density's line (its default parameters), as BabelBrain's PETRA path
+    cph2025)
+        fslmaths "$ute_norm" -mul -2080.02235771 -add 2133.22867303 -mul "$skull_line_mask" "$pCT_skull" ;;
     carpino)
-        fslmaths "$ute_norm" -mul -2194 -add 2236 -mul "$skull_mask_PVC_dil" "$pCT_skull" ;;
+        fslmaths "$ute_norm" -mul -2194 -add 2236 -mul "$skull_line_mask" "$pCT_skull" ;;
     wiesinger)
-        fslmaths "$ute_norm" -add -1 -mul -2000 -add 42 -mul "$skull_mask_PVC_dil" "$pCT_skull" ;;
+        fslmaths "$ute_norm" -add -1 -mul -2000 -add 42 -mul "$skull_line_mask" "$pCT_skull" ;;
     treeby)
-        fslmaths "$ute_norm" -mul -2929.6 -add 3274.9 -mul "$skull_mask_PVC_dil" "$pCT_skull" ;;
+        fslmaths "$ute_norm" -mul -2929.6 -add 3274.9 -mul "$skull_line_mask" "$pCT_skull" ;;
     kosciessa)
         m1=$(awk 'NR==1{print $1}' "${path_pct}/pCT_skull_mapping.txt")
         m2=$(awk 'NR==2{print $1}' "${path_pct}/pCT_skull_mapping.txt")
-        fslmaths "$ute_norm" -mul "$m1" -add "$m2" -mul "$skull_mask_PVC_dil" "$pCT_skull" ;;
+        fslmaths "$ute_norm" -mul "$m1" -add "$m2" -mul "$skull_line_mask" "$pCT_skull" ;;
     custom:*)
         # user-defined linear map: custom:<slope>:<intercept> (pct.custom_slope / pct.custom_intercept)
         IFS=':' read -r _ m1 m2 <<< "$skullmapping"
         [[ "$m1" =~ ^-?[0-9]+(\.[0-9]+)?$ && "$m2" =~ ^-?[0-9]+(\.[0-9]+)?$ ]] || { echo "ERROR: custom mapping needs numeric slope and intercept: '$skullmapping'"; exit 1; }
-        fslmaths "$ute_norm" -mul "$m1" -add "$m2" -mul "$skull_mask_PVC_dil" "$pCT_skull" ;;
+        fslmaths "$ute_norm" -mul "$m1" -add "$m2" -mul "$skull_line_mask" "$pCT_skull" ;;
     *)
-        echo "ERROR: Unknown skullmapping value '$skullmapping'. Valid options: miscouridou, carpino, wiesinger, treeby, kosciessa, custom:<slope>:<intercept>"
+        echo "ERROR: Unknown skullmapping value '$skullmapping'. Valid options: miscouridou, cph2025, carpino, wiesinger, treeby, kosciessa, custom:<slope>:<intercept>"
         exit 1 ;;
     esac
 
@@ -356,11 +406,16 @@ function pct_create_pseudoCT()
     fslmaths "$pCT_air" -add "$pCT_soft_tissues" -add "$pCT_skull" "$pCT_PVC"
 
     echo "========================================================================="
-    echo "STEP 4.3: SMOOTHING using ANTs: sigma=0.8 voxel "
+    echo "STEP 4.3: SMOOTHING using ANTs: sigma=${smoothing_sigma_mm} mm"
     echo "========================================================================="
     echo ""
 
-    ${ants_exec} SmoothImage 3 "$pCT_PVC" 0.8 "$pCT_PV_smooth"
+    # SmoothImage: 5th argument 1 = sigma in spacing units (mm); without it, sigma is in voxels
+    if awk -v s="$smoothing_sigma_mm" 'BEGIN{exit !(s+0 > 0)}'; then
+        ${ants_exec} SmoothImage 3 "$pCT_PVC" "$smoothing_sigma_mm" "$pCT_PV_smooth" 1
+    else
+        fslmaths "$pCT_PVC" "$pCT_PV_smooth"
+    fi
 
     echo "========================================================================="
     echo "STEP 4.4: FINAL COMPOSITION: smoothed everywhere except pure skull interior"
@@ -374,6 +429,10 @@ function pct_create_pseudoCT()
     fslmaths "$skull_mask_PVC" -binv tmp_non_skull_mask.nii.gz                              # Non PVC-skull mask
     fslmaths "$pCT_PV_smooth" -mas tmp_non_skull_mask.nii.gz tmp_smooth_non_skull.nii.gz    # Use smoothed values in non-skull mask
     fslmaths "$skull_mask_PVC" -mul "$pCT_skull" tmp_skull_raw.nii.gz                       # Use unsmoothed values in PVC skull mask
+    if [ "$bone_floor" = "1" ]; then
+        # Floor after smoothing, on the raw values only: the smoothed part stays linear in the line
+        fslmaths "$pCT_skull" -max $pCT_soft_val -mul "$skull_mask_PVC" tmp_skull_raw.nii.gz
+    fi
     fslmaths tmp_smooth_non_skull.nii.gz -add tmp_skull_raw.nii.gz "$pCT" -odt float        # Final: smooth(non-skull) + raw(skull)
     rm tmp_non_skull_mask.nii.gz tmp_smooth_non_skull.nii.gz tmp_skull_raw.nii.gz           # Cleanup
 

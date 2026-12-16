@@ -107,15 +107,17 @@ end
         % A measured CT (path.ct_pattern) is read as is (PCT_LOAD_CT): no UTE, no pseudo-CT
         fprintf('[preproc_segmentation] Measured CT available: %s\n', pct_ct_file(parameters));
     elseif parameters.pct.enabled == 1
-        if isempty(filename_t2)
-            error(['pct.enabled = 1 requires a CT: set path.ct_pattern to a measured CT, or ' ...
-                   'path.t2_pattern to a UTE image to generate a pseudo-CT.']);
-        end
+        % An existing pseudo-CT is used without its UTE; the UTE is needed only to generate one
         pct_dir = find_pseudoct_dir(parameters);
         if ~isempty(pct_dir)
             fprintf('[preproc_segmentation] %s\n', 'pseudoCT available...');
             check_pct_sidecar(pct_dir, parameters);
         else
+            if isempty(filename_t2)
+                error('preproc_segmentation:noCtSource', ...
+                    ['pct.enabled = 1 requires a CT: no pseudo-CT in %s; set path.ct_pattern to a measured CT, ' ...
+                     'or path.t2_pattern to a UTE image to generate a pseudo-CT.'], get_pct_dir(parameters));
+            end
             fprintf('[preproc_segmentation] %s\n', 'Starting pseudoCT generation...');
             log_timer('start', 'pct');       % run_stats: stage_pct_s (part of the segmentation stage)
             pct_create_pCT_run(parameters);

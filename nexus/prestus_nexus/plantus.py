@@ -50,6 +50,9 @@ class PlantusMaps:
     max_distance: float
     optimal_distance: float
     weights: dict[str, float] = field(default_factory=dict)
+    # (N,) 1 = on the side placement.plantus.hemisphere allows; None = no restriction
+    # recorded (off, or a run from before the field existed)
+    hemisphere_ok: np.ndarray | None = None
 
     @property
     def n(self) -> int:
@@ -61,6 +64,10 @@ class PlantusMaps:
 
     def eligible(self, v: int) -> bool:
         return bool(np.isfinite(self.score[v]))
+
+    def wrong_side(self, v: int) -> bool:
+        """True if v breaks placement.plantus.hemisphere; PRESTUS refuses to place it."""
+        return self.hemisphere_ok is not None and bool(self.hemisphere_ok[v] == 0)
 
     def rank(self, v: int) -> tuple[int, int] | None:
         """(rank, number eligible) under the composite score; None if not eligible."""
@@ -85,7 +92,9 @@ class PlantusMaps:
             rows.append(("Composite score", f"{self.score[v]:.3f} (rank {rk[0]} of {rk[1]})"))
         else:
             reasons = []
-            if self.avoidance[v] == 0:
+            if self.wrong_side(v):
+                reasons.append("wrong side of the midline (placement.plantus.hemisphere)")
+            elif self.avoidance[v] == 0:
                 reasons.append("avoidance area (eyes, ears, air cavities, face)")
             d = float(self.maps["skin_target_distances"][v])
             if d < self.min_distance or d > self.max_distance:
@@ -130,6 +139,7 @@ def load(path: str | Path) -> PlantusMaps:
     names = [str(np.asarray(x).ravel()[0]).strip() for x in np.asarray(d.get("weight_names", [])).ravel()]
     w = np.asarray(d.get("weights", []), float).ravel()
     mode = d.get("selection_mode")
+    side = d.get("hemisphere_ok")
     return PlantusMaps(
         path=path,
         coords=np.asarray(d["skin_coordinates"], float),
@@ -144,6 +154,7 @@ def load(path: str | Path) -> PlantusMaps:
         max_distance=_scalar(d, "max_distance"),
         optimal_distance=_scalar(d, "optimal_distance"),
         weights=dict(zip(names, map(float, w))) if len(names) == len(w) else {},
+        hemisphere_ok=None if side is None or np.all(vec("hemisphere_ok") != 0) else vec("hemisphere_ok"),
     )
 
 

@@ -88,6 +88,17 @@ def scheduler() -> str | None:
     return None
 
 
+JOB_ENV = ("SLURM_JOB_ID", "PBS_JOBID", "JOB_ID")   # set inside a SLURM, PBS/Torque or SGE job
+
+
+def on_login_node(environ: dict | None = None) -> bool:
+    """True on a computer that submits to a scheduler but is not inside a job: a cluster
+    login node, where simulations must not run. Inside an interactive job (srun, salloc,
+    qsub -I) the job variables are set and local runs are allowed."""
+    env = os.environ if environ is None else environ
+    return scheduler() is not None and not any(env.get(k) for k in JOB_ENV)
+
+
 def parse_submissions(text: str) -> list[Job]:
     """Jobs announced in a PRESTUS log, in order, without duplicates."""
     jobs: list[Job] = []

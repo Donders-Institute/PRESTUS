@@ -1,9 +1,11 @@
-"""−3 dB focal widths (FWHM of the focal intensity) for the Results tab's overview. Qt-free.
+"""−3 dB and −6 dB focal widths for the Results tab's overview (ITRUSST asks for both). Qt-free.
 
-Runs since PRESTUS writes them carry ``focal_fwhm_axial_mm``, ``focal_fwhm_lateral_min_mm``
-and ``focal_fwhm_lateral_max_mm`` in the metrics CSV (compute_focal_fwhm.m, on the
-simulation grid). For earlier runs the Nexus measures the same widths on the run's T1w
-intensity map, with the same method:
+−3 dB is the FWHM of the focal intensity (I ≥ I_peak/2); −6 dB is I ≥ I_peak/4, the FWHM
+of the pressure. Runs since PRESTUS writes them carry ``focal_fwhm_axial_mm``,
+``focal_fwhm_lateral_min_mm`` and ``focal_fwhm_lateral_max_mm`` (and the ``focal_6dB_*``
+counterparts) in the metrics CSV (compute_focal_fwhm.m, on the simulation grid). For
+earlier runs the Nexus measures the same widths on the run's T1w intensity map, with the
+same method:
 
 - the focal peak is the intensity maximum inside the run's −6 dB focal mask
   (brain-restricted for layered runs, beyond the exit plane for free water), else the
@@ -12,8 +14,9 @@ intensity map, with the same method:
   the run's placement record), the lateral widths every 5° in the plane perpendicular to
   it through the peak; the narrowest and widest are reported;
 - profiles are sampled every quarter of the smallest voxel by trilinear interpolation, and
-  each crossing of half the peak intensity is placed by linear interpolation between the
-  two samples that bracket it. A side without a crossing inside the map gives no width.
+  each crossing of the threshold (half or a quarter of the peak intensity) is placed by
+  linear interpolation between the two samples that bracket it. A side without a crossing
+  inside the map gives no width.
 
 The T1w map is resampled from the simulation grid, so these widths can differ from the
 grid's by a fraction of a voxel. Results are cached per map (path, size, modification
@@ -32,7 +35,12 @@ import numpy as np
 SOURCE_MAP = "T1w intensity map (Nexus)"
 STEP_FRACTION = 0.25                 # sample spacing, as a fraction of the smallest voxel
 LATERAL_ANGLES_DEG = tuple(range(0, 180, 5))
-_VERSION = 1                         # bump when the method changes (invalidates the disk cache)
+_VERSION = 2                         # bump when the method changes (invalidates the disk cache)
+
+# intensity fraction of the spatial peak per reporting level (ITRUSST App. B.8)
+LEVELS = {"−3 dB": 0.5, "−6 dB": 0.25}
+CSV_KEYS = {"−3 dB": ("focal_fwhm_axial_mm", "focal_fwhm_lateral_min_mm", "focal_fwhm_lateral_max_mm"),
+            "−6 dB": ("focal_6dB_axial_mm", "focal_6dB_lateral_min_mm", "focal_6dB_lateral_max_mm")}
 
 
 @dataclass
@@ -42,6 +50,17 @@ class FocalWidths:
     lateral_max_mm: float | None
     source: str = SOURCE_MAP
     note: str = ""
+    axial_6dB_mm: float | None = None
+    lateral_6dB_min_mm: float | None = None
+    lateral_6dB_max_mm: float | None = None
+
+    def at(self, level: str) -> "FocalWidths":
+        """The widths of one reporting level (a key of LEVELS) in the −3 dB fields."""
+        if level == "−3 dB":
+            return FocalWidths(self.axial_mm, self.lateral_min_mm, self.lateral_max_mm,
+                               self.source, self.note)
+        return FocalWidths(self.axial_6dB_mm, self.lateral_6dB_min_mm, self.lateral_6dB_max_mm,
+                           self.source, self.note)
 
 
 # ── method ─────────────────────────────────────────────────────────────────
@@ -77,9 +96,11 @@ def _sample(data: np.ndarray, inv_affine: np.ndarray, points_mm: np.ndarray) -> 
     return map_coordinates(data, vox, order=1, mode="constant", cval=np.nan, prefilter=False)
 
 
-def widths_at(data: np.ndarray, affine: np.ndarray, peak_vox, axis_mm) -> tuple[float | None, ...]:
-    """(axial, lateral min, lateral max) FWHM [mm] through the voxel ``peak_vox`` (0-based)
-    of ``data``; ``axis_mm`` is the transducer axis in world (affine) coordinates."""
+def widths_at(data: np.ndarray, affine: np.ndarray, peak_vox, axis_mm,
+              fraction: float = 0.5) -> tuple[float | None, ...]:
+    """(axial, lateral min, lateral max) widths [mm] at ``fraction`` of the peak (0.5: −3 dB
+    FWHM; 0.25: −6 dB) through the voxel ``peak_vox`` (0-based) of ``data``; ``axis_mm`` is
+    the transducer axis in world (affine) coordinates."""
     data = np.asarray(data, dtype=float)
     affine = np.asarray(affine, dtype=float)
     inv = np.linalg.inv(affine)
@@ -96,7 +117,7 @@ def widths_at(data: np.ndarray, affine: np.ndarray, peak_vox, axis_mm) -> tuple[
     peak = float(data[tuple(int(round(c)) for c in peak_vox)])
     if not peak > 0:
         return None, None, None
-    thr = peak / 2
+    thr = peak * fraction
 
     def width(d) -> float | None:
         prof = _sample(data, inv, p0 + s[:, None] * d[None, :])
@@ -187,7 +208,8 @@ def measure(map_path: Path, mask_path: Path | None, trans_vox1, focus_vox1) -> F
     f = vol.to_ras(np.asarray(focus_vox1, dtype=float) - 1)[0]
     peak = focal_peak(np.asarray(vol.data, dtype=float), mask)
     ax, lo, hi = widths_at(vol.data, vol.affine, peak, f - t)
-    fw = FocalWidths(ax, lo, hi, SOURCE_MAP, note)
+    ax6, lo6, hi6 = widths_at(vol.data, vol.affine, peak, f - t, LEVELS["−6 dB"])
+    fw = FocalWidths(ax, lo, hi, SOURCE_MAP, note, ax6, lo6, hi6)
     key = _cache_key(map_path, mask_path, axis)
     if key is not None:
         _memory[key] = fw
@@ -214,9 +236,10 @@ def inputs_for(run) -> tuple[Path, Path | None, list, list] | None:
     return path, run.maps.get("Focal volume (-6 dB)"), pos[0][0], pos[0][1]
 
 
-def from_csv(metrics: dict) -> FocalWidths | None:
-    """The widths PRESTUS wrote into the run's CSV, if it has the columns."""
-    keys = ("focal_fwhm_axial_mm", "focal_fwhm_lateral_min_mm", "focal_fwhm_lateral_max_mm")
+def from_csv(metrics: dict, level: str = "−3 dB") -> FocalWidths | None:
+    """The widths of one reporting level (a key of LEVELS) PRESTUS wrote into the run's CSV,
+    if it has the columns."""
+    keys = CSV_KEYS[level]
     if not any(k in metrics for k in keys):
         return None
     vals = []

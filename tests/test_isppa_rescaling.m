@@ -19,6 +19,10 @@ classdef (SharedTestFixtures = {prestus_paths}, TestTags = {'water'}) test_isppa
                                   datestr(now, 'yyyymmdd_HHMMSS')));
             mkdir(tc.SimPath);
             tc.Parameters = make_isppa_parameters(tc.SimPath);
+            % matlab_cpu by design (no binaries needed): its C++ advice is expected;
+            % a node without a display switches figures to software OpenGL
+            tc.applyFixture(matlab.unittest.fixtures.SuppressedWarningsFixture( ...
+                {'prestus:matlabSolver', 'MATLAB:hg:AutoSoftwareOpenGL'}));
         end
     end
 
@@ -43,13 +47,9 @@ classdef (SharedTestFixtures = {prestus_paths}, TestTags = {'water'}) test_isppa
             multi_isppa_pipeline(tc.Parameters);
             targets = tc.Parameters.transducer.target_isppa_wcm2;
             for ti = 1:numel(targets)
-                affix   = sprintf('_isppa%03d', round(targets(ti)));
-                pattern = fullfile(tc.SimPath, '**', ...
-                    sprintf('*output_table%s.csv', affix));
-                files   = dir(pattern);
+                [files, name] = target_table(tc, targets(ti));
                 tc.verifyNotEmpty(files, ...
-                    sprintf('Expected output CSV for target %.0f W/cm² (affix %s)', ...
-                            targets(ti), affix));
+                    sprintf('Expected output table %s for target %.0f W/cm²', name, targets(ti)));
             end
         end
 
@@ -61,15 +61,10 @@ classdef (SharedTestFixtures = {prestus_paths}, TestTags = {'water'}) test_isppa
 
             isppa_vals = zeros(1, numel(targets));
             for ti = 1:numel(targets)
-                affix   = sprintf('_isppa%03d', round(targets(ti)));
-                pattern = fullfile(tc.SimPath, '**', ...
-                    sprintf('*output_table%s.csv', affix));
-                files   = dir(pattern);
-                tc.assertNotEmpty(files, ...
-                    sprintf('Missing CSV for target %.0f W/cm²', targets(ti)));
+                [files, name] = target_table(tc, targets(ti));
+                tc.assertNotEmpty(files, sprintf('Missing %s', name));
                 tbl = readtable(fullfile(files(1).folder, files(1).name));
-                col = tbl{:, contains(tbl.Properties.VariableNames, 'Isppa', 'IgnoreCase', true)};
-                isppa_vals(ti) = col(1);
+                isppa_vals(ti) = tbl.Isppa(1);
             end
 
             % Ratio of outputs should match ratio of targets to within 20%
@@ -86,14 +81,10 @@ classdef (SharedTestFixtures = {prestus_paths}, TestTags = {'water'}) test_isppa
             multi_isppa_pipeline(tc.Parameters);
             targets = tc.Parameters.transducer.target_isppa_wcm2;
             for ti = 1:numel(targets)
-                affix   = sprintf('_isppa%03d', round(targets(ti)));
-                pattern = fullfile(tc.SimPath, '**', ...
-                    sprintf('*output_table%s.csv', affix));
-                files   = dir(pattern);
-                tc.assertNotEmpty(files);
+                [files, name] = target_table(tc, targets(ti));
+                tc.assertNotEmpty(files, sprintf('Missing %s', name));
                 tbl = readtable(fullfile(files(1).folder, files(1).name));
-                col = tbl{:, contains(tbl.Properties.VariableNames, 'Isppa', 'IgnoreCase', true)};
-                tc.verifyGreaterThan(col(1), 0, ...
+                tc.verifyGreaterThan(tbl.Isppa(1), 0, ...
                     sprintf('Isppa should be positive for target %.0f W/cm²', targets(ti)));
             end
         end
@@ -127,6 +118,14 @@ end
 %% Fixture helper
 % =========================================================================
 
+function [files, name] = target_table(tc, target)
+% The summary table of one target, as multi_isppa_pipeline names it:
+% sub-XXX_<medium>_desc-isppaNNN.csv (io.filename_table with the target's affix)
+    p    = tc.Parameters;
+    name = sprintf('sub-%03d_%s_desc-isppa%03d.csv', p.subject_id, p.simulation.medium, round(target));
+    files = dir(fullfile(tc.SimPath, '**', name));
+end
+
 function parameters = make_isppa_parameters(sim_path)
 % Build minimal water parameters extended for multi-ISPPA testing.
     parameters = make_minimal_parameters(sim_path);
@@ -136,6 +135,13 @@ function parameters = make_isppa_parameters(sim_path)
     parameters.modules.run_thermal_analysis = 1;
     parameters.modules.run_water_baseline   = 1;
     parameters.modules.generate_report      = 0;   % skip HTML for speed
+
+    % A short protocol: the thermal stage rejects the default timing (pd = 0)
+    parameters.timing.pd  = 0.02;   % 20 ms pulse
+    parameters.timing.pri = 0.2;    % 200 ms PRI
+    parameters.timing.ptd = 1;      % 1 s train
+    parameters.timing.ptri = 2;     % one train in a 2 s PTRD
+    parameters.timing.ptrd = 2;
 
     % Two ISPPA targets — triggers multi_isppa_pipeline dispatch
     parameters.transducer.target_isppa_wcm2 = [5, 20];

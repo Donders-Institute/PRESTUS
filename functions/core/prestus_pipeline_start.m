@@ -87,6 +87,9 @@ function [job_id, jobs] = prestus_pipeline_start(parameters, options, legacy_opt
     % runs the full check.
     if ~strcmp(platform, 'matlab')
         check_tool_availability(parameters, Context="submit");
+        % Settings that a late stage reads (thermal timing, ISPPA baseline,
+        % output folder) are checked here too, before the job queues.
+        check_run_settings(parameters, Context="submit");
     end
 
     % ========== DISPATCH EXECUTION ==========

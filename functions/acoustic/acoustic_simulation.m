@@ -88,7 +88,31 @@ if show_sim && ~cpp_backend && live_view('enabled', parameters)
     if ~parameters.simulation.interactive && ~isfield(input_args, 'PlotFreq')
         input_args.PlotFreq = max(10, ceil(kgrid.Nt / 100));
     end
-    live_timer = live_view('watch', parameters, 'acoustic');
+    % The timer reads k-Wave's plotted array (not its rendering) and saves it
+    % as a data frame, drawn by the Nexus in mm on a symmetric scale set by
+    % each frame's peak: no fixed scale, as the focus exceeds the source
+    % pressure (k-Wave's PlotScale) several times and would be clipped.
+    % Without simulation.interactive, k-Wave's figure and progress bar stay
+    % off screen.
+    live_meta = struct('quantity', 'pressure', 'units', 'MPa', 'label', 'Pressure now', ...
+        'scale', 1e-6, 'markers', struct(), 'hide', ~parameters.simulation.interactive);
+    if numel(parameters.grid.dims) == 2 && isfield(parameters.grid, 'axisymmetric') && ...
+            parameters.grid.axisymmetric == 1
+        live_meta.layout = 'axisymmetric';        % k-Wave x axial, y radial
+        live_meta.spacing_mm = [kgrid.dy, kgrid.dx] * 1e3;
+    elseif kgrid.dim == 2
+        live_meta.layout = '2d';
+        live_meta.spacing_mm = [kgrid.dx, kgrid.dy] * 1e3;
+    else
+        live_meta.layout = '3d';                  % the x-z plane through the grid centre
+        live_meta.spacing_mm = [kgrid.dx, kgrid.dz] * 1e3;
+    end
+    if live_meta.hide
+        fig_visible = get(groot, 'DefaultFigureVisible');
+        set(groot, 'DefaultFigureVisible', 'off');
+        restore_visible = onCleanup(@() set(groot, 'DefaultFigureVisible', fig_visible)); %#ok<NASGU>
+    end
+    live_timer = live_view('watch', parameters, 'acoustic', live_meta);
     stop_live = onCleanup(@() live_view('stop', parameters, live_timer)); %#ok<NASGU>
 end
 
@@ -225,7 +249,12 @@ switch parameters.simulation.code_type
          input_args.DataName = sprintf('kwave_sub-%03d%s', parameters.subject_id, parameters.io.output_affix);
          input_args.DataPath = h5_dir;
          input_args.DeleteData = true;
-         input_args.FunctionName = 'kspaceFirstOrder3D';
+         % 2D grids run the 2D CUDA solver (as cpp_cpu picks its function by grid)
+         if numel(parameters.grid.dims) == 2
+            input_args.FunctionName = 'kspaceFirstOrder2D';
+         else
+            input_args.FunctionName = 'kspaceFirstOrder3D';
+         end
          gpu_id = str2double(getenv('SLURM_LOCALID'));
          input_args.DeviceNum = gpu_id;
          input_args.NumThreads = 1;
@@ -283,15 +312,22 @@ switch parameters.simulation.code_type
 
       input_args.DataCast = ['gpuArray-', char(parameters.simulation.precision)];
       input_args_cell = zip_fields(input_args);
-      
-      if numel(parameters.grid.dims) == 3
-         sensor_data = kspaceFirstOrder3D(kgrid, medium, source, sensor, input_args_cell{:});
-      elseif numel(parameters.grid.dims) == 2 && isfield(parameters.grid, 'axisymmetric') && parameters.grid.axisymmetric == 1
-         sensor_data = kspaceFirstOrderAS(kgrid, medium, source, sensor, input_args_cell{:}, 'RadialSymmetry', 'WSWA-FFT');
-      else % 2D simulation
-         sensor_data = kspaceFirstOrder2D(kgrid, medium, source, sensor, input_args_cell{:});
+
+      try
+         if numel(parameters.grid.dims) == 3
+            sensor_data = kspaceFirstOrder3D(kgrid, medium, source, sensor, input_args_cell{:});
+         elseif numel(parameters.grid.dims) == 2 && isfield(parameters.grid, 'axisymmetric') && parameters.grid.axisymmetric == 1
+            sensor_data = kspaceFirstOrderAS(kgrid, medium, source, sensor, input_args_cell{:}, 'RadialSymmetry', 'WSWA-FFT');
+         else % 2D simulation
+            sensor_data = kspaceFirstOrder2D(kgrid, medium, source, sensor, input_args_cell{:});
+         end
+      catch err
+         % A MATLAB GPU failure (e.g. R2024a/b on a MIG GPU) gets advice on another backend
+         advice = matlab_gpu_advice(err.message);
+         if isempty(advice); rethrow(err); end
+         error('prestus:matlabGpu', '%s', advice);
       end
-      
+
    case 'matlab_cpu'
 
       n_threads = cpu_thread_count();

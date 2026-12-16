@@ -45,7 +45,7 @@ That is enough for a free-water simulation: continue with [First simulation](doc
 
 | Component | Needed for | Where it comes from |
 |---|---|---|
-| MATLAB R2023b | Everything | MathWorks. More recent versions can cause issues on HPCs with GPUs. |
+| MATLAB R2023b | Everything | MathWorks. On GPU clusters, R2024a and R2024b fail on partitioned GPUs and R2026b needs a recent Nvidia driver; see [Running on a cluster](doc_hpc.md). |
 | PRESTUS with its submodules (k-Wave 1.4.1, export_fig, FEX-minimize, xml2struct) | Everything | The recursive clone below |
 | SimNIBS 4 | Head simulations (segmentation with `charm`) | [Install SimNIBS](#install-simnibs) |
 | k-Wave C++ binaries | `cpp_cpu`, `cpp_gpu`, and `cpp_mlx` code types | [k-Wave C++ binaries](#k-wave-c-binaries) |
@@ -161,7 +161,7 @@ PRESTUS itself is MATLAB, but several optional parts run in their own Python (or
 | `tus_entry` | TUS_entry placement (R) | `examples/environment_tus_entry.yml` ([Placement](doc_placement.md)) | `placement.tus_entry.env_path` |
 | `prestus-nexus` | PRESTUS Nexus (config builder GUI) | `nexus/install.sh` or `nexus/install.bat` ([Nexus](doc_nexus.md#installation)) | found by `prestus_nexus`; override with `Python='<env>/bin/python'` |
 
-The Nexus runs where you edit configs and needs a display; the others run where the pipeline runs (typically the cluster). After setting up or updating a BabelBrain or jwave environment, run `smoke_test_backends` (in `tests/`).
+The Nexus runs where you edit configs and needs a display; the others run where the pipeline runs (typically the cluster). `prestus_check_install` reports each of these environments: it looks for them under the names their environment files use, checks that the packages a run imports are installed, and prints the config lines that select a found one. `prestus_check_install(Config=parameters)` checks the environments a loaded config sets instead. After setting up or updating a BabelBrain or jwave environment, run `smoke_test_backends` (in `tests/`).
 
 ### k-Wave C++ Binaries
 

@@ -102,3 +102,65 @@ def test_presets_match_the_advanced_keys():
         main = {"FreeParams", "ForwardModel", "Domain", "HuberDelta", "NearFieldSkipMm"}
         assert main <= set(p), name
         assert set(p) - main <= set(cal.ADVANCED_DEFAULTS), name
+
+
+# ── which device the Calibration tab starts on, and which it marks as used ──────────
+
+def _combos(lib):
+    def combos_for(serial):
+        dev = lib.get(serial)
+        return None if dev is None or dev.type != "annular" or dev.excluded else list(dev.combos)
+    return combos_for
+
+
+def test_config_devices_inherit_from_transducer_1(schema, prestus_root):
+    m = ConfigModel(schema, EquipmentLibrary(prestus_root))
+    assert cal.config_devices(m) == []                          # negative control: no serial
+    m.set("transducer.serial", "IS_PCD15473_01001")
+    m.set("transducer.combo.ds_serial", "IGT_32_ch_comb_10_ch")
+    ti = m.add_transducer()
+    m.set("transducer.serial", "IS_PCD15473_01003", ti)
+    assert cal.config_devices(m) == [(0, "IS_PCD15473_01001", "IGT_32_ch_comb_10_ch"),
+                                     (1, "IS_PCD15473_01003", "IGT_32_ch_comb_10_ch")]
+
+
+@pytest.mark.parametrize("entries, current, expected", [
+    ([], 0, None),                                                       # no transducers
+    ([(0, "IS_PCD15473_01001", "IGT_32_ch_comb_10_ch")], None,
+     ("IS_PCD15473_01001", "IGT_32_ch_comb_10_ch")),                     # single
+    ([(0, "IS_PCD15473_01001", "IGT_32_ch_comb_10_ch"), (1, "IS_PCD15473_01003", "IGT_32_ch_comb_10_ch")], 0,
+     ("IS_PCD15473_01001", "IGT_32_ch_comb_10_ch")),                     # two devices, first current
+    ([(0, "IS_PCD15473_01001", "IGT_32_ch_comb_10_ch"), (1, "IS_PCD15473_01003", "IGT_128_ch_comb_10_ch")], 1,
+     ("IS_PCD15473_01003", "IGT_128_ch_comb_10_ch")),                    # the window's current one wins
+    ([(0, "IS_PCD15473_01001", ""), (1, "IS_PCD15473_01001", "")], 5,
+     ("IS_PCD15473_01001", "IGT_128_ch_comb_10_ch")),                    # no ds: the device's first combo
+    ([(0, "NOT_A_DEVICE", "X"), (1, "IS_PCD15473_01003", "IGT_32_ch_comb_10_ch")], 0,
+     ("IS_PCD15473_01003", "IGT_32_ch_comb_10_ch")),                     # unknown serial skipped
+    ([(0, "NOT_A_DEVICE", "X")], 0, None),
+    ([(0, "IS_PCD15473_01001", "NO_SUCH_DS")], 0,
+     ("IS_PCD15473_01001", "IGT_128_ch_comb_10_ch")),                    # unknown ds: first combo
+])
+def test_initial_device(prestus_root, entries, current, expected):
+    lib = EquipmentLibrary(prestus_root)
+    first = list(lib.get("IS_PCD15473_01001").combos)[0]
+    if expected is not None and expected[1] == "IGT_128_ch_comb_10_ch":
+        expected = (expected[0], first)                                  # the library's own order
+    assert cal.initial_device(entries, current, _combos(lib)) == expected
+
+
+def test_initial_device_every_annular_library_device(prestus_root):
+    """Each annular device with each of its driving systems, and without one, is a valid start."""
+    lib = EquipmentLibrary(prestus_root)
+    devices = [(s, d) for s, d in lib.devices.items() if d.type == "annular" and not d.excluded]
+    assert devices
+    for serial, dev in devices:
+        combos = list(dev.combos)
+        for ds in combos + [""]:
+            got = cal.initial_device([(0, serial, ds)], 0, _combos(lib))
+            assert got == (serial, ds if ds in combos else (combos[0] if combos else "")), serial
+
+
+def test_used_devices():
+    entries = [(0, "A", "x"), (1, "B", "x"), (2, "A", "")]
+    assert cal.used_devices(entries) == {"A": {"x", ""}, "B": {"x"}}
+    assert cal.used_devices([]) == {}

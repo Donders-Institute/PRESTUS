@@ -88,7 +88,11 @@ def _skull_ct(model: ConfigModel, layered: bool) -> Stage | None:
     f, _legacy = pseudoct_file(model)
     if f is not None:
         return Stage("Skull CT", REUSE, f"pseudo-CT {f.parent.name}/{f.name}")
-    mapping = model.get("pct.skull_mapping") or "kosciessa"
+    from .pct_lines import resolved
+    mapping = resolved(model, "pct.skull_mapping")
+    if mapping is None:
+        return Stage("Skull CT", STOP, "the UTE sequence is unknown (not in the image's JSON sidecar or file name): "
+                     "set pct.ute_sequence to petra or zte, or set pct.skull_mapping")
     return Stage("Skull CT", RUN, f"generate a pseudo-CT from the UTE image ({mapping} mapping; FSL, ANTs)")
 
 

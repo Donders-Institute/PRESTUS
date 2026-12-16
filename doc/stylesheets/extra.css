@@ -12,6 +12,25 @@
   max-width: 260px;
   margin: 0 0 1rem 0;
 }
+/* DOI badge drawn in CSS: the remote Zenodo badge image fails to load in some viewers. */
+.md-typeset a.doi-badge {
+  display: inline-flex;
+  align-items: center;
+  border-radius: 3px;
+  overflow: hidden;
+  background: #007ec6;
+  color: #fff;
+  font: 0.7rem/1 Verdana, "DejaVu Sans", sans-serif;
+  padding-right: 0.5em;
+  text-decoration: none;
+}
+.md-typeset a.doi-badge::before {
+  content: "DOI";
+  background: #555;
+  padding: 0.35em 0.5em;
+  margin-right: 0.5em;
+}
+.md-typeset a.doi-badge:hover { color: #fff; filter: brightness(1.1); }
 /* Glossary definition lists: term in bold, definition indented, compact spacing. */
 .md-typeset dl dt {
   font-weight: 600;

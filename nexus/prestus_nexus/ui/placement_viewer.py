@@ -12,7 +12,7 @@ from PyQt6.QtWidgets import (QButtonGroup, QComboBox, QDoubleSpinBox, QFileDialo
                              QHBoxLayout, QInputDialog, QLabel, QMenu, QMessageBox, QPushButton, QSlider,
                              QToolButton, QVBoxLayout, QWidget, QWidgetAction)
 
-from .. import checks, localite as lc, multitransducer as mt, neuronav_import as ni, paths, placement as pl
+from .. import checks, fov, localite as lc, multitransducer as mt, neuronav_import as ni, paths, placement as pl
 from ..bridge import BridgeError, as_floats, as_list
 from ..heuristic_import import candidates as heuristic_candidates, selected as heuristic_selected
 from ..model import TX, ConfigModel, Issue, is_empty
@@ -70,6 +70,7 @@ class PlacementPage(QWidget):
     def __init__(self, model: ConfigModel, parent: QWidget | None = None, history: History | None = None):
         super().__init__(parent)
         self.position_source = ""         # where a non-manual position came from (banner)
+        self.snap_note = ""               # banner line after an automatic snap out of the head
         # Import trajectory of a Localite XML asks MATLAB for its series (MainWindow sets these)
         self.bridge_getter = None         # MainWindow.bridge: the shared MATLAB session
         self.saved_config_getter = None   # saves the study config, returns its path (or None)
@@ -200,8 +201,9 @@ class PlacementPage(QWidget):
                           "setting lands on the target.")
         a_axis.triggered.connect(self._place_on_axis)
         more.addSeparator()
-        self.gap = QDoubleSpinBox(minimum=-20, maximum=50, value=5, singleStep=0.5, suffix=" mm")
-        self.gap.setToolTip("Distance between scalp and exit plane that 'Snap to scalp' leaves")
+        self.gap = QDoubleSpinBox(minimum=0, maximum=50, value=5, singleStep=0.5, suffix=" mm")
+        self.gap.setToolTip("Distance between scalp and exit plane that 'Snap to scalp' leaves, and the "
+                            "automatic snap when a placement puts the exit plane inside the head")
         more.addAction(self._menu_row("Scalp gap", self.gap, more))
         more.setToolTipsVisible(True)
         self.more_btn.clicked.connect(lambda: self._popup(more, self.more_btn))
@@ -222,11 +224,15 @@ class PlacementPage(QWidget):
         self.alpha.setToolTip("Opacity of the tissue segmentation drawn over the T1")
         self.alpha.valueChanged.connect(lambda _v: self._request_draw())
         view.addAction(self._menu_row("Tissue overlay", self.alpha, view))
+        from .fov_selector import FovSelector
+        self.fov_mode = FovSelector(self.model, compact=True)   # same keys as Solver ▸ Simulation grid
+        self.fov_mode.changed.connect(self._fov_mode_changed)
+        view.addAction(self._menu_row("Acoustic FOV", self.fov_mode, view))
         self.fov_diam = QDoubleSpinBox(minimum=0, maximum=300, value=0, singleStep=1, suffix=" mm")
         self.fov_diam.setSpecialValueText("auto")
         self.fov_diam.setToolTip("grid.acoustic_fov_diameter_mm — lateral width of the acoustic "
                                  "simulation crop, centred on the focus. 'auto' = outermost "
-                                 "element diameter.")
+                                 "element diameter + 4 grid voxels per side.")
         self.fov_diam.editingFinished.connect(self._fov_edited)
         view.addAction(self._menu_row("Acoustic FOV ⌀", self.fov_diam, view))
         self.fov_len = QDoubleSpinBox(minimum=0, maximum=400, value=0, singleStep=1, suffix=" mm")
@@ -356,6 +362,8 @@ class PlacementPage(QWidget):
             f"QFrame#Segmented QToolButton:hover {{ background: {c['surface3']}; }}"
             f"QFrame#Segmented QToolButton:checked {{ background: {c['brand']}; color: white; "
             f"font-weight: 600; }}")
+        if hasattr(self, "fov_mode"):
+            self.fov_mode.restyle()
 
     def _set_banner(self, level: str, lines: list[str]) -> None:
         """One compact banner: level 'info' | 'warning' | 'error' picks the palette colour."""
@@ -674,12 +682,37 @@ class PlacementPage(QWidget):
     def _write(self, key: str, ras: np.ndarray) -> None:
         self._finish_load()
         self._record("Move " + ("focus" if key == "focus_pos" else "transducer"))
+        self._set_position(key, ras)
+        self._keep_outside()
+        self.changed.emit()
+
+    def _set_position(self, key: str, ras: np.ndarray) -> None:
         if self._space() == "ras":
             value = [round(float(c), 2) for c in ras]
         else:
             value = pl.ras_to_prestus_voxel(self.t1, ras)
         self.model.set(f"{TX}.{key}", value, self.ti)
-        self.changed.emit()
+
+    def _keep_outside(self) -> None:
+        """Never leave the transducer inside the head: when a click, typed position, import,
+        or focus move puts head tissue behind the exit plane, move the transducer outward
+        along the beam to the scalp gap (part of the same undo step). PRESTUS stops such a
+        run (placement.max_head_overlap_mm)."""
+        self.snap_note = ""
+        trans, focus = self.positions()
+        bowl = self._bowl()
+        if self.seg is None or trans is None or focus is None or bowl is None \
+                or np.linalg.norm(focus - trans) == 0:
+            return
+        res = pl.keep_outside(self.seg, trans, focus, bowl, self.gap.value())
+        if res is None:
+            return
+        apex, moved = res
+        self._set_position("trans_pos", apex)
+        self.snap_note = (f"The exit plane was inside the head: the transducer moved {moved:.1f} mm "
+                          f"outward along the beam, to {max(self.gap.value(), 0):g} mm off the scalp "
+                          "(Scalp gap under More). 'Set focal depth to target' moves the focus back "
+                          "onto the target.")
 
     # ── undo / redo ─────────────────────────────────────────────────────
     def _record(self, label: str = "Placement change") -> None:
@@ -694,6 +727,7 @@ class PlacementPage(QWidget):
         self.history.redo()
 
     def _history_restored(self, _label: str) -> None:
+        self.snap_note = ""
         self._cursor_set_by_user = False
         if self.history.parent() is self:  # standalone; in the main window every page refreshes
             self.changed.emit()
@@ -738,18 +772,16 @@ class PlacementPage(QWidget):
         transducer, resolving grid.acoustic_fov_diameter_mm/length_mm 'auto' the way
         acoustic_grid_fov.m does (doc_partial-fov.md)."""
         d, l = self.model.get("grid.acoustic_fov_diameter_mm"), self.model.get("grid.acoustic_fov_length_mm")
-        diam_auto = not (isinstance(d, (int, float)) and not isinstance(d, bool) and d > 0)
-        len_auto = not (isinstance(l, (int, float)) and not isinstance(l, bool) and l > 0)
-        diameter = (bowl.aperture if bowl is not None else None) if diam_auto else float(d)
-        if not len_auto:
-            length = float(l)
-        elif trans is not None and focus is not None:
-            zbf = self.model.get("grid.z_beyond_focus_mm")
-            zbf = float(zbf) if isinstance(zbf, (int, float)) and not isinstance(zbf, bool) else 40.0
-            length = float(np.linalg.norm(focus - trans)) + zbf
-        else:
-            length = None
-        return diameter, length, diam_auto, len_auto
+        res = self.model.get("grid.resolution_mm")
+        res = float(res) if isinstance(res, (int, float)) and not isinstance(res, bool) and res > 0 else 0.5
+        zbf = self.model.get("grid.z_beyond_focus_mm")
+        zbf = float(zbf) if isinstance(zbf, (int, float)) and not isinstance(zbf, bool) else None
+        return pl.resolve_acoustic_fov(d, l, trans, focus, bowl.aperture if bowl is not None else None,
+                                       res, zbf)
+
+    def _fov_on(self) -> bool:
+        return pl.acoustic_fov_on(self.model.get("grid.acoustic_fov_diameter_mm"),
+                                  self.model.get("grid.acoustic_fov_length_mm"))
 
     def _expected_bowl_distance(self, ti: int | None = None) -> float | None:
         ti = self.ti if ti is None else ti
@@ -821,13 +853,10 @@ class PlacementPage(QWidget):
         if self.seg is None:
             msgs.append("No segmentation (m2m_sub-XXX/final_tissues.nii.gz): no tissue overlay "
                         "and no scalp snapping.")
+        if self.snap_note:
+            msgs.append(self.snap_note)
         self._set_banner(level, msgs)
-        self.fov_diam.blockSignals(True)
-        self.fov_len.blockSignals(True)
-        self.fov_diam.setValue(self._mm_or(self.model.get("grid.acoustic_fov_diameter_mm")))
-        self.fov_len.setValue(self._mm_or(self.model.get("grid.acoustic_fov_length_mm")))
-        self.fov_diam.blockSignals(False)
-        self.fov_len.blockSignals(False)
+        self._sync_fov_controls()
         trans, focus = self.positions()
         if focus is not None and not self._cursor_set_by_user:
             self.cursor = focus.copy()
@@ -848,10 +877,49 @@ class PlacementPage(QWidget):
     def _mm_or(v, default: float = 0.0) -> float:
         return float(v) if isinstance(v, (int, float)) and not isinstance(v, bool) else default
 
+    def _sync_fov_controls(self) -> None:
+        """The View-menu FOV controls from the config: full grid unless both keys are set;
+        a size of 'auto' (or the full grid) shows as the spin box's 'auto' (0)."""
+        on = self._fov_on()
+        self.fov_mode.refresh()
+        for w in (self.fov_diam, self.fov_len):
+            w.blockSignals(True)
+        self.fov_diam.setValue(self._mm_or(self.model.get("grid.acoustic_fov_diameter_mm")))
+        self.fov_len.setValue(self._mm_or(self.model.get("grid.acoustic_fov_length_mm")))
+        self.fov_diam.setEnabled(on)
+        self.fov_len.setEnabled(on)
+        for w in (self.fov_diam, self.fov_len):
+            w.blockSignals(False)
+        if on != self._legend_fov and self.t1 is not None and HAVE_MPL and self.fig.legends:
+            self._draw_legend()                 # its 'acoustic FOV' entry follows the setting
+
+    _legend_fov = None
+
+    def fov_values(self) -> tuple:
+        """(diameter, length) the FOV controls stand for: [] each for the whole head, else a
+        size in mm or 'auto' (spin box at 0)."""
+        if self.fov_mode.current() != fov.PARTIAL:
+            return [], []
+        return (self.fov_diam.value() or "auto", self.fov_len.value() or "auto")
+
+    def _fov_mode_changed(self) -> None:
+        """Whole head / Partial FOV picked here (the selector wrote the keys)."""
+        self._sync_fov_controls()
+        self.changed.emit()
+        self._draw()
+
     def _fov_edited(self) -> None:
+        """A size typed in the View menu (only enabled for a partial FOV)."""
+        d, ln = self.fov_values()
+        same = lambda new, key: (is_empty(new) and is_empty(self.model.get(key))) or \
+            new == self.model.get(key)                                  # noqa: E731
+        if same(d, "grid.acoustic_fov_diameter_mm") and same(ln, "grid.acoustic_fov_length_mm"):
+            self._sync_fov_controls()
+            return
         self._record("Change acoustic FOV")
-        self.model.set("grid.acoustic_fov_diameter_mm", self.fov_diam.value() or [])
-        self.model.set("grid.acoustic_fov_length_mm", self.fov_len.value() or [])
+        self.model.set("grid.acoustic_fov_diameter_mm", d)
+        self.model.set("grid.acoustic_fov_length_mm", ln)
+        self._sync_fov_controls()
         self.changed.emit()
         self._draw()
 
@@ -955,8 +1023,8 @@ class PlacementPage(QWidget):
                     x, y = proj(point[None])
                     ax.plot(x, y, marker, color=colour, ms=9, mew=2, mfc="none" if marker == "o" else colour, alpha=a)
                     self.marker_tips.add(ax, x[0], y[0], tip if marker == "o" else f"{tip} · focus")
-            for selected, fov in fovs:
-                for edge in fov["edges"]:
+            for selected, box in fovs:
+                for edge in box["edges"]:
                     x, y = proj(edge)
                     ax.plot(x, y, color="#43a047", lw=0.8, ls=(0, (3, 2)), alpha=1.0 if selected else 0.35)
             if grid_z is not None:
@@ -1062,8 +1130,10 @@ class PlacementPage(QWidget):
             Line2D([], [], color="#e53935", lw=1, label="bowl rim"),
             Line2D([], [], ls="none", marker="s", color="#e53935", ms=3, label="exit plane"),
             Line2D([], [], color="#e53935", lw=0.8, ls="--", label="beam axis"),
-            Line2D([], [], ls="none", marker="x", color="#9e9e9e", ms=5, label="geometric focus"),
-            Line2D([], [], color="#43a047", lw=0.8, ls=(0, (3, 2)), label="acoustic FOV")]
+            Line2D([], [], ls="none", marker="x", color="#9e9e9e", ms=5, label="geometric focus")]
+        self._legend_fov = self._fov_on()
+        if self._legend_fov:                    # boxes only for a partial FOV (resolve_acoustic_fov)
+            marks.append(Line2D([], [], color="#43a047", lw=0.8, ls=(0, (3, 2)), label="acoustic FOV"))
         if self.grid_z_action.isChecked():
             marks.append(Line2D([], [], color=style.active()["brand"], lw=1.0, ls=(0, (6, 2, 1, 2)),
                                 label="grid z"))
@@ -1117,7 +1187,11 @@ class PlacementPage(QWidget):
         fov_diam, fov_len, fov_diam_auto, fov_len_auto = self._resolved_fov(trans, focus, bowl)
         if fov_diam and fov_len:
             auto = " (auto)" if fov_diam_auto and fov_len_auto else ""
-            grid.append(("Acoustic FOV", f"⌀ {fov_diam:.0f} × {fov_len:.0f} mm" + muted(auto)))
+            grid.append(("Acoustic FOV", f"partial, ⌀ {fov_diam:.0f} × {fov_len:.0f} mm" + muted(auto)))
+        elif self._fov_on():
+            grid.append(("Acoustic FOV", "partial" + muted(" · size known once the positions are set")))
+        else:
+            grid.append(("Acoustic FOV", "whole head" + muted(" · View ▾ ▸ Partial FOV crops it to each beam")))
         if self.model.n_transducers > 1:
             freq_issue = any(i.where() == "transducer.freq_hz" for i in checks.rule_issues(self.model))
             grid.append(("Transducers", f"{self.model.n_transducers} · grid.mode "

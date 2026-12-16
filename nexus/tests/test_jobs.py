@@ -1,5 +1,9 @@
 """HPC job tracking: IDs from PRESTUS logs, scheduler output parsing, cancel commands."""
 
+import os
+
+import pytest
+
 from prestus_nexus import jobs
 
 LOG = """Running ...
@@ -129,3 +133,17 @@ def test_run_swallows_unexpected_errors(monkeypatch):
         raise ValueError("bad argv")
     monkeypatch.setattr(jobs.subprocess, "run", boom)
     assert jobs._run(["squeue"]) == ""
+
+
+@pytest.mark.skipif(os.name == "nt", reason="POSIX executable on PATH")
+def test_tests_see_no_host_scheduler(tmp_path, monkeypatch):
+    """conftest hides the host's sbatch from every test (on a cluster node the Run page
+    would otherwise submit real jobs); negative control: the real detection finds it."""
+    import stat
+    import conftest
+    fake = tmp_path / "sbatch"
+    fake.write_text("#!/bin/sh\nexit 0\n")
+    fake.chmod(fake.stat().st_mode | stat.S_IEXEC)
+    monkeypatch.setenv("PATH", f"{tmp_path}{os.pathsep}{os.environ.get('PATH', '')}")
+    assert jobs.scheduler() is None
+    assert conftest._HOST_SCHEDULER() == "slurm"

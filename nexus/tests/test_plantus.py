@@ -120,3 +120,38 @@ def test_metrics_path_is_the_placement_run_folder(schema, tmp_path):
     write_metrics(m)
     assert pt.read_tx_config(pt.metrics_path(m).parent)["plane_offset"] == 11.5
     assert pt.read_tx_config(tmp_path) == {}
+
+
+@pytest.mark.parametrize("restricted", [True, False])
+def test_hemisphere_readout_and_wrong_side(tmp_path, restricted):
+    """placement.plantus.hemisphere: wrong-side vertices are named as such; runs without
+    the field (or with it all 1) keep the plain avoidance readout."""
+    verts, faces = head()
+    d = metrics(verts, faces)
+    side = (verts[:, 0] > 0).astype(float)                 # right half allowed
+    if restricted:
+        d["hemisphere_ok"] = side
+        d["avoidance"] = d["avoidance"] * side              # PlanTUS folds it into the mask
+        d["score"] = np.where(d["avoidance"] == 0, np.inf, d["score"])
+    path = tmp_path / pt.METRICS_FILENAME
+    savemat(path, d)
+    maps = pt.load(path)
+    left = int(np.flatnonzero((verts[:, 0] < 0) & (verts[:, 2] > 0))[0])
+    right = int(np.flatnonzero((verts[:, 0] > 0) & (verts[:, 2] > 0))[0])
+    assert not maps.wrong_side(right)
+    assert maps.wrong_side(left) is restricted
+    text = dict(maps.readout(left))["Composite score"]
+    assert ("wrong side of the midline" in text) is restricted
+    if restricted:
+        assert "avoidance area" not in text
+
+
+def test_hemisphere_all_allowed_means_no_restriction(tmp_path):
+    verts, faces = head()
+    d = metrics(verts, faces)
+    d["hemisphere_ok"] = np.ones(len(verts))
+    path = tmp_path / pt.METRICS_FILENAME
+    savemat(path, d)
+    maps = pt.load(path)
+    assert maps.hemisphere_ok is None
+    assert not any(maps.wrong_side(v) for v in range(maps.n))

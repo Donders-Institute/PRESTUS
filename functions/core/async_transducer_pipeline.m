@@ -128,7 +128,7 @@ fg = firing_groups(parameters);
 % check it before any job is submitted. It also says which groups' pulses
 % partly overlap at one frequency (sched.overlap): the combine stage computes
 % their interference, also for acoustic-only runs (peak pressure).
-overlap = struct('pairs', zeros(0, 2), 'thetas', {{}});
+overlap = struct('pairs', zeros(0, 2), 'thetas', {{}}, 'pulse', struct('wa', {}, 'wb', {}, 'wab', {}));
 heating = isfield(parameters, 'modules') && isfield(parameters.modules, 'run_heating_sims') && ...
           parameters.modules.run_heating_sims;
 if isfield(parameters, 'timing') && isfield(parameters.timing, 'pd') && parameters.timing.pd > 0
@@ -147,6 +147,7 @@ end
 ov_groups = reshape(fg.source_group(overlap.pairs), [], 2);    % [K x 2] groups of each pair
 ov_freqs  = reshape(fg.source_freq(overlap.pairs(:, 1)), [], 1);
 ov_thetas = overlap.thetas;
+ov_weights = overlap.pulse;        % pulse-average weights (THERMAL_OVERLAP_TERMS)
 
 % =========================================================================
 %% Resolve options
@@ -444,13 +445,18 @@ switch platform
         end
 
         for ti = find(is_ac_rep)
-            if ac_share(ti) && ~ow.rerun_intermediates && field_complete(files_acoustic{ti}, ac_complex(ti))
+            % Stage 0 has run: the grid is there to compare a kept field with
+            stale = ~ow.rerun_intermediates && ...
+                field_on_other_grid(files_acoustic{ti}, files_preproc{min(ti, numel(files_preproc))}, false);
+            if ac_share(ti) && ~ow.rerun_intermediates && ~stale && field_complete(files_acoustic{ti}, ac_complex(ti))
                 fprintf('[Stage %d] Acoustic — transducer %d/%d: kept field reused (%s)\n', ...
                         ti, ti, N, files_acoustic{ti});
                 continue
             end
+            pa = p_acoustic{ti};
+            if stale; pa.io.overwrite_files = 'always'; end
             run_stage(ti, sprintf('Acoustic — transducer %d/%d', ti, N), ...
-                      @() prestus_pipeline(p_acoustic{ti}));
+                      @() prestus_pipeline(pa));
         end
 
         for j = 1:n_points
@@ -460,7 +466,7 @@ switch platform
                 @() combine_async_intensity(files_acoustic, files_combined{j}, ...
                                             targets_matrix(:, j)', combine_mode(parameters), fg.group, pd_tx, ...
                                             OverlapGroups=ov_groups, OverlapFreqs=ov_freqs, ...
-                                            OverlapThetas=ov_thetas));
+                                            OverlapThetas=ov_thetas, OverlapWeights=ov_weights));
         end
 
         for j = 1:n_points
@@ -535,12 +541,15 @@ switch platform
                 fprintf('             Same field as transducer %d — not simulated again.\n', ac_rep(ti));
                 continue
             end
-            if field_complete(files_acoustic{ti}, ac_complex(ti)) && ~ow.rerun_intermediates
+            % A field from an earlier run holds only on the grid it was simulated on
+            stale = ~ow.rerun_intermediates && field_on_other_grid(files_acoustic{ti}, ...
+                files_preproc{min(ti, numel(files_preproc))}, preproc_submitted(ti));
+            if field_complete(files_acoustic{ti}, ac_complex(ti)) && ~ow.rerun_intermediates && ~stale
                 fprintf('             Cache exists — skipping.\n');
                 continue
             end
             other = '';
-            if ac_share(ti) && ~ow.rerun_intermediates
+            if ac_share(ti) && ~ow.rerun_intermediates && ~stale
                 other = pending_job(files_acoustic{ti}, platform);
             end
             other_id = sscanf(other, '%d', 1);        % qsub: '123.server' -> 123
@@ -552,6 +561,7 @@ switch platform
                 continue
             end
             pa = p_acoustic{ti};
+            if stale; pa.io.overwrite_files = 'always'; end
             pa.hpc.timelimit = options.acoustic_timelimit;
             pa.hpc.job_name  = sprintf('PRESTUS-%sat%02d-ac_%s', options.job_name_prefix, ti, subj);
             pa = apply_memorylimit(pa, options.acoustic_memorylimit);
@@ -591,12 +601,12 @@ switch platform
                     has_per_transducer_fields(files_combined{j}) && ...
                     has_same_targets(files_combined{j}, targets_matrix(:, j)') && ...
                     has_same_groups(files_combined{j}, fg) && ...
-                    has_same_overlap(files_combined{j}, ov_groups, ov_freqs)
+                    has_same_overlap(files_combined{j}, ov_groups, ov_freqs, ov_weights)
                 fprintf('           Cache exists — skipping.\n');
             else
                 p_comb = make_combine_params(parameters, files_acoustic, ...
                                              files_combined{j}, targets_matrix(:,j)', fg.group, pd_tx, ...
-                                             ov_groups, ov_freqs, ov_thetas);
+                                             ov_groups, ov_freqs, ov_thetas, ov_weights);
                 p_comb.hpc.timelimit = options.combine_timelimit;
                 p_comb.hpc.job_name  = sprintf('PRESTUS-%sat-cb%02d_%s', options.job_name_prefix, j, subj);
                 p_comb = apply_memorylimit(p_comb, options.combine_memorylimit);
@@ -706,6 +716,38 @@ function prov = cached_provenance(file)
     end
 end
 
+function stale = field_on_other_grid(results_file, grid_file, grid_pending)
+% An acoustic field on disk (kept under its key, or from an earlier run with
+% this affix) that may not belong to the grid this run uses: simulate it
+% again. The key and the affix name the settings, not the grid's content, so
+% a grid rebuilt by other code with the same settings would otherwise reuse a
+% field from the old grid. The field records its grid's content
+% (acoustic_provenance.grid_fingerprint, GRID_CACHE_FINGERPRINT); it is stale
+% when the grid is being built again (grid_pending: nothing to compare with
+% yet), when it records no fingerprint, or when the fingerprints differ. No
+% grid cache to compare with (phantom and water runs without a cached grid):
+% not stale.
+    stale = false;
+    if ~isfile(results_file)
+        return
+    end
+    if grid_pending
+        stale = true;
+        fprintf('             Field on disk predates the grid being built now — simulating it again.\n');
+        return
+    end
+    fp_grid = grid_cache_fingerprint(grid_file);
+    if isempty(fp_grid)
+        return
+    end
+    prov = cached_provenance(results_file);
+    if ~isfield(prov, 'grid_fingerprint') || ~strcmp(prov.grid_fingerprint, fp_grid)
+        stale = true;
+        fprintf('             Field on disk was simulated on another grid (%s) — simulating it again.\n', ...
+            results_file);
+    end
+end
+
 function f = complex_file(results_file)
 % The complex field written next to an acoustic results file (WRITE_P_COMPLEX_FILES)
     [d, n, e] = fileparts(results_file);
@@ -769,7 +811,18 @@ function tf = has_same_targets(file, targets)
     end
 end
 
-function tf = has_same_overlap(file, ov_groups, ov_freqs)
+function tf = same_weights(c, w)
+% Pulse-average weights of the cache (older caches have none: combine again when weights exist)
+    if ~isfield(c, 'weights') || isempty(c.weights)
+        tf = isempty(w);
+        return
+    end
+    a = [[c.weights.wa]; [c.weights.wb]; [c.weights.wab]];
+    b = [[w.wa]; [w.wb]; [w.wab]];
+    tf = isequal(size(a), size(b)) && max(abs(a(:) - b(:)), [], 'all') < 1e-9;
+end
+
+function tf = has_same_overlap(file, ov_groups, ov_freqs, ov_weights)
 % A combined cache made with other overlapping pairs (combination_overlap; absent
 % without overlap) is combined again.
     prov = cached_provenance(file);
@@ -777,7 +830,7 @@ function tf = has_same_overlap(file, ov_groups, ov_freqs)
         c  = prov.combination_overlap;
         tf = isstruct(c) && isfield(c, 'groups') && isfield(c, 'freqs_hz') && ...
              isequal(c.groups, ov_groups) && numel(c.freqs_hz) == numel(ov_freqs) && ...
-             max([0; abs(c.freqs_hz(:) - ov_freqs(:))]) < 1e-3;
+             max([0; abs(c.freqs_hz(:) - ov_freqs(:))]) < 1e-3 && same_weights(c, ov_weights);
     else
         tf = isempty(ov_groups);
     end
@@ -893,7 +946,7 @@ function p = make_acoustic_params(base, transducer_idx, affix, affix_preproc, ow
     p.state.async_subjob             = true;        % (also for transducers at different frequencies)
 end
 
-function p = make_combine_params(base, files_in, file_out, targets_wcm2, groups, pd_s, ov_groups, ov_freqs, ov_thetas)
+function p = make_combine_params(base, files_in, file_out, targets_wcm2, groups, pd_s, ov_groups, ov_freqs, ov_thetas, ov_weights)
     p = base;
     % Targets travel in async_combine.targets_wcm2; clear the sweep vectors so
     % this job does not route into multi_isppa_pipeline.
@@ -917,6 +970,7 @@ function p = make_combine_params(base, files_in, file_out, targets_wcm2, groups,
     p.async_combine.overlap_groups   = ov_groups;   % pairs whose pulses partly overlap
     p.async_combine.overlap_freqs    = ov_freqs;
     p.async_combine.overlap_thetas   = ov_thetas;
+    p.async_combine.overlap_weights  = ov_weights;  % pulse-average weights of each pair
     p.io.output_affix                = '';
     p.io.overwrite_files             = 'never';
     p.simulation.interactive         = 0;

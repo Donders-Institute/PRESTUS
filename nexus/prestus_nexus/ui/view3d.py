@@ -12,7 +12,7 @@ Meshes are made in Python (mesh3d.py) and handed to QML as a list of geometry ob
 from __future__ import annotations
 
 import numpy as np
-from PyQt6.QtCore import QByteArray, QObject, Qt, QUrl, pyqtSlot
+from PyQt6.QtCore import QByteArray, QObject, Qt, QUrl, pyqtSignal, pyqtSlot
 from PyQt6.QtGui import QGuiApplication, QVector3D
 from PyQt6.QtWidgets import (QCheckBox, QHBoxLayout, QLabel, QPushButton, QSlider, QVBoxLayout,
                              QWidget)
@@ -22,6 +22,7 @@ from .. import placement as pl
 from . import style
 from .empty_state import EmptyStack
 from .errors import log_current
+from .tx_picker import TransducerPicker
 
 try:
     from PyQt6.QtCore import pyqtProperty
@@ -257,6 +258,8 @@ def can_render() -> bool:
 
 
 class Placement3DPage(QWidget):
+    transducer_selected = pyqtSignal(int)   # picked here (MainWindow.set_current_transducer)
+
     def __init__(self, viewer, parent: QWidget | None = None):
         super().__init__(parent)
         self.v = viewer                     # PlacementPage: images, positions, geometry
@@ -271,9 +274,10 @@ class Placement3DPage(QWidget):
 
         v = QVBoxLayout(self)
         bar = QHBoxLayout()
-        self.tx_label = QLabel()
-        self.tx_label.setObjectName("CardSub")
-        bar.addWidget(self.tx_label)
+        self.tx_picker = TransducerPicker(viewer, "The transducer drawn highlighted; Reset view "
+                                          "looks from its side (also selects it on the Viewer)")
+        self.tx_picker.picked.connect(self._picked)
+        bar.addWidget(self.tx_picker)
         bar.addStretch(1)
         self.show_scalp = QCheckBox("Scalp", checked=True)
         self.show_face = QCheckBox("Face", checked=False)
@@ -355,8 +359,7 @@ class Placement3DPage(QWidget):
             self._stale = True              # another sub-tab is showing: build when shown
             return
         self.v._load_images()
-        n = self.model.n_transducers
-        self.tx_label.setText(f"Transducer {self.v.ti + 1} of {n} highlighted" if n > 1 else "")
+        self.tx_picker.fill()
         if self.v.t1 is None:
             self.stack.show_empty("No T1 image yet", "The 3D view shows the head from the subject's "
                                   "segmentation and T1; set them on Setup ▸ Paths.")
@@ -371,6 +374,10 @@ class Placement3DPage(QWidget):
         self._ensure_quick()
         self._rebuild()
         self._reset_view()
+
+    def _picked(self, ti: int) -> None:
+        self.transducer_selected.emit(ti)
+        self.refresh()
 
     def showEvent(self, event) -> None:        # noqa: N802
         super().showEvent(event)

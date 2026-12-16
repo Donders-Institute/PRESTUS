@@ -18,7 +18,7 @@ On this page:
 | `code_type` | k-Wave backend. | `'matlab_gpu'` | `matlab_cpu` / `matlab_gpu` / `cpp_cpu` / `cpp_gpu` / `cpp_mlx`. See [k-Wave](doc_kwave.md). |
 | `precision` | Computational precision for acoustic and thermal simulations. | `'single'` | `single` / `double` |
 | `interactive` | Interactive mode with prompts and evolving plots. | `0` | `1 = yes`, `0 = no`. If `0`, see `overwrite_files`. |
-| `live_view` | Plot the evolving pressure and temperature fields without prompts, also in batch and cluster runs, and save them every 5 s in `live/` in the output folder: a field plane as `<stage>_sub-<id><affix>.f32` and `.json`, or, for the k-Wave MATLAB pressure field, its figure as `.png`. The Nexus shows these frames while the run is going. | `0` | `1 = yes`, `0 = no`. Pressure frames need a k-Wave MATLAB solver (`matlab_cpu`, `matlab_gpu`, or the elastic model) BabelBrain with CUDA, or jwave; not the k-Wave C++ solvers. Slows the k-Wave solvers down; jwave Helmholtz then solves in chunks of GMRES restarts. |
+| `live_view` | Plot the evolving pressure and temperature fields without prompts, also in batch and cluster runs, and save them every 5 s in `live/` in the output folder: a field plane as `<stage>_sub-<id><affix>.f32` and `.json` (for the k-Wave MATLAB solvers, the pressure plane they plot; their figure stays off screen unless `simulation.interactive` is 1). The Nexus shows these frames while the run is going. | `0` | `1 = yes`, `0 = no`. Pressure frames need a k-Wave MATLAB solver (`matlab_cpu`, `matlab_gpu`, or the elastic model) BabelBrain with CUDA, or jwave; not the k-Wave C++ solvers. Slows the k-Wave solvers down; jwave Helmholtz then solves in chunks of GMRES restarts. |
 | `debug` | Verbose debug mode with additional intermediate outputs. | `0` | `1 = yes`, `0 = no`. Outputs go to `debug/` and are listed in the [debug report](doc_outputs.md#debug-outputs). |
 | `debug_stages` | Stages that write debug outputs. | `all` | `all`, or a list of `preproc`, `medium`, `source`, `babelbrain`. |
 | `debug_figures` | Write diagnostic figures (PNG). | `1` | `1 = yes`, `0 = no`. 3D figures are saved from three angles. |
@@ -129,9 +129,9 @@ Protocol duration fields must be set for thermal simulations.
 | `ptrd` | Pulse Train Repetition Duration (PTRD) [s]. | `0` | |
 | `post_ptri_dur` | Steady-state period after the PTRD [s]. | `0` | |
 | `post_pt_timestep` | Modelling time step between pulse trains and after the PTRD [s]. | `1` | |
-| `equal_step_duration` | Equal step durations for on and off cycles? | `0` | `1 = yes`, `0 = no` |
+| `equal_step_duration` | `1`: on and off cycles in steps of `pt_timestep`; `0`: one step each. With `pulse_resolved`, steps longer than 0.1 · dx² / the largest diffusivity are split. | `0` | `1 = yes`, `0 = no` |
 | `pulse_ramp_dur` | Rise (= fall) duration of the amplitude ramp at each end of a pulse [s]. | *(not set)* = `0` | Not in `config_default.yaml`. Scales the pulse-average intensity (Ipa = factor × Itp, `compute_ramp_factor`), the heat of every pulse in the thermal simulation, and the emitted power behind TIC by the same factor. Needs 2 × `pulse_ramp_dur` ≤ `pd`. |
-| `pulse_ramp_shape` | Ramp shape: ![](assets/icons/icon_ramp-linear_glyph.svg){ .choice-icon } `'linear'` or ![](assets/icons/icon_ramp-tukey_glyph.svg){ .choice-icon } `'tukey'` (raised cosine). | *(not set)* = `'linear'` | Used with `pulse_ramp_dur`. |
+| `pulse_ramp_shape` | Ramp shape: ![](assets/icons/icon_ramp-linear_glyph.svg){ .choice-icon } `'linear'` or ![](assets/icons/icon_ramp-tukey_glyph.svg){ .choice-icon } `'tukey'` (raised cosine). | *(not set)* = `'tukey'` | Used only when `pulse_ramp_dur` > 0. |
 | `async_schedule` | Async coupling (`simulation.transducer_coupling: async`): when each transducer fires. | `'pulses'` | `pulses`: transducers take turns within each PRI (needs N × PD ≤ PRI). `trains`: within each PTRI (needs N × PTD ≤ PTRI). `custom`: per-transducer `timing_offset_s` and `timing`. See [Firing Schedule](doc_multitransducer_async.md#firing-schedule). |
 | `overlap_phase` | Async pulses at one frequency that partly overlap interfere while both are on: their relative carrier phase. | `'clock'` | `clock`: the channels share one clock, so the simulated drive phases hold in every pulse. `burst`: each pulse starts its carrier at its own onset, so the phase also shifts by 2π·f·delay. See [Firing Schedule](doc_multitransducer_async.md#firing-schedule). |
 
@@ -149,6 +149,7 @@ See [Thermal Simulations](doc_simulations-thermal.md).
 | `pulse_model` | How pulses enter the heating simulation. | `'train_averaged'` | `'train_averaged'`: each pulse train is one segment with the heat source weighted by PD/PRI, as k-Plan; `'pulse_resolved'`: every pulse and gap is a segment. Interleaved async schedules always resolve the pulses. See [Pulse Model](doc_simulations-thermal.md#pulse-model). |
 | `log_thermal_updates` | Show k-Wave's thermal output for every time step. | `0` | `0`: only the first step is shown in full. |
 | `max_focal_plane_gb` | Memory for the focal-plane time courses and the heating video [GB]. Above it, every k-th step is kept. | `2` | `0`: keep every step. The maximum and end maps and the per-tissue time courses always use every step. |
+| `record_pos` | Extra points whose temperature is recorded at every step, in T1 voxels like `transducer.focus_pos`, one `[x y z]` row per point. | `[]` | The temperature at each transducer's focus is always recorded (`results_heating.timeseries.points`). On phantom and water grids the points are grid voxels. Points outside the simulation grid are skipped with a warning. |
 
 ---
 ## Output Analysis (`analysis`)

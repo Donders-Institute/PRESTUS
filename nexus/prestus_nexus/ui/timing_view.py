@@ -115,6 +115,9 @@ class TimingDiagram(PaintedExportable, QWidget):
         if self.sched is None or not self.p.has_pulse:
             return 0
         rows = int(self.lh + 8 + min(self.sched.n, self.MAX_ROWS) * self.ROW_H + 6 + self.lh + 10)
+        t_win = self.sched.cycle()
+        if t_win > 0 and self.sched.is_snapshot(t_win):
+            rows += int(self.lh)            # the snapshot line under the caption
         return max(rows, self.HEAD + 12) if self._has_heads() else rows
 
     def _has_heads(self) -> bool:
@@ -134,16 +137,26 @@ class TimingDiagram(PaintedExportable, QWidget):
     # ── drawing helpers ─────────────────────────────────────────────────
     def _envelope(self, t: float) -> float:
         """Amplitude of one pulse at time t in [0, pd]."""
-        p = self.p
-        if t < 0 or t > p.pd:
-            return 0.0
-        r = min(p.ramp, p.pd / 2)
-        if r <= 0:
-            return 1.0
-        x = min(t, p.pd - t) / r
-        if x >= 1:
-            return 1.0
-        return 0.5 * (1 - math.cos(math.pi * x)) if p.ramp_shape == "tukey" else x
+        return self.p.envelope(t)
+
+    RAMP_MIN_PX = 10.0    # pulses narrower than this are drawn as plain blocks
+
+    def _pulse_shape(self, qp: QPainter, xs: float, width: float, yt: float, yb: float,
+                     pd: float, colour: QColor) -> None:
+        """One pulse from xs, ``width`` px wide (duration pd), filled in ``colour``: the
+        ramped envelope when the protocol has a ramp and the pulse is wide enough to show it,
+        else a block."""
+        if self.p.ramp <= 0 or width < self.RAMP_MIN_PX or pd <= 0:
+            qp.fillRect(QRectF(xs, yt, max(1.0, width), yb - yt), colour)
+            return
+        n = max(8, min(120, int(width)))
+        path = QPainterPath(QPointF(xs, yb))
+        for i in range(n + 1):
+            t = pd * i / n
+            path.lineTo(QPointF(xs + width * i / n, yb - (yb - yt) * self.p.envelope(t, pd)))
+        path.lineTo(QPointF(xs + width, yb))
+        path.closeSubpath()
+        qp.fillPath(path, colour)
 
     def _arrow(self, qp: QPainter, x0: float, x1: float, y: float, text: str) -> QRectF:
         qp.setPen(QPen(QColor(self._c["ink3"]), 1))
@@ -223,8 +236,12 @@ class TimingDiagram(PaintedExportable, QWidget):
         self._handles.insert(0, _Handle("ramp", QRectF(xr - g, yt - g, 2 * g, 2 * g), 1, x0, sx, True))
         self._label("pd", self._arrow(qp, x0, x0 + p.pd * sx, yb + self.row1, f"PD {_fmt_s(p.pd)}"), 1, x0, sx)
         if p.ramp > 0:
-            qp.setPen(QColor(self._c["ink3"]))
-            text = f"{p.ramp_shape} ramp {_fmt_s(p.ramp)} (Ipa = {p.ramp_factor:.3f} × Itp)"
+            if p.ramp_fits():
+                qp.setPen(QColor(self._c["ink3"]))
+                text = f"{p.ramp_shape} ramp {_fmt_s(p.ramp)} (Ipa = {p.ramp_factor:.3f} × Itp)"
+            else:       # drawn without the ramp; the label says why
+                qp.setPen(QColor(self._c["red"]))
+                text = f"{p.ramp_shape} ramp {_fmt_s(p.ramp)} per edge: longer than half the pulse, not drawn"
             box = QRectF(x0 + p.pd * sx + 8, yt, x1 - x0, self.lh)
             qp.drawText(box, Qt.AlignmentFlag.AlignLeft, text)
             box.setWidth(QFontMetricsF(qp.font()).horizontalAdvance(text))
@@ -244,11 +261,8 @@ class TimingDiagram(PaintedExportable, QWidget):
             sx = (x1 - x0) / self._span(2)
             npulse = p.pulses_per_train
             if npulse * 3 <= (p.ptd * sx):
-                qp.setPen(Qt.PenStyle.NoPen)
-                qp.setBrush(acc)
                 for k in range(npulse):
-                    xs = x0 + k * p.pri * sx
-                    qp.drawRect(QRectF(xs, yt, max(1.0, p.pd * sx), yb - yt))
+                    self._pulse_shape(qp, x0 + k * p.pri * sx, p.pd * sx, yt, yb, p.pd, acc)
             else:   # too many pulses to draw: a block at the duty-cycle height
                 qp.fillRect(QRectF(x0, yt, p.ptd * sx, yb - yt), soft)
                 qp.setPen(QPen(acc, 1))
@@ -308,14 +322,21 @@ class TimingDiagram(PaintedExportable, QWidget):
         f.setBold(False)
         qp.setFont(f)
         x0, x1 = 8.0 + self.label_w, self._w - 16.0
+        t_win = s.cycle()
+        snapshot = t_win > 0 and s.is_snapshot(t_win)
+        if snapshot:                        # the window is the start of a longer protocol
+            qp.setPen(QColor(c["ink3"]))
+            qp.drawText(QRectF(8, top + 4 + self.lh, self.label_w, self.lh), Qt.AlignmentFlag.AlignLeft,
+                        "snapshot")
         self._head_rect = None
         if self._has_heads():
             self._head_rect = QRectF(x1 - self.HEAD, top + 4, self.HEAD, self.HEAD)
             self._paint_heads(qp, self._head_rect)
             x1 -= self.HEAD + 16
-        t_win = s.cycle()
         if not t_win > 0:
             return
+        if snapshot:
+            x1 -= 18                        # room for the break mark: the protocol goes on
         sx = (x1 - x0) / t_win
         y = top + self.lh + 8
         rows = min(s.n, self.MAX_ROWS)
@@ -330,9 +351,18 @@ class TimingDiagram(PaintedExportable, QWidget):
             blocks, level = s.blocks(i, t_win)
             levels.add(level)
             col = QColor(style.series(i))
-            for a, b in blocks:             # pulses, or whole trains: solid in the transducer's colour
-                r = QRectF(x0 + a * sx, yr + 2, max(1.5, (b - a) * sx), self.ROW_H - 5)
-                qp.fillRect(r, col)
+            pd_i = s.sources[i].protocol.pd
+            for a, b in blocks:             # pulses (ramped), or whole trains: in the transducer's colour
+                if level == "pulses" and b - a >= pd_i * (1 - 1e-9):
+                    self._pulse_shape(qp, x0 + a * sx, (b - a) * sx, yr + 2, yr + self.ROW_H - 3, pd_i, col)
+                else:                       # a train, or a pulse cut off by the window's edge
+                    qp.fillRect(QRectF(x0 + a * sx, yr + 2, max(1.5, (b - a) * sx), self.ROW_H - 5), col)
+            if snapshot:                    # break mark and ellipsis: the row continues
+                qp.setPen(QPen(QColor(c["ink3"]), 1))
+                ym = yr + self.ROW_H / 2
+                for dx in (3.0, 7.0):
+                    qp.drawLine(QPointF(x1 + dx, ym + 5), QPointF(x1 + dx + 4, ym - 5))
+                qp.drawText(QRectF(x1 + 10, yr, 12, self.ROW_H), Qt.AlignmentFlag.AlignVCenter, "…")
         what = {"pulses": "pulses take turns within each PRI",
                 "trains": "pulse trains take turns within each PTRI",
                 "custom": "custom offsets"}[s.mode]
@@ -343,9 +373,16 @@ class TimingDiagram(PaintedExportable, QWidget):
         more = f" · {s.n - rows} more not shown" if s.n > rows else ""
         shown = "pulse trains shown as blocks" if levels == {"trains"} else ""
         text = "  ·  ".join(t for t in (what, starts + more, shown) if t)
-        caption = QFontMetricsF(qp.font()).elidedText(f"{_fmt_s(t_win)}:  {text}",
-                                                      Qt.TextElideMode.ElideRight, x1 - x0)
-        self._arrow(qp, x0, x1, y + rows * self.ROW_H + 6, caption)
+        fm = QFontMetricsF(qp.font())
+        caption = fm.elidedText(f"{_fmt_s(t_win)}:  {text}", Qt.TextElideMode.ElideRight, x1 - x0)
+        y_cap = y + rows * self.ROW_H + 6
+        self._arrow(qp, x0, x1, y_cap, caption)
+        if snapshot:                        # what the window is: the start of the protocol
+            repeats = "; the pattern repeats to the end" if s.mode in ("pulses", "trains") else ""
+            note = f"Snapshot: the first {_fmt_s(t_win)} of {_fmt_s(s.total())}{repeats}."
+            qp.setPen(QColor(c["ink3"]))
+            qp.drawText(QRectF(x0, y_cap + 2 + self.lh, x1 - x0, self.lh), Qt.AlignmentFlag.AlignHCenter,
+                        fm.elidedText(note, Qt.TextElideMode.ElideRight, x1 - x0))
 
     def _paint_heads(self, qp: QPainter, box: QRectF) -> None:
         from .head_sketch import paint_heads
@@ -450,7 +487,8 @@ class TimingPanel(QWidget):
 
     changed = pyqtSignal()
     fold_toggled = pyqtSignal(bool)        # show (True) or hide the fields the diagram edits
-    FOLDED = tuple(tm.FIELD_KEYS.values())
+    # the ramp duration stays a visible field: it switches the ramp (and its shape field) on
+    FOLDED = tuple(k for k in tm.FIELD_KEYS.values() if k != "timing.pulse_ramp_dur")
 
     def __init__(self, model, parent: QWidget | None = None):
         super().__init__(parent)

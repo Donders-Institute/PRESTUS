@@ -274,7 +274,12 @@ function parameters = load_parameters(varargin)
     %% Output file settings validation and sanitization
 
     % Sanitize output file affix to ensure valid characters only
-    % yaml.loadFile reads empty-string YAML values as [] (numeric empty); coerce to char.
+    % yaml.loadFile reads YAML text as a string scalar and empty-string values as []
+    % (numeric empty); coerce both to char. Without the string conversion an affix set
+    % in a config file was silently dropped.
+    if isstring(parameters.io.output_affix) && isscalar(parameters.io.output_affix)
+        parameters.io.output_affix = char(parameters.io.output_affix);
+    end
     if ~ischar(parameters.io.output_affix)
         parameters.io.output_affix = '';
     end
@@ -403,6 +408,23 @@ function parameters = load_parameters(varargin)
         end
     end
 
+    %% Head crop and FFT sizing (PREPROC_CROP_GRID): fail at config load
+    cr = char(get_field(parameters, {'headmodel', 'crop_region'}, 'skin'));
+    if ~ismember(cr, {'skin', 'csf_expansion'})
+        error('prestus:cropRegion', ...
+            'headmodel.crop_region must be ''skin'' or ''csf_expansion''; got ''%s''.', cr);
+    end
+    for mk = {'skull_base_margin_mm', 'brain_margin_mm'}
+        mv = get_field(parameters, {'headmodel', mk{1}}, 0);
+        if ~isempty(mv) && ~(isnumeric(mv) && isscalar(mv) && mv >= 0)
+            error('prestus:cropMargin', 'headmodel.%s must be a non-negative number [mm] or empty (no cut).', mk{1});
+        end
+    end
+    fs = char(get_field(parameters, {'grid', 'fft_sizing'}, 'joint'));
+    if ~ismember(fs, {'joint', 'separate'})
+        error('prestus:fftSizing', 'grid.fft_sizing must be ''joint'' or ''separate''; got ''%s''.', fs);
+    end
+
     %% Air-cavity beam-path check (headmodel.air_cavities): fail at config load
     ac = get_field(parameters, {'headmodel', 'air_cavities'}, struct());
     if isstruct(ac) && isfield(ac, 'source')
@@ -466,8 +488,24 @@ function parameters = load_parameters(varargin)
             strcmpi(char(string(parameters.pct.skull_mapping)), 'carpino')
         warning('prestus:pct:deprecatedSkullMapping', ...
             ['pct.skull_mapping ''carpino'' is deprecated and will be removed in a future release. ' ...
-             'Use ''kosciessa'', or reproduce it with skull_mapping ''custom'', ' ...
+             'Leave it empty for BabelBrain''s line for pct.ute_sequence, or reproduce it with skull_mapping ''custom'', ' ...
              'custom_slope -2194 and custom_intercept 2236.']);
+    end
+
+    %% Pseudo-CT UTE settings left empty: BabelBrain's values for the UTE sequence
+    % (PCT_UTE_PRESET), resolved here so the medium stage and the report see them
+    ct_pattern = get_field(parameters, {'path', 'ct_pattern'}, '');
+    if isequal(get_field(parameters, {'pct', 'enabled'}, 0), 1) && ...
+            (isempty(ct_pattern) || strlength(string(ct_pattern)) == 0)
+        invert_unset = isempty(get_field(parameters, {'pct', 'ute_invert'}, []));
+        [parameters, ute_info] = pct_ute_preset(parameters);
+        if ~isempty(ute_info.sequence) && ~strcmp(ute_info.source, 'pct.ute_sequence')
+            fprintf('[load_parameters] UTE sequence %s, from the %s\n', upper(ute_info.sequence), ute_info.source);
+        end
+        if strcmp(ute_info.sequence, 'zte') && invert_unset
+            fprintf(['[load_parameters] ZTE: the UTE is inverted (pct.ute_invert 1, as BabelBrain); ' ...
+                     'set pct.ute_invert: 0 if bone is already dark in this image\n']);
+        end
     end
 
     %% Measured CT: HU -> density needs that scanner's calibration

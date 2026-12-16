@@ -15,7 +15,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from . import simnibs as sn
+from . import fov, simnibs as sn
 from .model import TX, ConfigModel, Issue, is_empty
 from .paths import m2m_dir, resolve_pattern
 from .schema import Node
@@ -30,6 +30,8 @@ def check_value(node: Node, value: Any) -> str | None:
     kind = node.kind
     if kind in ("yaml",) or node.derived:
         return None
+    if node.choices and any(value == c and type(value) is type(c) for c in node.choices):
+        return None                     # one of the node's own choices, whatever its kind
     if kind == "int":
         if is_empty(value):
             return None
@@ -54,6 +56,12 @@ def check_value(node: Node, value: Any) -> str | None:
         if isinstance(value, list) and len(value) == 3 and all(_is_num(v) for v in value):
             return None
         return "must be three numbers [x, y, z]"
+    if kind == "gridpos":               # a grid position: [x, z] on 2D grids (grid_position_issues)
+        if is_empty(value):
+            return None
+        if isinstance(value, list) and len(value) in (2, 3) and all(_is_num(v) for v in value):
+            return None
+        return "must be three numbers [x, y, z], or two [x, z] on a 2D grid"
     if kind == "flag":
         return None if value in (0, 1) else "must be 0 or 1"
     if kind == "bool":
@@ -71,7 +79,7 @@ def check_value(node: Node, value: Any) -> str | None:
             return None
         if not isinstance(value, str):
             return "must be text"
-        if node.choices and value not in node.choices:
+        if node.choices and value not in node.choices and value not in node.legacy_choices:
             return f"'{value}' is not one of: {', '.join(map(str, node.choices))}"
     return None
 
@@ -193,6 +201,15 @@ def _subject_issues(model: ConfigModel) -> list[Issue]:
                 else:
                     issues.append(Issue("info", "path.ct_pattern",
                                         f"Measured CT: {ct_hits[0]} (must be co-registered to the T1)"))
+            if g("pct.enabled") in (1, True) and is_empty(ct):
+                from .pct_lines import ute_sequence      # pct_ute_preset.m
+                seq, src = ute_sequence(model)
+                if not seq and is_empty(g("pct.skull_mapping")):
+                    issues.append(Issue("warning", "pct.ute_sequence",
+                                        "UTE sequence not found in the UTE image's JSON sidecar or file name: "
+                                        "set petra or zte"))
+                elif seq and src != "pct.ute_sequence":
+                    issues.append(Issue("info", "pct.ute_sequence", f"UTE sequence {seq.upper()}, from the {src}"))
 
     seg = g("path.seg")
     seg_root = anat if is_empty(seg) else seg      # load_parameters: seg defaults to anat
@@ -216,7 +233,45 @@ def _subject_issues(model: ConfigModel) -> list[Issue]:
         else:
             issues.append(Issue("info", "path.seg", f"{m2m.name} not found; charm will run"))
         issues += _simnibs_issues(model, m2m)
+    if is_empty(g("startup.simnibs_bin_path")) and \
+            not any(i.level == "error" and i.path == "startup.simnibs_bin_path" for i in issues):
+        needs = simnibs_tool_needs(model)
+        if needs:
+            issues.append(Issue("error", "startup.simnibs_bin_path",
+                                "; ".join(needs)))
     return issues
+
+
+def _module_on(model: ConfigModel, name: str) -> bool:
+    """As module_on in check_tool_availability.m: unset counts as on; text is on unless it says off."""
+    v = model.get(f"modules.{name}")
+    if is_empty(v):
+        return True
+    if isinstance(v, str):
+        return v.strip().lower() not in ("0", "off", "false", "no", "never")
+    if isinstance(v, (list, tuple)):
+        return any(_on(x) for x in v)
+    return _on(v)
+
+
+def simnibs_tool_needs(model: ConfigModel) -> list[str]:
+    """SimNIBS tools besides charm that the run calls, as check_tool_availability.m requires
+    them at submit: subject2mni for MNI-space maps, mni2subject_coords for MNI placement."""
+    g = model.get
+    out = []
+    save_mni = g("io.save_MNI")
+    warp = g("analysis.mni_warp_method")
+    if g("simulation.medium") == "layered" and _module_on(model, "run_nifti_creation") and \
+            (is_empty(save_mni) or _on(save_mni)) and \
+            (is_empty(warp) or str(warp).lower() == "simnibs"):
+        out.append("MNI-space maps (io.save_MNI) need SimNIBS subject2mni: set the SimNIBS bin folder, "
+                   "or turn io.save_MNI off")
+    if _module_on(model, "run_transducer_placement"):
+        mode = str(g("placement.mode") or "").lower()
+        space = str(g("placement.manual.coordinate_space") or "").lower()
+        if mode == "mni" or (mode == "manual" and space == "mni"):
+            out.append("Placement from MNI coordinates needs SimNIBS mni2subject_coords: set the SimNIBS bin folder")
+    return out
 
 
 def _air_cavity_issues(model: ConfigModel, m2m: Path) -> list[Issue]:
@@ -250,13 +305,18 @@ def _simnibs_issues(model: ConfigModel, m2m: Path) -> list[Issue]:
                 out.append(Issue("error", "startup.simnibs_bin_path", "No charm in this folder (SimNIBS bin folder)"))
         else:
             inst = sn.lookup(bin_path)
-            if inst is None and host:
+            if inst is None and host and not sn.was_scanned(host):
+                out.append(Issue("warning", "startup.simnibs_bin_path",
+                                 f"Not checked on {host} yet: Connect under QuickStart › Infrastructure, "
+                                 "and the Nexus looks for the SimNIBS installs there"))
+            elif inst is None and host:
                 out.append(Issue("warning", "startup.simnibs_bin_path",
                                  f"Not on this computer, nor among the SimNIBS installs found on {host}: "
-                                 "scan the cluster on Medium › Segmentation"))
+                                 "choose one, or scan the cluster again on Medium › Segmentation"))
             elif inst is None:
                 out.append(Issue("error", "startup.simnibs_bin_path",
-                                 f"Folder not found: {bin_path}"))
+                                 f"Folder not found on this computer: {bin_path}. A folder on a cluster? "
+                                 "Choose Cluster over SSH under QuickStart › Infrastructure"))
         if inst is not None and inst.supported is False:
             out.append(Issue("error", "startup.simnibs_bin_path",
                              f"SimNIBS {inst.version}: PRESTUS segments with charm from SimNIBS 4 or later"))
@@ -412,7 +472,7 @@ _STATUS_KEYS = ("subject_id", "path.anat", "path.t1_pattern", "path.seg", "start
                 "placement.manual.coordinate_space", "placement.localite.file", "path.localite_post",
                 "path.localite_raw", "path.localite", "placement.plantus.script_path",
                 "placement.plantus.env_path", "placement.plantus.focal_distance_list",
-                "placement.tus_entry.script_path", "placement.tus_entry.env_path")
+                "placement.tus_entry.script_path", "placement.tus_entry.env_path", "simulation.medium")
 _STATUS_TTL_S = 5.0
 _status_cache: dict[tuple, tuple[float, dict]] = {}
 
@@ -439,9 +499,14 @@ def placement_mode_status(model: ConfigModel) -> dict[str, ModeStatus]:
 def _placement_mode_status(model: ConfigModel) -> dict[str, ModeStatus]:
     t1 = _t1_status(model)
     seg = _segmentation_status(model)
+    space = model.get("placement.manual.coordinate_space") or "voxel"
     manual = t1
-    if model.get("placement.manual.coordinate_space") == "mni":
+    if space == "mni":
         manual = _worst(t1, seg)
+    elif space == "voxel" and model.get("simulation.medium") == "water":
+        # voxel positions are used as given (preproc_transducer_placement.m), and free water
+        # builds its grid without the head images: no T1 needed
+        manual = ModeStatus("ready")
     return {
         "manual":    manual,
         "localite":  _worst(t1, _localite_status(model)),
@@ -595,7 +660,8 @@ def rule_issues(model: ConfigModel) -> list[Issue]:
                                 "Set a transducer type (or an equipment serial)", ti))
         if is_empty(t.get("serial")) and is_empty(t.get("freq_hz")):
             issues.append(Issue("warning", f"{TX}.freq_hz", "Frequency not set", ti))
-        if g("placement.mode") == "manual":
+        water_annular = g("simulation.medium") == "water" and t.get("type") == "annular"
+        if g("placement.mode") == "manual" and not water_annular:   # PRESTUS centres it in water
             for key in ("trans_pos", "focus_pos"):
                 if is_empty(t.get(key)):
                     issues.append(Issue("warning", f"{TX}.{key}",
@@ -721,6 +787,56 @@ def defaults_issues(model: ConfigModel) -> list[Issue]:
 
 
 STAIRCASE_MM = 0.75     # coarser grids: staircased skull and tissue boundaries in head media
+
+
+def grid_position_issues(model: ConfigModel) -> list[Issue]:
+    """transducer.trans_pos / focus_pos against the grid: two numbers [x, z] only on a 2D grid
+    (two-element grid.default_dims, water or phantom; grid_tissue_setup.m), three otherwise.
+    An annular transducer in free water ignores them (grid_transducer_location.m): info only.
+    A 2D phantom grid may take a 3D phantom (axisymmetric plane cut), so three numbers are left
+    to PRESTUS there."""
+    issues: list[Issue] = []
+    medium = str(model.get("simulation.medium") or "")
+    dims = model.get("grid.default_dims")
+    grid_2d = isinstance(dims, list) and len(dims) == 2 and medium in ("water", "phantom")
+    for ti in range(len(model.tx)):
+        if medium == "water" and model.get(f"{TX}.type", ti) == "annular":
+            # grid_transducer_location.m centres the bowl, beam along the last axis, and puts the focus at
+            # focal_distance_bowl; without one it is derived from the trans_pos -> focus_pos distance
+            # (focal_distance_calculation.m), else PRESTUS stops (PRESTUS:grid:noFocalDistance)
+            has_fd = any(not is_empty(model.get(f"{TX}.{k}", ti))
+                         for k in ("focal_distance_ep", "focal_distance_bowl"))
+            set_pos = [k for k in ("trans_pos", "focus_pos") if not is_empty(model.get(f"{TX}.{k}", ti))]
+            if not has_fd and len(set_pos) < 2:
+                issues.append(Issue("error", f"{TX}.focal_distance_bowl", "Free water needs a focal distance: "
+                                    "set focal_distance_ep or focal_distance_bowl, or trans_pos and focus_pos "
+                                    "(their distance sets it)", ti))
+            for key in set_pos:
+                issues.append(Issue("info", f"{TX}.{key}", "In free water PRESTUS centres an annular transducer; "
+                                    + ("the focal distance set here is used instead" if has_fd else
+                                       "only the distance between trans_pos and focus_pos is used, as the focal distance"),
+                                    ti))
+            continue
+        for key in ("trans_pos", "focus_pos"):
+            v = model.get(f"{TX}.{key}", ti)
+            if not isinstance(v, list) or len(v) not in (2, 3):
+                continue
+            if len(v) == 2 and not grid_2d:
+                issues.append(Issue("error", f"{TX}.{key}", "two numbers [x, z] need a 2D grid: a water or "
+                                    "phantom medium with two values in grid.default_dims", ti))
+            elif len(v) == 3 and grid_2d and medium == "water":
+                issues.append(Issue("error", f"{TX}.{key}", "grid.default_dims is 2D: give [x, z]", ti))
+    return issues
+
+
+def fov_issues(model: ConfigModel) -> list[Issue]:
+    """One acoustic FOV size without the other: PRESTUS ignores it and runs the whole head
+    (resolve_acoustic_fov_params.m, fov.py)."""
+    note = fov.incomplete_note(model)
+    if not note:
+        return []
+    path = fov.DIAMETER if fov.is_set(model.get(fov.DIAMETER)) else fov.LENGTH
+    return [Issue("warning", path, note)]
 
 
 def grid_issues(model: ConfigModel) -> list[Issue]:
@@ -894,15 +1010,22 @@ def heating_issues(model: ConfigModel) -> list[Issue]:
     issues: list[Issue] = []
     g = model.get
     if _on(g("modules.run_heating_sims")):
-        # thermal_parameters.m:76 / :81: ptd/pri and ptrd/ptri must be integers; with pri
-        # or ptri 0 (the defaults) both are 0/0 = NaN and round_if_integer.m stops the run
-        for key, msg in (("timing.pri", "Pulses per PT must be integer"),
-                         ("timing.ptri", "PTRI reps in PTRD must be integer")):
-            v = g(key)
+        # thermal_parameters.m (whole_count): ptd/pri (pulses per train) and ptrd/ptri
+        # (trains) must be whole numbers, and pri, ptri > 0 (the defaults are 0). Time
+        # steps need no such check: periods are fitted to whole numbers of steps
+        for total, interval, what in (("timing.ptd", "timing.pri", "pulses per pulse train"),
+                                      ("timing.ptrd", "timing.ptri", "pulse trains")):
+            v, t = g(interval), g(total)
             if not _is_num(v) or v <= 0:
-                issues.append(Issue("error", key,
-                                    f"Heating is on but {key} is not set (> 0): PRESTUS stops "
-                                    f"with '{msg}'. Set the timing protocol (Timing tab)"))
+                issues.append(Issue("error", interval,
+                                    f"Heating is on but {interval} is not set (> 0): PRESTUS stops. "
+                                    "Set the timing protocol (Timing tab)"))
+            elif _is_num(t) and abs(t / v - round(t / v)) > 1e-6:
+                lo = math.floor(t / v)
+                near = f"{lo * v:g} or {(lo + 1) * v:g} s" if lo >= 1 else f"{v:g} s"
+                issues.append(Issue("error", total,
+                                    f"{total} / {interval} = {t:g} / {v:g} = {t / v:.3g} {what}; "
+                                    f"PRESTUS needs a whole number. Nearest: {near}"))
         # thermal_parameters.m:64/:76/:81: pd, ptd or ptrd 0 leaves no sonication time
         zero = [k for k in ("timing.pd", "timing.ptd", "timing.ptrd") if _is_num(g(k)) and g(k) == 0]
         if zero:
@@ -910,26 +1033,26 @@ def heating_issues(model: ConfigModel) -> list[Issue]:
                                 f"Heating is on but {', '.join(zero)} = 0: the thermal model has "
                                 "no sonication time, so no heating"))
         # thermal_grid_setup.m:75-78: one thermal FOV extent per grid dimension
-        fov = g("grid.thermal_fov_mm")
-        if not is_empty(fov) and not _on(g("grid.axisymmetric")):
-            if not (isinstance(fov, list) and len(fov) == 3 and all(_is_num(x) for x in fov)):
+        thermal_fov = g("grid.thermal_fov_mm")
+        if not is_empty(thermal_fov) and not _on(g("grid.axisymmetric")):
+            if not (isinstance(thermal_fov, list) and len(thermal_fov) == 3 and all(_is_num(x) for x in thermal_fov)):
                 issues.append(Issue("error", "grid.thermal_fov_mm",
                                     "Needs three extents [x, y, z] in mm (one per grid dimension)"))
     # resolve_acoustic_fov_params.m: the acoustic FOV is on only with both diameter and
     # length set; thermal_stage.m:89-91: thermal_use_acoustic_fov needs it
     diam, length = g("grid.acoustic_fov_diameter_mm"), g("grid.acoustic_fov_length_mm")
-    fov_on = not is_empty(diam) and not is_empty(length)
+    fov_on = fov.state(diam, length) == fov.PARTIAL
     if _on(g("grid.thermal_use_acoustic_fov")) and not fov_on:
         issues.append(Issue("info", "grid.thermal_use_acoustic_fov",
                             "Has no effect without an acoustic FOV (set both "
                             "grid.acoustic_fov_diameter_mm and acoustic_fov_length_mm)"))
     # thermal_grid_setup.m:79-80: thermal_fov_mm is clamped to the grid the thermal stage
     # starts from, which is the acoustic FOV box when thermal_use_acoustic_fov is on
-    fov = g("grid.thermal_fov_mm")
+    thermal_fov = g("grid.thermal_fov_mm")
     if fov_on and _on(g("grid.thermal_use_acoustic_fov")) and len(model.effective_transducers()) == 1 \
-            and isinstance(fov, list) and len(fov) == 3 and all(_is_num(x) for x in fov) \
+            and isinstance(thermal_fov, list) and len(thermal_fov) == 3 and all(_is_num(x) for x in thermal_fov) \
             and _is_num(diam) and _is_num(length) and g("grid.mode") != "ras_plus":
-        if max(fov[0], fov[1]) > diam or fov[2] > length:
+        if max(thermal_fov[0], thermal_fov[1]) > diam or thermal_fov[2] > length:
             issues.append(Issue("info", "grid.thermal_fov_mm",
                                 f"Larger than the acoustic FOV ({diam:g} mm across, {length:g} mm "
                                 "long) that the thermal model runs in here; PRESTUS clamps it to "
@@ -988,6 +1111,43 @@ def elastic_issues(model: ConfigModel) -> list[Issue]:
                   f"{cs / (f * need) * 1e3:.2f} mm or finer")]
 
 
+def _protocol_key(message: str) -> str:
+    m = message.lower()
+    if "ramp shape" in m:
+        return "timing.pulse_ramp_shape"
+    if "ramp" in m:
+        return "timing.pulse_ramp_dur"
+    if "'pulses'" in m or "'trains'" in m or "'custom'" in m:
+        return "timing.async_schedule"
+    return "timing.pd"
+
+
+def protocol_issues(model: ConfigModel) -> list[Issue]:
+    """What the Sonication protocol card lists in red (timing.py Protocol.problems and
+    AsyncSchedule.problems, also for each transducer's own timing): a protocol PRESTUS cannot
+    run as set. Run and Submit refuse to start while there is one. No pulse duration is not
+    listed here (heating_issues covers the runs that need one)."""
+    from . import timing as tm
+    from .sequence import has_together_steps
+    base = tm.Protocol.from_model(model.get)
+    if not base.has_pulse:
+        return []
+    own = base.problems()
+    issues = [Issue("error", _protocol_key(m), f"Sonication protocol: {m}") for m in own]
+    sched = tm.AsyncSchedule.from_model(model)
+    if sched is not None:
+        issues += [Issue("error", "timing.async_schedule", f"Sonication protocol: {m}")
+                   for m in sched.problems(has_together_steps(model))]
+        for i, src in enumerate(sched.sources):
+            if not src.overridden:
+                continue
+            for m in src.protocol.problems():
+                if m not in own:
+                    issues.append(Issue("error", f"{TX}.timing.pd" if "ramp" in m.lower() else _protocol_key(m),
+                                        f"Sonication protocol, transducer {i + 1}: {m}", i))
+    return issues
+
+
 def sequence_issues(model: ConfigModel) -> list[Issue]:
     """A sonication sequence (sequence.py) that cannot run as planned automatically."""
     from .sequence import sequence_issues as _seq
@@ -999,8 +1159,9 @@ def all_issues(model: ConfigModel) -> list[Issue]:
     issues = (value_issues(model) + model.unknown_keys()
               + subject_issues(model) + rule_issues(model) + placement_issues(model)
               + library_issues(model) + isppa_issues(model) + defaults_issues(model)
-              + uncertainty_issues(model) + grid_issues(model) + drive_issues(model)
+              + uncertainty_issues(model) + grid_issues(model) + fov_issues(model) + grid_position_issues(model)
+              + drive_issues(model)
               + followup_issues(model)
               + multitransducer_issues(model) + heating_issues(model) + elastic_issues(model)
-              + sequence_issues(model))
+              + protocol_issues(model) + sequence_issues(model))
     return sorted(issues, key=lambda i: order.get(i.level, 3))

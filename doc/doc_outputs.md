@@ -84,7 +84,7 @@ Each location belongs to one level. A level only reads the levels above it, and 
 | **Simulation** | everything above, plus the acoustic/thermal setup | `path.sim/sub-XXX/` (this page) | the simulation pipeline |
 
 - **Placement** does not depend on the medium, grid, or drive level. Point several setups at one `path.placement` to reuse a heuristic, PlanTUS, or TUS_entry result. Each run folder holds everything the run produced and a run record, `placement_run.json`. `manual`, `mni`, and `localite` placements have no run folder. The simulation records the positions it used in `sub-XXX_placement<affix>.json`.
-- **`path.localite_export`** is a hand-off folder, not a level. It holds copies of placement results for import into Localite (heuristic position table, Localite-ready T1).
+- **`path.localite_export`** is a hand-off folder, not a level. It holds copies of placement results for import into Localite ([planning T1 and positions](doc_placement.md#localite-planning-image), heuristic position table).
 - **SimNIBS `m2m_sub-XXX`** folders are only read after segmentation. For the pseudo-CT location, see [(pseudo-)CT](doc_pseudoCT.md).
 
 ---
@@ -111,13 +111,14 @@ PRESTUS exports 3D volumes (2D for axisymmetric simulations) in subject-native T
 ??? note "Acoustic maps (written after acoustic analysis)"
     | Type | Description |
     |---|---|
-    | `Itp` | Temporal-peak intensity [W/cm²] |
+    | `Itp` | Temporal-peak intensity [W/cm²]; with `io.save_Itp`, or when there is no `Ipa` map |
     | `Ipa` | Pulse-average intensity (IPA) [W/cm²]; with `io.save_Ipa` and `timing.pd` |
     | `Ita` | Temporal-average intensity [W/cm²]; with `io.save_Ita` |
-    | `MI` | Mechanical index |
-    | `pressure` | Peak pressure [Pa]; with a JSON sidecar so a later run can start from it ([Starting from earlier stage outputs](doc_outputs_reuse.md#starting-from-earlier-stage-outputs)) |
+    | `MI` | Mechanical index; with `io.save_MI` |
+    | `pressure` | Peak pressure [Pa]; with `io.save_pressure`, and a JSON sidecar so a later run can start from it ([Starting from earlier stage outputs](doc_outputs_reuse.md#starting-from-earlier-stage-outputs)) |
     | `focal_mask_3dB` | −3 dB focal zone binary mask (IPA ≥ 50 % of peak; restricted to brain for layered, to beyond-exit-plane for free-field) |
-    | `focal_mask_6dB` | −6 dB / FWHM focal zone binary mask (IPA ≥ 25 % of peak = P ≥ Pmax/2; same region restriction) |
+    | `focal_mask_6dB` | −6 dB focal zone binary mask (IPA ≥ 25 % of peak, equivalent to P ≥ Pmax/2; same region restriction) |
+    | `aircav` | Internal air cavities on the simulation grid (sinuses, nasal cavity, mastoid air cells; binary), as the [air-cavity check](doc_head-model.md#air-cavity-check) used them. Layered medium with `headmodel.air_cavities` on. |
 
 ??? note "Thermal maps (written after thermal analysis)"
     | Type | Description |
@@ -135,7 +136,7 @@ PRESTUS exports 3D volumes (2D for axisymmetric simulations) in subject-native T
 
 ## Figures
 
-PRESTUS saves PNG overlays of intensity and temperature on the segmentation.
+PRESTUS saves PNG overlays of intensity and temperature on the segmentation. The intensity overlay on the T1 outlines the internal air cavities in cyan where they meet the slice.
 
 ![Thermal outputs: maximum temperature overlaid on the segmentation, and temperature over time in skull, skin, brain, and target in the focal plane](https://github.com/jkosciessa/PRESTUS_bin/raw/main/img/thermal_fig_examples.png)
 

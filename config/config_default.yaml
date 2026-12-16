@@ -66,7 +66,7 @@ path:
   localite_post: ''     # Ingested markers (neuronav_ingest_markers): <localite_post>/sub-XXX/ses-XX/InstrumentMarker_sub-XXX_ses-XX.xml/.json
   localite_t1: ''       # Planning T1s loaded into Localite: <localite_t1>/[sub-XXX/]<localite_t1_pattern>; empty = localite_raw
   localite_t1_pattern: '%s_*T1*.nii*' # sprintf template for the planning T1 file name; %s = 'sub-XXX'
-  localite_export: ''   # Output folder for files to import into Localite (heuristic placement); per subject: <localite_export>/sub-XXX/
+  localite_export: ''   # Output folder for files to import into Localite (planning T1, positions, heuristic table); per subject: <localite_export>/sub-XXX/
   localite: ''          # DEPRECATED: read as localite_raw when that is empty, and as localite_export when that is empty
   pct: ''               # Base output directory for pseudoCT files: <pct>/sub-NNN/. Empty = <parent of seg>/pct/sub-NNN/
                         # (next to the SimNIBS folder; the m2m folders are only read).
@@ -114,8 +114,11 @@ io:
   transducer_nii_back_mm: 3 # Thickness added behind the emitting face in that NIfTI (value 0.5), for display [mm]; 0 = face only
   save_MNI: 1              # Save NIfTI outputs in MNI space in addition to native T1w space (requires SimNIBS m2m folder)
   deface_plots: 1          # Remove facial anatomy from QC figures (cut plane anchored at the SimNIBS eye label); saved NIfTIs are not changed (see segmentation.deface)
+  save_Itp: 1              # Save temporal-peak intensity (Itp) NIfTI map; still written when there is no Ipa map (overlay plot)
   save_Ipa: 1              # Save pulse-average intensity (Ipa) NIfTI map; suppressed automatically when timing.pd absent
   save_Ita: 1              # Save temporal-average intensity (Ita) NIfTI map; suppressed automatically when timing.pd/.pri absent
+  save_MI: 1               # Save mechanical index (MI) NIfTI map
+  save_pressure: 1         # Save peak pressure NIfTI map + JSON sidecar; a later run starting from this one (path.acoustic_input) needs it
   save_p_complex: 0         # EXPERIMENTAL for superposition, not validated. Save complex pressure field (p_complex) alongside p_max_all in the acoustic cache? (large)
 
 
@@ -184,7 +187,10 @@ hpc:
   partition: ''
   reservation: ''
   exclude: ''      # [slurm] Nodes to avoid, comma-separated (sbatch --exclude), e.g. a node with an occupied GPU
-  cores: []        # [slurm] CPU cores per job (sbatch --cpus-per-task); also the thread count of the k-Wave CPU builds. [] = cluster default
+  cores: []        # [slurm] CPU cores per job (sbatch --cpus-per-task); also the thread count of the k-Wave CPU builds. [] = 8 for a CPU solver (cpp_cpu, matlab_cpu), else the cluster default (1 on DCCN). 'auto' = for a CPU solver, the fastest of 16, 8, 4, 2, 1 that can start now given the cluster's load and the per-user limits (else 8), with the wall time set to match (hpc_auto_cores)
+  auto_walltime_buffer: 1.5     # [slurm, cores 'auto'] Wall time = this factor x the predicted job time (auto_predicted_s)
+  auto_walltime_floor: '00:30:00'  # [slurm, cores 'auto'] Shortest wall time set from a prediction
+  auto_predicted_s: []          # [slurm, cores 'auto'] Predicted job time [s] on 1, 2, 4, 8, 16 cores; the Nexus fills it when it submits. [] = timelimit, raised for fewer than 8 cores
   wait_for_job: false
   timelimit: '04:00:00'
   memorylimit: 20  # [GB]
@@ -349,6 +355,8 @@ placement:
                     #   'plantus', the criteria evaluation (placement.plantus.evaluate).
   export_formats: []  # Also write the placed poses for other tools, to io.dir_output: any of 'brainsight'
                       #   (trajectory .txt), 'slicer' (ITK .tfm) and 'kplan' (images without rotation, .kps, entry sheet)
+  save_localite_t1: false # Write a Localite planning T1 (m2m T1, RAS+, zero-origin diagonal affine) and, after placement,
+                          #   the transducer and focus positions in its mm, to path.localite_export/sub-XXX/; any placement mode
   reuse: 'auto'     # Reuse a recorded heuristic/plantus/tus_entry run (placement_run.json in its run folder):
                     #   'auto'   reuse it when its settings match, else run the placement again |
                     #   'always' require it (mismatch handled per io.cache_signature_check) |
@@ -356,6 +364,15 @@ placement:
   skin_gap_mm: 5    # Gap between scalp and transducer exit plane along the beam axis [mm] (e.g. gel pad),
                     #   for heuristic, mni, plantus and tus_entry placement and their time-reversal pose search. The exit plane is
                     #   curv_radius_mm - dist_geom_ep_mm in front of the bowl apex (BabelBrain's SkinDistance).
+  max_head_overlap_mm: 1 # Stop the run when head tissue lies more than this far behind a transducer's exit plane
+                    #   (inside the bowl or housing), within the aperture, for every placement mode [mm].
+                    #   The error gives the outward shift; covers voxelisation of the scalp at the exit plane.
+  ears:                 # Outer ear (pinna), found from the SimNIBS fiducials and the head's shape
+    ignore_in_clearance: 1 # 1: leave the pinna out of the max_head_overlap_mm check (it folds under a transducer); 0: whole head
+    avoid_in_heuristic: 1  # 1: heuristic placement drops candidates whose transducer would cover the pinna; 0: keep them
+    posterior_shift_mm: 15 # Ear point = SimNIBS fiducial LPA/RPA moved this far posterior (as PlanTUS) [mm]
+    search_radius_mm: 40   # Pinna searched within this distance of each ear point [mm]
+    opening_radius_mm: 8   # Ball of the morphological opening; skin thinner than its diameter counts as pinna [mm]
   manual:
     coordinate_space: 'voxel' # Space of transducer.trans_pos / focus_pos in mode='manual':
                               #   'voxel' (1-based T1 voxel indices) |
@@ -391,15 +408,14 @@ placement:
     mni_target_mm: []    # [x y z] MNI coordinate of the sonication target (required for mode='heuristic')
     target_name: ''      # Label string for the target, used in output filenames (required for mode='heuristic')
     dist_close: []       # [mm]
-    ear_radius: 35       # [mm]
-    save_localite_t1: false # Save Localite-aligned T1 output for header correction?
-    left_ear_center: []  # [image voxels]
-    right_ear_center: [] # [image voxels]
     criterion_intersection: 0.05 # [fraction]
     criterion_skin_mean: []   # [quantile]
     criterion_skull_mean: []  # [quantile]
     criterion_skin_var: []    # [quantile]
     criterion_skull_var: []   # [quantile]
+    criterion_air: []         # EXPERIMENTAL, not validated: [fraction] max share of a beam cross-section (cone from exit plane to
+                              # target) in internal air (sinuses; mask from headmodel.air_cavities), e.g. 0.1; [] = off. Candidates
+                              # above it are dropped, or the least-air ones kept
     expand_step: 0.01         # [fraction]
     candidate: []        # idx of a candidate of the last heuristic run (tpars_sub-XXX_<target>.csv) to place instead of
                          # the heuristic's choice (set on the Nexus Heuristic page); [] = apply the criteria
@@ -456,7 +472,7 @@ placement:
     weight_skull_thickness: 0.2           # Penalise skull thickness at entry
     # --- Outputs (optional) ---
     save_metrics: true        # Write per-vertex criteria, composite score and the placed vertex
-                              # to <path.seg>/PlanTUS/sub-XXX/<target_name>/plantus_metrics.mat
+                              # to plantus_metrics.mat in the placement run folder (path.placement)
                               # (headless and interactive; used by offline re-scoring/figures)
     evaluate: true            # Evaluate the placement from plantus_metrics.mat: criterion values
                               # and percentiles at the placed spot, a weight sweep, diagnostics and
@@ -516,10 +532,10 @@ grid:
   # pml_size_range: [10, 40]  # Search range [min, max] of 'auto' pml_size [grid points] (k-Wave default)
   # pml_alpha: []              # PML absorption [Nepers per grid point]; empty: k-Wave default (2)
   pml_size: 'auto'    # Perfectly Matched Layer (PML) thickness [grid points] or 'auto'.
-                      # 'auto': calls getOptimalPMLSize(kgrid) which searches the range [10, 40]
-                      #   and picks the size that minimises the largest prime factor of
-                      #   grid_N + 2*pml_size (independently per dimension), maximising FFT speed.
-                      #   For axisymmetric mode the radial dimension uses the WSWA variant.
+                      # 'auto': searches pml_size_range ([10, 40]) per dimension; with fft_sizing 'joint'
+                      #   the thinnest layer for which grid_N + 2*pml_size has prime factors <= 7,
+                      #   with 'separate' k-Wave's getOptimalPMLSize (smallest largest prime factor).
+                      #   For axisymmetric mode getOptimalPMLSize with the WSWA variant.
                       # Integer (e.g. 20): fixed thickness; may slow FFT if grid_N + 2*pml_size
                       #   has large prime factors.
   water_baseline_grid: 'beam' # Grid of the k-Wave free-water baseline: 'beam' (box around the source and beam: same free-field result, a fraction of the cost) | 'full' (the whole simulation grid)
@@ -539,7 +555,10 @@ grid:
   # source_ppp: []                 # Time steps per wave period; when set, replaces the PPW/CFL derivation
   #                                 # (dt = period / source_ppp), e.g. to match a reference simulation.
   # sim_time_us: []                # Fixed simulation duration [us]; when set, replaces steady_state_transits.
-  max_expand: 40      # Prime number grid expansion size to (potentially) speed up computations
+  max_expand: 40      # Largest enlargement of each grid dimension for fast FFTs [voxels]
+  fft_sizing: 'joint' # 'joint': size grid and PML together so both grid and grid + 2*PML have prime factors <= 7
+                      #   (fewer points; pml_size 'auto' then takes the thinnest such layer) |
+                      # 'separate': grid by smallest largest prime factor, PML by k-Wave's getOptimalPMLSize
   use_kWaveArray: 1   # Use the kwaveArray class for transducer modeling?
   # bli_tolerance: []        # kWaveArray band-limited interpolation tolerance; empty: 0.1 (3D), 0.01 (axisymmetric)
   # bli_upsampling_rate: []  # kWaveArray integration-point upsampling; empty: 10 (3D), 100 (axisymmetric)
@@ -583,7 +602,14 @@ segmentation:
 
 headmodel:
   head_pad_mm: 0      # Symmetric padding of the rotated head volume before CSF expansion and cropping [mm]; bowls outside the volume are auto-padded
-  csf_expansion: 20   # Dilation of the CSF brain mask into surrounding head regions, along each axis [mm]; converted to voxels at grid.resolution_mm
+  crop_region: 'skin' # Head region the grid is cropped to: 'skin' (head to the outer skin, cut at the face) |
+                      #   'csf_expansion' (tissue beyond csf_expansion from CSF set to water, earlier behaviour)
+  brain_margin_mm: 25 # crop_region 'skin': along the head axes the grid ends this far beyond the grey matter and every
+                      #   focus [mm] (leaves out the nose and front of the face); empty: no cut on these faces
+  skull_base_margin_mm: [] # crop_region 'skin': the grid ends this far below the lowest grey matter (about the
+                      #   foramen magnum) and every focus [mm]; empty (default): no cut, the grid reaches the image edge.
+                      #   A cut runs through neck tissue and bone and changes the field in the head by a few percent
+  csf_expansion: 20   # crop_region 'csf_expansion': dilation of the CSF mask into surrounding head regions, along each axis [mm]
   # Thresholds for smoothing masks (and acoustic properties)
   smooth_method: 'gaussian' # Filter type ['gaussian' (default)|'box'|'off' (no smoothing or binarisation)]
   smooth_threshold_skull: 0.5 # (higher threshold -> thinner mask)
@@ -594,15 +620,21 @@ headmodel:
   skull_fill_method: 'rubberwrap' # Method for filling holes in the skull ['rubberwrap'(default)/'imclose'/'off']
   skull_wrap_radius_mm: 5 # Rubber-wrap radius [mm]; the wrap bridges skull holes up to about twice this width
   skull_wrap_visualize: 0 # Visualize rubber-wrap result? (Currently causes issues on HPC)
+  fill_enclosed_water: 0 # Water enclosed by the head (not connected to the grid edge) takes the nearest soft tissue, e.g. sinus air [0/1]
   reuse_across_placements: false # Build the smoothed head model once per subject (unrotated, at grid.resolution_mm; <dir_cache>/sub-XXX_<medium>_headmodel_<res>mm.mat) and only rotate and crop it for each transducer placement
   # Internal air cavities (sinuses, mastoid air cells): a beam-path check, layered medium only. The cavities keep the
   # properties of their layer (water unless layers assigns them); the run reports how much of the beam enters them.
+  # EXPERIMENTAL, not validated: the flag thresholds (warn_db, warn_beam_fraction) are not calibrated against measured transmission.
   air_cavities:
     source: 'simnibs'       # Where the cavities come from: 'none' (off) | 'simnibs' (charm Air-Internal label, m2m segmentation/labeling.nii.gz) | 'segmentation' (the labels below) | 'hu' (CT/pseudo-CT voxels in hu_window; needs pct.enabled)
     simnibs_labels: [501]   # source 'simnibs': label indices in the charm labelling (segmentation/labeling_LUT.txt; 501 = Air-Internal)
     labels: []              # source 'segmentation': label indices of internal air in a segmentation that has them (SimNIBS final_tissues has none: air is 0); never 0
     hu_window: [-1200, -400] # source 'hu': HU range classified as air (as babelbrain.air_hu_window)
     keep_boundary: false    # source 'hu': keep air components touching the grid edge (default: removed with the air around the head)
+    model: 'none'           # How air enters the acoustic simulation: 'none' (filled like water; the beam-path check reports it) |
+                            #   'pressure_off' (EXPERIMENTAL: pressure held at zero in air, as BabelBrain's air mask; k-Wave runs
+                            #   the transducer as a velocity source, jwave needs the conservative Helmholtz solver; no axisymmetric
+                            #   grids, matrix arrays or time reversal)
     warn_db: -6             # Flag the run when the peak pressure inside a cavity exceeds this level relative to the brain peak [dB]
     warn_beam_fraction: 0.1 # Flag the run when, at any depth before the focus, cavities fill more than this share of the -6 dB beam cross-section
 
@@ -610,9 +642,22 @@ headmodel:
 
 pct:
   enabled: 0                    # Map skull properties from a CT: the measured CT in path.ct_pattern, else a pseudo-CT generated from the UTE image
-  skull_mapping: 'kosciessa'    # Pseudo-CT only: UTE→HU linear mapping algorithm: miscouridou/wiesinger/treeby/kosciessa/custom (carpino: deprecated)
+  ute_sequence: 'auto'          # Pseudo-CT only: UTE sequence; sets skull_mapping, ute_normalisation and ute_invert when they are empty, as BabelBrain:
+                                #   auto (from the UTE image's JSON sidecar, else its file name) / petra (cph2025, image_histogram_peaks, not inverted) /
+                                #   zte (miscouridou, brain_percentile, inverted)
+  skull_mapping: ''             # Pseudo-CT only: UTE→HU linear mapping algorithm: miscouridou/cph2025/wiesinger/treeby/kosciessa/custom (carpino: deprecated); '' = by ute_sequence
   custom_slope: []              # skull_mapping 'custom': HU = custom_slope * normalised UTE + custom_intercept
   custom_intercept: []          # (skull voxels; soft tissue 42 HU, air -1000 HU as for the other mappings)
+  ute_invert: ~                 # Pseudo-CT only: invert the UTE (maximum - value) before bias correction; 1 for images with bone brighter than soft tissue; ~ = by ute_sequence
+  ute_normalisation: ''         # Pseudo-CT only: divisor of the UTE before the UTE→HU line ('' = by ute_sequence): soft_tissue_peak (grey/white matter peak) /
+                                #   head_histogram_peak (petra2density) / image_histogram_peaks (petra-to-ct, BabelBrain PETRA) /
+                                #   brain_percentile (Miscouridou, BabelBrain ZTE)
+  ute_normalisation_percentile: 95 # ute_normalisation 'brain_percentile': percentile of brain and CSF intensities
+  ute_peak_distance: 50         # ute_normalisation 'image_histogram_peaks': minimum spacing of the two peaks [UTE intensity units]
+  air_touching_bone: 'air'      # Pseudo-CT only: air voxels touching charm bone (sinus and mastoid air cells): 'air' (-1000 HU; skull = charm bone
+                                #   dilated once) / 'bone' (raw UTE→HU line values, about 1800 HU; skull = bone and that air dilated once)
+  bone_floor: 1                 # Pseudo-CT only: clamp UTE→HU line values in charm bone at the soft-tissue value (42 HU)
+  smoothing_sigma_mm: 0.5       # Pseudo-CT only: Gaussian sigma of the boundary smoothing [mm]; values in charm bone stay unsmoothed; 0 = none
   debug: 1                      # Keep intermediate images in the debug_pct/ subfolder of the pseudo-CT folder (0 to delete)
   mapping_density: 'k-plan'     # pCT mapping algorithm for density: k-plan/k-wave/marsac/marsac-babelbrain/aubry/air-tissue/none
   density_calibration: ''       # HU->density table for mapping_density 'k-plan'. HU depend on scanner, kVp and kernel, so use the
@@ -638,14 +683,18 @@ pct:
   hu_reference_percentile: 99.9 # Percentile for hu_reference_layers (100 = the largest HU; below 100 keeps metal or artefacts from setting the scale)
   hu_reference_resolution_mm: [] # [] = take the reference on the segmentation grid; a spacing [mm] = after resampling the whole-head CT onto
                                 #   that grid with pct.interpolation, as BabelBrain (spline overshoot raises it; for tool comparisons only)
-  bone_source: 'segmentation'   # Where the skull is: 'segmentation' (the segmentation's skull labels), 'hu' (HU above bone_hu_threshold
-                                #   on the simulation grid, as BabelBrain's CT path) or 'mask' (path.bone_mask_pattern); with 'hu' and 'mask'
-                                #   segmentation skull outside the bone joins bone_soft_layer
-  bone_hu_threshold: 300        # bone_source 'hu': bone = HU above this value. 'hu' and 'mask': bone HU below it are raised to it [HU]
-  bone_median_mm: 0             # bone_source 'hu'/'mask': width of the median filter of the bone mask [mm]; 0 = off (BabelBrain: 7 voxels, 2.6 mm at 6 PPW, 500 kHz)
-  bone_open_mm: 0               # bone_source 'hu'/'mask': edge of the cube that opens the bone mask (removes specks and spurs) before the closing [mm]; 0 = off
-  bone_close_mm: 0              # bone_source 'hu'/'mask': edge of the cube that closes holes in the bone mask [mm]; 0 = off (BabelBrain: 5)
-  bone_soft_layer: 'nearest'    # bone_source 'hu'/'mask': medium that segmentation skull voxels outside the bone join: 'nearest' (that of the
+  bone_source: 'segmentation'   # Where the skull is: 'segmentation' (the segmentation's skull labels; with a CT, dilated by one voxel),
+                                #   'segmentation_bone' (the segmentation's own bone labels, not dilated; needs a CT), 'hu' (HU above
+                                #   bone_hu_threshold on the simulation grid, as BabelBrain's CT path) or 'mask' (path.bone_mask_pattern);
+                                #   with 'segmentation_bone', 'hu' and 'mask' segmentation skull outside the bone joins bone_soft_layer
+  bone_hu_threshold: 300        # bone_source 'hu': bone = HU above this value. 'segmentation_bone', 'hu' and 'mask': bone HU below it are raised to it [HU]
+  bone_low_hu: 'floor'          # bone_source 'segmentation_bone'/'mask': bone at or below bone_hu_threshold: 'floor' (stays bone, HU raised to the
+                                #   threshold) or 'soft' (leaves the bone and joins bone_soft_layer; enclosed pockets return with bone_fill_cavity_ml)
+  bone_median_mm: 0             # bone_source other than 'segmentation': width of the median filter of the bone mask [mm]; 0 = off (BabelBrain: 7 voxels, 2.6 mm at 6 PPW, 500 kHz)
+  bone_open_mm: 0               # bone_source other than 'segmentation': edge of the cube that opens the bone mask (removes specks and spurs) before the closing [mm]; 0 = off
+  bone_close_mm: 0              # bone_source other than 'segmentation': edge of the cube that closes holes in the bone mask [mm]; 0 = off (BabelBrain: 5)
+  bone_fill_cavity_ml: 0        # bone_source other than 'segmentation': enclosed non-bone cavities up to this volume become bone [mL]; 0 = off (larger air cavities stay open)
+  bone_soft_layer: 'nearest'    # bone_source other than 'segmentation': medium that segmentation skull voxels outside the bone join: 'nearest' (that of the
                                 #   nearest voxel outside both skull definitions: skin on the outer side, brain or CSF on the inner) or a layer name
   soft_hu_threshold: []         # Soft tissue against water from the CT on the simulation grid: outside the skull, tissue below this HU becomes
                                 #   water and water at or above it takes the nearest soft tissue [HU]; [] = off (the segmentation decides)
@@ -673,7 +722,7 @@ timing:
   ptrd: 0          # Pulse Train Repetition Duration (PTRD) [s]
   post_ptri_dur: 0 # Steady-state period after the PTRD [s]
   post_pt_timestep: 1 # Modelling time step between pulse trains and after the PTRD [s]
-  equal_step_duration: 0 # Equal step durations for on and off cycles? 1=yes, 0=no
+  equal_step_duration: 0 # 1: on and off cycles in steps of pt_timestep; 0: one step each. pulse_resolved splits steps longer than 0.1*dx^2/max diffusivity
   async_schedule: pulses # Async coupling (simulation.transducer_coupling: async): when each transducer fires:
                          #   'pulses' — all use this block, taking turns within each PRI (N x PD <= PRI)
                          #   'trains' — all use this block, taking turns within each PTRI (N x PTD <= PTRI)
@@ -698,6 +747,8 @@ thermal:
                             #   async schedules always resolve the pulses
   log_thermal_updates: 0    # show verbose k-Wave thermal output for every time step; if 0, only the first step is shown in full and subsequent steps are silent
   max_focal_plane_gb: 2     # [GB] memory for the focal-plane time courses and heating video; above it every k-th step is kept; 0 = keep every step
+  record_pos: []            # extra points whose temperature is recorded at every step, besides each transducer's focus:
+                            #   [x y z] T1 voxels as transducer.focus_pos, one row per point (phantom/water grids: grid voxels)
 
 #------------ Time reversal (reciprocity): refocusing phases, aberration metrics, pose search (see doc_time_reversal.md)
 # One extra k-Wave run per target with a point source at the target, before the acoustic simulation.

@@ -15,6 +15,7 @@ import glob
 import os
 import re
 import shutil
+import subprocess
 import sys
 from dataclasses import dataclass, replace
 from pathlib import Path, PurePosixPath
@@ -239,6 +240,7 @@ def _looks_simnibs(path: str) -> bool:
 # ── installs on the cluster (found over SSH) ─────────────────────────────
 
 _REMOTE: dict[str, Install] = {}                    # bin path on the host -> install
+_SCANNED: set[str] = set()                          # hosts with a finished scan (none found counts)
 remote_host = lambda: None                          # noqa: E731  set by the main window: the SSH host
                                                     # runs are submitted to, or None (local runs)
 
@@ -255,10 +257,16 @@ def set_remote_installs(host: str, installs: list[Install]) -> None:
     """Replace the installs known for one host (a new scan of it)."""
     global _remote_generation
     _remote_generation += 1
+    _SCANNED.add(host)
     for k in [k for k, v in _REMOTE.items() if v.host == host]:
         del _REMOTE[k]
     for i in installs:
         _REMOTE[str(i.bin)] = i
+
+
+def was_scanned(host: str | None) -> bool:
+    """Whether the SimNIBS installs of host are known (a scan finished, now or in an earlier session)."""
+    return bool(host) and host in _SCANNED
 
 
 def remote_installs(host: str | None = None) -> list[Install]:
@@ -318,6 +326,38 @@ def candidate_bins(home: Path | None = None) -> list[str]:
     return out
 
 
+# The bin folders of the 'simnibs' environment modules, as the cluster scan over SSH finds
+# them (remote.SIMNIBS_SCAN): one 'module<TAB>bin<TAB>module name' line per folder on PATH.
+MODULE_SCAN = r'''
+if type module >/dev/null 2>&1; then
+  for m in $(module -t avail simnibs 2>&1 | grep -i '^simnibs' | sed 's/(default)//'); do
+    for p in $(module show "$m" 2>&1 | grep -E '(^|[^A-Z_])PATH([^A-Z_]|$)' | grep -oE '/[^ "),:;]+'); do
+      printf 'module\t%s\t%s\n' "$p" "$m"
+    done
+  done
+fi
+'''
+
+
+def module_bins(environ: dict | None = None, timeout: float = 20.0) -> list[tuple[str, str]]:
+    """(bin folder, module name) of the SimNIBS environment modules on this computer, e.g.
+    a cluster login node or an interactive job. Only where a module system is set up
+    (MODULESHOME or LMOD_CMD); [] elsewhere, or when the lookup fails or takes too long."""
+    env = os.environ if environ is None else environ
+    if os.name != "posix" or not (env.get("MODULESHOME") or env.get("LMOD_CMD")):
+        return []
+    try:
+        r = subprocess.run(["bash", "-lc", MODULE_SCAN], capture_output=True, text=True, timeout=timeout)
+    except (OSError, subprocess.TimeoutExpired):  # best-effort: no modules listed, the other places still are
+        return []
+    out = []
+    for line in r.stdout.splitlines():
+        parts = line.split("\t")
+        if len(parts) == 3 and parts[0] == "module" and parts[1] and parts[2]:
+            out.append((parts[1], parts[2].strip()))
+    return out
+
+
 def _vkey(inst: Install) -> tuple:
     return tuple(int(x) for x in re.findall(r"\d+", inst.version or "")) or (-1,)
 
@@ -337,6 +377,21 @@ def find_installs(home: Path | None = None) -> list[Install]:
         inst = install_info(b)
         if inst is not None:
             found.append(inst)
+    for b, mod in module_bins():
+        try:
+            key = str(Path(b).resolve())
+        except OSError:  # best-effort: a path that cannot be resolved is not an install
+            continue
+        known = [i for i, inst in enumerate(found) if str(Path(inst.bin).resolve()) == key]
+        if known:                                       # also found on disk: note its module
+            found[known[0]] = replace(found[known[0]], module=found[known[0]].module or mod)
+            continue
+        if key in seen:
+            continue
+        seen.add(key)
+        inst = install_info(b)
+        if inst is not None:
+            found.append(replace(inst, module=mod))
     return sorted(found, key=_vkey, reverse=True)
 
 

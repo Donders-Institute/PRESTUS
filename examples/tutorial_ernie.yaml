@@ -22,15 +22,15 @@ transducer:
   serial: CTX_500_026            # Sonic Concepts CTX-500, from the shipped library
   combo:
     ds_serial: SC_203_035        # driving system
-  focal_distance_ep: 50          # focal depth setting [mm from the exit plane]
+  focal_distance_ep: []          # empty: PRESTUS derives the focal depth from trans_pos and focus_pos (about 71 mm from the exit plane)
+  trans_pos: [-61.2, 12.7, 93.5] # transducer (bowl apex) on the left scalp [mm, Ernie's T1 RAS]
+  focus_pos: [-25.3, 20.0, 20.5] # target: left putamen [mm, Ernie's T1 RAS]
   target_isppa_wcm2: 30          # free-water ISPPA the results are scaled to [W/cm2]
 
 placement:
-  mode: mni
-  skin_gap_mm: 5                 # scalp to exit plane [mm]
-  mni:
-    trans_pos_mm: [-52, -8, 58]  # transducer on the left scalp [MNI mm]
-    focus_pos_mm: [-29, -6, 7]   # target [MNI mm]
+  mode: manual                   # use trans_pos and focus_pos as given
+  manual:
+    coordinate_space: ras        # millimetres in the T1's RAS space
 
 timing:                          # 20 s of 20 ms pulses at 5 Hz (10 % duty cycle)
   pd: 0.02

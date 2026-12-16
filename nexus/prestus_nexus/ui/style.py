@@ -164,6 +164,7 @@ QLineEdit:disabled {{ background: {c['surface3']}; color: {c['ink3']}; }}
 QPushButton {{ background: {c['surface']}; border: 1px solid {c['line2']}; border-radius: 5px; padding: 5px 12px; }}
 QPushButton:hover {{ border-color: {c['brand']}; }}
 QPushButton[primary="true"] {{ background: {c['brand']}; color: {c['on_brand']}; border-color: {c['brand']}; font-weight: 600; }}
+QPushButton[current="true"] {{ border: 2px solid {c['ink']}; padding: 4px 11px; font-weight: 600; }}
 QPushButton[primary="true"]:disabled {{ background: {c['surface3']}; color: {c['ink4']}; border-color: {c['line2']}; }}
 QPushButton:disabled {{ color: {c['ink4']}; }}
 QPushButton[compact="true"] {{ padding: 2px 0; min-width: 28px; }}

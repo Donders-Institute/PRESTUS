@@ -26,7 +26,8 @@ function I_axial = rayleigh_axial_intensity(phases_rad, velocity, parameters, di
 %
 % Input:
 %   phases_rad    - [1 x N_elem] element phases [rad]
-%   velocity      - scalar particle velocity [m/s]
+%   velocity      - particle velocity [m/s]: a scalar for all elements, or
+%                   [1 x N_elem] per element
 %   parameters    - PRESTUS config with transducer.annular and
 %                   medium_properties.water
 %   dist_bowl_mm  - [N_pts x 1] axial evaluation positions measured from
@@ -44,13 +45,19 @@ function I_axial = rayleigh_axial_intensity(phases_rad, velocity, parameters, di
 
 arguments
     phases_rad   (1,:) {mustBeNumeric}
-    velocity     (1,1) {mustBeNumeric}
+    velocity     (1,:) {mustBeNumeric}
     parameters   (1,1) struct
     dist_bowl_mm (:,1) {mustBeNumeric}
 end
 
 % Transducer parameters
 n_elem   = parameters.transducer.annular.elem_n;
+if isscalar(velocity)
+    velocity = repmat(velocity, 1, n_elem);
+elseif numel(velocity) ~= n_elem
+    error('rayleigh_axial_intensity:velocitySize', ...
+        'velocity has %d values but the transducer has %d elements.', numel(velocity), n_elem);
+end
 R_c      = parameters.transducer.annular.curv_radius_mm * 1e-3;   % [m]
 id_mm    = parameters.transducer.annular.elem_id_mm(:)' * 1e-3;   % inner radii [m]
 od_mm    = parameters.transducer.annular.elem_od_mm(:)' * 1e-3;   % outer radii [m]
@@ -84,7 +91,7 @@ for i = 1:n_elem
     dw    = 0.5 * (b - a) * wi;                     % scaled weights
 
     % Element source phasor: velocity * exp(1i * phase)
-    u0 = velocity * exp(1i * ph);
+    u0 = velocity(i) * exp(1i * ph);
 
     % For each axial point, integrate kernel over ring
     for iz = 1:N_pts

@@ -66,10 +66,16 @@ Focal distances come in two references: columns ending in `_ep_mm` count from th
     | `Ipa_target_radius` | W/cm² | Mean IPA within a sphere of radius `analysis.focus_area_radius` mm centred on the target |
     | `trans_pos_vox` | voxels | Transducer position in simulation grid coordinates |
     | `focus_pos_vox` | voxels | Target focus position in simulation grid coordinates |
-    | `TIC` | none | Cranial thermal index |
-    | `freefield_isppa_wcm2` | W/cm² | Free-water I<sub>SPPA</sub> of the same drive (layered and phantom simulations) |
+    | `TIC` | none | Cranial thermal index, W<sub>0</sub>/(40 mW/cm · D<sub>eq</sub>) (IEC 62359, with the ITRUSST inputs). W<sub>0</sub> is modelled from the source pressure, not measured, and averaged over the exposure with a window of at most 30 s |
+    | `TIC_Deq_mm` | mm | D<sub>eq</sub> of the TIC: diameter of the cone from the aperture rim to the focus where the beam axis enters the skull; the aperture diameter when the axis meets no skull |
+    | `TIC_limit` | none | Highest TIC within the ITRUSST exposure-time levels for the protocol's exposure (`timing.ptrd`, else `timing.ptd` for a single train); Inf when the exposure is unknown |
+    | `TIC_max_exposure_s` | s | Longest exposure ITRUSST allows at this TIC; Inf up to TIC 1.5, 0 above 6 |
+    | `freefield_isppa_wcm2` | W/cm² | Free-water I<sub>SPPA</sub> of the reported results (the `transducer.target_isppa_wcm2` level when results are scaled; layered and phantom simulations); its origin is in `freefield_source` |
+    | `freefield_isppa_drive_wcm2` | W/cm² | Free-water I<sub>SPPA</sub> at the simulated drive, before scaling to the target; equals `freefield_isppa_wcm2` when no scaling was applied |
+    | `freefield_source` | text | Origin of the free-water I<sub>SPPA</sub>: a free-water simulation (`kwave_simulation`, `jwave_water_sim`, `babelbrain_water_sim`), a reused pressure map (`acoustic_input`), a library drive calibrated against k-Wave (`library_kwave`) or fitted to the analytical model only (`library_analytical`), or, without any of these, the analytical prediction (`rayleigh_annular`, `rayleigh_matrix`); `none` when no value is available |
+    | `freefield_isppa_predicted_wcm2` | W/cm² | Free-water I<sub>SPPA</sub> predicted from the Rayleigh integral at the simulated drive: on-axis peak for annular arrays, peak in the focal plane for matrix arrays. Compare with `freefield_isppa_drive_wcm2` to check the source model; never used for scaling. NaN for several transducers, clover layouts, and calibrated matrix phases |
 
-    Water/free-field simulations also include `Psptp` (spatial peak temporal peak pressure), `Ptp_target` (temporal peak pressure at the target) and `MI` (global mechanical index from peak rarefaction pressure, unitless; [ITRUSST](https://itrusst.org/) limit 1.9, labelled "MI (free water)" in the report). They also include the ITRUSST focal metrics (`focal_vol_3dB_mm3`, `focal_vol_6dB_mm3`, `focal_centroid_3dB_bowl_mm`, `focal_centroid_3dB_ep_mm`, `focal_flhm_center_bowl_mm`, `focal_flhm_center_ep_mm`, `focal_fwhm_axial_mm`, `focal_fwhm_lateral_min_mm`, `focal_fwhm_lateral_max_mm`), computed beyond the transducer exit plane.
+    Water/free-field simulations also include `Psptp` (spatial peak temporal peak pressure), `Ptp_target` (temporal peak pressure at the target) and `MI` (global mechanical index from peak rarefaction pressure, unitless; [ITRUSST](https://itrusst.org/) limit 1.9, labelled "MI (free water)" in the report). They also include the ITRUSST focal metrics (`focal_vol_3dB_mm3`, `focal_vol_6dB_mm3`, `focal_centroid_3dB_bowl_mm`, `focal_centroid_3dB_ep_mm`, `focal_flhm_center_bowl_mm`, `focal_flhm_center_ep_mm`, `focal_fwhm_axial_mm`, `focal_fwhm_lateral_min_mm`, `focal_fwhm_lateral_max_mm`, `focal_6dB_axial_mm`, `focal_6dB_lateral_min_mm`, `focal_6dB_lateral_max_mm`), computed beyond the transducer exit plane.
 
 ??? note "Tissue-specific acoustic columns (layered and phantom simulations)"
     | Column | Unit | Description |
@@ -89,13 +95,14 @@ Focal distances come in two references: columns ending in `_ep_mm` count from th
     | `Ix_brain_vox`, `Iy_brain_vox`, `Iz_brain_vox` | voxels | Grid coordinates of peak IPA within brain |
     | `halfmax_ISPPA_volume_brain_mm3` | mm³ | Volume of the −3 dB intensity region within brain (IPA ≥ 50 % of `Isppa_brain`); equals `focal_vol_3dB_mm3` |
     | `focal_vol_3dB_mm3` | mm³ | Volume of the −3 dB focal zone within brain (IPA ≥ 50 % of peak; 10·log₁₀(0.5) = −3 dB) |
-    | `focal_vol_6dB_mm3` | mm³ | Volume of the −6 dB focal zone within brain (IPA ≥ 25 % of peak = pressure ≥ 50 % of peak; FWHM) |
+    | `focal_vol_6dB_mm3` | mm³ | Volume of the −6 dB focal zone within brain (IPA ≥ 25 % of peak, equivalent to pressure ≥ 50 % of peak) |
     | `focal_centroid_3dB_bowl_mm` | mm | Distance from the bowl apex to the geometric centroid of the −3 dB focal region |
     | `focal_centroid_3dB_ep_mm` | mm | Distance from the exit plane to the geometric centroid of the −3 dB focal region |
     | `focal_flhm_center_bowl_mm` | mm | Distance from the bowl apex to the FLHM centre on the beam axis (`calibration.focal_reference`) |
     | `focal_flhm_center_ep_mm` | mm | Distance from the exit plane to the FLHM centre; the manufacturer-style focal distance |
     | `focal_fwhm_axial_mm` | mm | −3 dB focal width (FWHM of IPA) through the brain peak along the transducer axis (`trans_pos` to `focus_pos`); crossings of half the peak interpolated between grid points. Empty when the focal lobe reaches the grid edge |
     | `focal_fwhm_lateral_min_mm`, `focal_fwhm_lateral_max_mm` | mm | Narrowest and widest −3 dB focal width through the brain peak in the plane perpendicular to the transducer axis, measured every 5°; equal for a round focus |
+    | `focal_6dB_axial_mm`, `focal_6dB_lateral_min_mm`, `focal_6dB_lateral_max_mm` | mm | As the `focal_fwhm_*` widths, at the −6 dB level (IPA ≥ 25 % of peak, equivalent to pressure ≥ 50 % of peak). With them, the table holds the −3 dB and −6 dB axial lengths and lateral widths that the [ITRUSST reporting consensus](https://doi.org/10.1016/j.brs.2024.04.013) asks for |
 
 ??? note "Air-cavity columns (with `headmodel.air_cavities`)"
     Written for layered simulations when the [air-cavity check](doc_head-model.md#air-cavity-check) is on.
@@ -109,6 +116,7 @@ Focal distances come in two references: columns ending in `_ep_mm` count from th
     | `aircav_beam_frac_depth_mm` | mm | Depth of that share from the exit plane |
     | `aircav_beam_frac_vol` | 0–1 | Share of the prefocal −6 dB beam volume inside the cavities |
     | `aircav_flag` | 0/1 | 1 when `aircav_rel_db` exceeds `warn_db` or `aircav_beam_frac_max` exceeds `warn_beam_fraction` |
+    | `aircav_modelled` | 0/1 | 1 when the air was simulated as a pressure-release region (`headmodel.air_cavities.model: pressure_off`); the flag is then 0 |
 
 ### Thermal Metrics
 
@@ -152,5 +160,6 @@ The HTML report flags each metric against the ITRUSST consensus non-significant 
 | CEM43 (brain) (c) | 2 min |
 | CEM43 (skull) (c) | 16 min |
 | CEM43 (skin) (c) | 21 min |
+| Cranial thermal index (d) | exposure time per TIC level: 80 min (1.5–2.0], 40 min (2.0–2.5], 10 min (2.5–3.0], 160 s (3.0–4.0], 40 s (4.0–5.0], 10 s (5.0–6.0] |
 
-For thermal estimates, non-significant risk can be characterised by a, b, or c. These limits are for quick reference. Always check the original reference and possible consensus updates. PRESTUS does not make independent recommendations.
+For thermal estimates, non-significant risk can be characterised by a, b, c, or d. The report compares `TIC` with `TIC_limit`, the highest TIC whose exposure time covers the protocol. These limits are for quick reference. Always check the original reference and possible consensus updates. PRESTUS does not make independent recommendations.

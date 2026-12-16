@@ -103,6 +103,52 @@ def test_snap_to_scalp(tmp_path):
     assert apex[2] == pytest.approx(50 + 5 + bowl.offset, abs=0.6)
 
 
+def _sphere_seg(tmp_path, radius=50):
+    shape = (121, 121, 121)
+    affine = np.eye(4)
+    affine[:3, 3] = -60
+    g = np.indices(shape).reshape(3, -1).T - 60
+    head = (np.linalg.norm(g, axis=1) <= radius).reshape(shape).astype(np.uint8)
+    path = tmp_path / "seg.nii.gz"
+    nib.save(nib.Nifti1Image(head, affine), str(path))
+    return pl.Volume(path)
+
+
+def test_head_clearance(tmp_path):
+    seg = _sphere_seg(tmp_path)
+    bowl = pl.Bowl(63.2, 64, 52.38)
+    off = bowl.offset
+    # exit plane 5 mm off the scalp (z = 50), on the pole
+    assert pl.head_clearance(seg, [0, 0, 55 + off], [0, 0, 0], bowl) == pytest.approx(5, abs=1)
+    # apex on the scalp: the exit plane lies a bowl offset deep (the lateral e2e run on Ernie)
+    assert pl.head_clearance(seg, [0, 0, 50], [0, 0, 0], bowl) == pytest.approx(-off, abs=1)
+    # beam pointing away from the head: nothing in reach
+    assert math.isnan(pl.head_clearance(seg, [0, 0, 55 + off], [0, 0, 100], bowl))
+    # off-centre axis: on the axis the exit plane is ~6 mm outside, but the rim facing the
+    # centre reaches the scalp: the measure covers the whole aperture
+    trans, focus = [25, 0, 60], [25, 0, 0]
+    axis_gap = (60 - off) - math.sqrt(50 ** 2 - 25 ** 2)
+    assert axis_gap > 5
+    assert pl.head_clearance(seg, trans, focus, bowl) < 0.5
+
+
+@pytest.mark.parametrize("trans, focus", [
+    ([0, 0, 50], [0, 0, 0]),                  # apex on the scalp
+    ([0, 0, 10], [0, 0, -30]),                # wholly inside the head (several steps)
+    ([30, 30, 20], [0, 0, 0]),                # oblique
+    ([25, 0, 60], [25, 0, 0]),                # rim inside, axis outside
+])
+def test_keep_outside(tmp_path, trans, focus):
+    seg = _sphere_seg(tmp_path)
+    bowl = pl.Bowl(63.2, 64, 52.38)
+    apex, moved = pl.keep_outside(seg, trans, focus, bowl, gap_mm=5)
+    assert moved > 0
+    d = np.asarray(trans, float) - np.asarray(focus, float)
+    np.testing.assert_allclose(np.cross(apex - np.asarray(focus, float), d), 0, atol=1e-6)  # same axis
+    assert pl.head_clearance(seg, apex, focus, bowl) == pytest.approx(5, abs=1)
+    assert pl.keep_outside(seg, apex, focus, bowl, gap_mm=5) is None     # outside: left alone
+
+
 def test_read_brainsight(tmp_path):
     text = ("# Version: 13\n# Coordinate system: NIfTI:Aligned\n"
             "# Target name\tLoc. X\tLoc. Y\tLoc. Z\tm0n0\tm0n1\tm0n2\tm1n0\tm1n1\tm1n2\tm2n0\tm2n1\tm2n2\n"

@@ -12,6 +12,7 @@ from prestus_nexus import results as rs
 from prestus_nexus.model import ConfigModel
 
 K = 2 * np.sqrt(2 * np.log(2))          # FWHM of exp(-x²/2σ²) is K σ
+K6 = 2 * np.sqrt(2 * np.log(4))         # its width at a quarter of the peak (−6 dB)
 
 
 def gaussian(shape, centre, sigmas, rows=np.eye(3)):
@@ -38,6 +39,10 @@ def test_widths_axis_aligned_and_anisotropic():
     assert lo == pytest.approx(2 * K, rel=0.02) and hi == pytest.approx(4 * K, rel=0.02)
     # the axis direction's sign does not matter
     assert fwm.widths_at(data, np.eye(4), (20, 20, 40), (0, 0, -3))[0] == pytest.approx(ax)
+    # −6 dB: a quarter of the peak intensity
+    ax6, lo6, hi6 = fwm.widths_at(data, np.eye(4), (20, 20, 40), (0, 0, 1), fwm.LEVELS["−6 dB"])
+    assert ax6 == pytest.approx(8 * K6, rel=0.02)
+    assert lo6 == pytest.approx(2 * K6, rel=0.02) and hi6 == pytest.approx(4 * K6, rel=0.02)
 
 
 def test_widths_oblique_axis_and_voxel_size():
@@ -96,6 +101,10 @@ def test_from_csv():
     fw = fwm.from_csv({"focal_fwhm_axial_mm": "30.5", "focal_fwhm_lateral_min_mm": "4",
                        "focal_fwhm_lateral_max_mm": "NaN"})
     assert (fw.axial_mm, fw.lateral_min_mm, fw.lateral_max_mm, fw.source) == (30.5, 4.0, None, "run CSV")
+    assert fwm.from_csv({"focal_fwhm_axial_mm": "30.5"}, "−6 dB") is None
+    fw6 = fwm.from_csv({"focal_6dB_axial_mm": "41", "focal_6dB_lateral_min_mm": "6",
+                        "focal_6dB_lateral_max_mm": "7"}, "−6 dB")
+    assert (fw6.axial_mm, fw6.lateral_min_mm, fw6.lateral_max_mm) == (41.0, 6.0, 7.0)
 
 
 # ── per-tissue ISPTA ───────────────────────────────────────────────────────
@@ -143,7 +152,10 @@ def _rows(rep):
 def test_overview_ispta_and_csv_widths(schema, tmp_path):
     base, m = _overview_folder(schema, tmp_path, {"focal_fwhm_axial_mm": 31.0,
                                                   "focal_fwhm_lateral_min_mm": 4.5,
-                                                  "focal_fwhm_lateral_max_mm": 5.0})
+                                                  "focal_fwhm_lateral_max_mm": 5.0,
+                                                  "focal_6dB_axial_mm": 44.0,
+                                                  "focal_6dB_lateral_min_mm": 6.5,
+                                                  "focal_6dB_lateral_max_mm": 7.0})
     runs = rs.runs_for(m)
     rows = _rows(ir.build(m, runs[0], runs))
     assert rows["ISPTA (brain, pulse-train average, PD/PRI)"].value == "1.25 W/cm²"
@@ -152,6 +164,8 @@ def test_overview_ispta_and_csv_widths(schema, tmp_path):
     assert rows["Focal width, axial (−3 dB FWHM)"].value == "31 mm"
     assert rows["Focal width, axial (−3 dB FWHM)"].source == "run CSV"
     assert rows["Focal width, lateral (−3 dB FWHM), narrowest / widest"].value == "4.5 / 5 mm"
+    assert rows["Focal width, axial (−6 dB)"].value == "44 mm"
+    assert rows["Focal width, lateral (−6 dB), narrowest / widest"].value == "6.5 / 7 mm"
     assert ir.width_runs(runs[0], runs) == []                # nothing to measure
 
 
@@ -173,6 +187,30 @@ def test_overview_widths_measured_from_map(schema, tmp_path):
     assert float(rows["Focal width, axial (−3 dB FWHM)"].value.split()[0]) == pytest.approx(5 * K, rel=0.02)
     assert rows["Focal width, axial (−3 dB FWHM)"].source.startswith(fwm.SOURCE_MAP)
     assert "no focal mask" in rows["Focal width, axial (−3 dB FWHM)"].source
+    assert float(rows["Focal width, axial (−6 dB)"].value.split()[0]) == pytest.approx(5 * K6, rel=0.02)
+    lo6, hi6 = rows["Focal width, lateral (−6 dB), narrowest / widest"].value.replace(" mm", "").split(" / ")
+    assert float(lo6) == pytest.approx(2 * K6, rel=0.03) and float(hi6) == pytest.approx(2 * K6, rel=0.03)
+
+
+def test_overview_csv_without_6db_columns_measures_6db_on_map(schema, tmp_path):
+    # CSV with only the −3 dB columns (written before focal_6dB_*): −3 dB from the CSV,
+    # −6 dB measured on the map
+    nib = pytest.importorskip("nibabel")
+    base, m = _overview_folder(schema, tmp_path, {"focal_fwhm_axial_mm": 31.0,
+                                                  "focal_fwhm_lateral_min_mm": 4.5,
+                                                  "focal_fwhm_lateral_max_mm": 5.0})
+    data = gaussian((31, 31, 41), (15, 15, 25), (2, 2, 5)).astype(np.float32)
+    nib.save(nib.Nifti1Image(data, np.eye(4)), str(base / "nii" / "sub-003_layered_T1w_Itp.nii.gz"))
+    (base / "sub-003_placement.json").write_text(json.dumps(
+        {"transducers": [{"trans_pos": [16, 16, 1], "focus_pos": [16, 16, 26]}]}))
+    runs = rs.runs_for(m)
+    run = runs[0]
+    assert ir.width_runs(run, runs) == [run]
+    rows = _rows(ir.build(m, run, runs, {run.stem: fwm.measure(*fwm.inputs_for(run))}))
+    assert rows["Focal width, axial (−3 dB FWHM)"].value == "31 mm"
+    assert rows["Focal width, axial (−3 dB FWHM)"].source == "run CSV"
+    assert float(rows["Focal width, axial (−6 dB)"].value.split()[0]) == pytest.approx(5 * K6, rel=0.02)
+    assert rows["Focal width, axial (−6 dB)"].source.startswith(fwm.SOURCE_MAP)
 
 
 def test_overview_panel_measures_off_the_gui_thread(schema, tmp_path):

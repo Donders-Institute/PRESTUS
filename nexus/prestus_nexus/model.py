@@ -183,6 +183,7 @@ class ConfigModel:
         self.tx: list[dict] = [{}]        # sparse override per transducer
         self.tx_as_list = False           # write transducer as a YAML list even if N == 1
         self.path: Path | None = None     # study YAML file
+        self.unwritten = False            # path chosen but not yet saved there (the free-water demo)
         self.lineage: dict | None = None  # follow-up record (LINEAGE_TAG header line)
         # facts about this computer for visibility rules ('__<name>' keys), set by the main
         # window: '__scheduler' = a scheduler (sbatch/qsub) or an SSH submission host is available
@@ -542,10 +543,14 @@ class ConfigModel:
             return all(self.condition_holds(c, ti) for c in cond)
         if "any_of" in cond:                        # alternatives: one must hold
             return any(self.condition_holds(c, ti) for c in cond["any_of"])
-        # computed keys: '__n_transducers' = number of transducers in the config
+        # computed keys: '__n_transducers' = number of transducers in the config;
+        # '__acoustic_fov' = whole_head | partial | incomplete (fov.py)
         key = cond["key"]
         if key == "__n_transducers":
             value = self.n_transducers
+        elif key == "__acoustic_fov":               # 'whole_head' | 'partial' | 'incomplete' (fov.py)
+            from . import fov
+            value = fov.model_state(self)
         elif key.startswith("__"):
             value = self.context.get(key, False)
         else:

@@ -14,7 +14,9 @@
 # Load both, tutorial first:
 #   parameters = load_parameters('tutorial_ernie.yaml', dir, 'example_mixed_uncertainty_ernie.yaml', dir);
 # Your own image: change path.* (and subject_id) in tutorial_ernie.yaml; this file sets no paths.
-# The stances are MNI mm and are not snapped to the scalp: check them in the Nexus Viewer first.
+# The stances are millimetres in Ernie's T1 (RAS) and clear Ernie's scalp; for another head, place
+# them anew (Nexus Viewer). focal_distance_ep is left empty: PRESTUS derives each focal depth from
+# trans_pos and focus_pos (exit plane to target: T1/T4 ~71 mm, T2 ~74 mm, T3 ~88 mm).
 
 platform: slurm                  # 5 variants x 3 acoustic simulations: run on a cluster
 
@@ -34,44 +36,44 @@ grid:
 placement:
   mode: manual
   manual:
-    coordinate_space: mni        # positions in the transducer entries, MNI mm
+    coordinate_space: ras        # positions in the transducer entries, mm in Ernie's T1
 
 # Every entry lists the same keys (MATLAB reads the list as one struct array).
 transducer:
   - serial: CTX_500_026          # T1: the tutorial's stance
     combo:
       ds_serial: SC_203_035
-    focal_distance_ep: 50
+    focal_distance_ep: []
     target_isppa_wcm2: 30
-    trans_pos: [-52, -8, 58]
-    focus_pos: [-29, -6, 7]
+    trans_pos: [-61.2, 12.7, 93.5]
+    focus_pos: [-25.3, 20.0, 20.5]
     timing_offset_s: 0
     timing: {}
   - serial: IS_PCD15287_01001    # T2: with T3 on one deep target
     combo:
       ds_serial: IGT_32_ch_comb_10_ch
-    focal_distance_ep: 50
+    focal_distance_ep: []
     target_isppa_wcm2: 20
-    trans_pos: [-72, -22, 8]
-    focus_pos: [-12, -18, 6]
+    trans_pos: [-93.7, 1.0, 20.3]
+    focus_pos: [-10.5, 9.7, 17.7]
     timing_offset_s: 50
     timing: {}
   - serial: IS_PCD15287_01002    # T3: fires together with T2 (same start, same timing)
     combo:
       ds_serial: IGT_32_ch_comb_10_ch
-    focal_distance_ep: 62
+    focal_distance_ep: []
     target_isppa_wcm2: 20
-    trans_pos: [-50, -60, 50]
-    focus_pos: [-12, -18, 6]
+    trans_pos: [-61.9, -56.3, 67.7]
+    focus_pos: [-10.5, 9.7, 17.7]
     timing_offset_s: 50
     timing: {}
   - serial: CTX_500_026          # T4: T1's stance and settings again, sonicating 40 s
     combo:
       ds_serial: SC_203_035
-    focal_distance_ep: 50
+    focal_distance_ep: []
     target_isppa_wcm2: 30
-    trans_pos: [-52, -8, 58]
-    focus_pos: [-29, -6, 7]
+    trans_pos: [-61.2, 12.7, 93.5]
+    focus_pos: [-25.3, 20.0, 20.5]
     timing_offset_s: 100
     timing:
       ptrd: 40                   # two 20 s pulse trains back to back

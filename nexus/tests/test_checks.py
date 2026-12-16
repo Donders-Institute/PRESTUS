@@ -24,12 +24,54 @@ def test_subject_inputs(schema, tmp_path):
     found = _msgs(checks.subject_issues(m))
     assert "sub-003_T1w.nii.gz" in found[("path.t1_pattern", "info")]
     assert ("path.seg", "info") in found                    # m2m found (seg defaults to anat)
+    # MNI-space maps (io.save_MNI, default on) need subject2mni even with a segmentation
+    assert "subject2mni" in _msgs(checks.subject_issues(m), "error")[("startup.simnibs_bin_path", "error")]
+    m.set("io.save_MNI", 0)
     assert not [i for i in checks.subject_issues(m) if i.level == "error"]
+    m.set("io.save_MNI", 1)
+    m.set("modules.run_nifti_creation", 0)                 # no NIfTI stage: no MNI maps
+    assert not [i for i in checks.subject_issues(m) if i.level == "error"]
+    m.set("modules.run_nifti_creation", 1)
+    m.set("analysis.mni_warp_method", "fsl")               # not the SimNIBS warp
+    assert not [i for i in checks.subject_issues(m) if i.level == "error"]
+    m.set("analysis.mni_warp_method", "simnibs")
+    m.set("io.save_MNI", 0)
 
     m.set("subject_id", 4)
     found = _msgs(checks.subject_issues(m), "error")
     assert ("path.t1_pattern", "error") in found
     assert ("startup.simnibs_bin_path", "error") in found   # no m2m and no SimNIBS
+
+
+def test_every_choice_passes_its_own_check(schema):
+    """A value from a key's choice list is valid, whatever kind the key has (e.g. numeric
+    choices on a key whose empty default makes it text)."""
+    rejected = {(n.path, c): checks.check_value(n, c)
+                for n in schema.leaves() if n.choices for c in n.choices if checks.check_value(n, c)}
+    assert not rejected
+    node = schema.get("placement.plantus.interactive")    # negative control: not a choice
+    assert checks.check_value(node, 2) is not None
+
+
+def test_simnibs_tool_needs_mirror_matlab(schema):
+    """The SimNIBS tools check_tool_availability.m requires at submit (besides charm)."""
+    m = ConfigModel(schema)
+    m.set("simulation.medium", "layered")
+    m.set("io.save_MNI", 1)
+    m.set("modules.run_nifti_creation", 1)
+    assert any("subject2mni" in n for n in checks.simnibs_tool_needs(m))
+    m.set("simulation.medium", "water")                    # negative control: no MNI warp in water
+    assert not checks.simnibs_tool_needs(m)
+    m.set("modules.run_transducer_placement", 1)
+    for mode, space, needed in (("mni", None, True), ("manual", "mni", True),
+                                ("manual", "ras", False), ("heuristic", None, False)):
+        m.set("placement.mode", mode)
+        if space:
+            m.set("placement.manual.coordinate_space", space)
+        assert any("mni2subject_coords" in n for n in checks.simnibs_tool_needs(m)) is needed, (mode, space)
+    m.set("placement.mode", "mni")
+    m.set("modules.run_transducer_placement", 0)
+    assert not checks.simnibs_tool_needs(m)
 
 
 def test_relative_sim_path_warns(schema):
@@ -82,7 +124,7 @@ def test_coherent_sweep_rule(schema):
 
 def test_value_checks(schema):
     m = ConfigModel(schema)
-    m.load_dict({"transducer": {"trans_pos": [1, 2]}, "simulation": {"medium": "vacuum"},
+    m.load_dict({"transducer": {"trans_pos": [1, 2, 3, 4]}, "simulation": {"medium": "vacuum"},
                  "subject_id": 12.0})
     found = _msgs(checks.value_issues(m), "error")
     assert ("transducer.trans_pos", "error") in found

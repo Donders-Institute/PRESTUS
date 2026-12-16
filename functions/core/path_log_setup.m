@@ -244,7 +244,11 @@ end
         fprintf('========================================\n');
         fprintf('GPU INFO \n');
         fprintf('========================================\n\n');
-        gpuDevice()
+        try   % information only; cpp_gpu runs without MATLAB's GPU interface
+            gpuDevice()
+        catch err
+            fprintf('MATLAB could not query the GPU: %s\n', err.message);
+        end
         fprintf('========================================\n\n');
     end
 

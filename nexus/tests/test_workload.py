@@ -1,6 +1,9 @@
 """workload.py: config -> grid, time steps, memory and time, before any run."""
 
 import json
+import os
+
+import pytest
 
 from prestus_nexus import workload as w
 from prestus_nexus.model import ConfigModel
@@ -127,12 +130,108 @@ def test_telemetry_events_fit_like_run_stats():
     assert w.flatten(event)["total_s"] == 99 and w.flatten(other) is None and w.flatten(failed) is None
 
 
+def test_select_by_version_and_commit_date():
+    old = dict(_rec(n=150, nt=3000), prestus_ver="v0.6.1", prestus_commit_date="2025-11-02")
+    new = dict(_rec(n=150, nt=3000), prestus_ver="v0.7.0-dev", prestus_commit_date="2026-11-20")
+    legacy = _rec(n=150, nt=3000)                       # written before records carried a version
+    tele = {"payload": {"event": "run_end", "status": "success", "prestus_ver": "v0.7.0",
+                        "sim_stats": {"acoustic_s": 1}}}
+    recs = [old, new, legacy, tele]
+    assert w.select(recs) == [old, new, legacy, tele]
+    assert w.select(recs, version="v0.7") == [new, tele]
+    assert w.select(recs, since="2026-01-01") == [new]   # telemetry carries no commit date
+    assert w.select(recs, version="v0.6", since="2026-01-01") == []
+    assert w.select(recs, since="2025-11-02") == [old, new]   # the date itself is included
+
+
 def test_acoustic_work_exact_approx_and_auto():
     exact = w.acoustic_work({"acoustic_dims": [100, 80], "acoustic_pml": 10, "acoustic_nt": 10, "acoustic_s": 1})
     assert exact == (120 * 100 * 10, False)
     old = w.acoustic_work({"acoustic_voxels": 1e6, "acoustic_nt": 10, "acoustic_s": 1})
     assert old[1] and old[0] == (100 + 2 * w.optimal_pml(100)) ** 3 * 10
     assert w.acoustic_work({"acoustic_voxels": 1e6, "acoustic_nt": "auto", "acoustic_s": 1}) is None
+
+
+def test_pml_per_axis_follows_fft_sizing(schema, tmp_path):
+    # k-Wave logs: 'joint' (cpu_threads, 25 Nov 2026) and 'separate' (codetypes set C, 17 Nov 2026)
+    assert tuple(w.fft_pml(n) for n in (343, 420, 336)) == (16, 14, 12)
+    assert tuple(w.optimal_pml(n) for n in (486, 432, 360)) == (13, 40, 12)
+    m = _model(schema, tmp_path)
+    m.set("grid.axisymmetric", 0)
+    m.set("grid.pml_size", "auto")
+    assert w.pml_sizes(m, (343, 420, 336)) == (16, 14, 12)          # joint is the default
+    m.set("grid.fft_sizing", "separate")
+    assert w.pml_sizes(m, (486, 432, 360)) == (13, 40, 12)
+    m.set("grid.pml_size", 20)
+    assert w.pml_sizes(m, (343, 420, 336)) == (20, 20, 20)
+
+
+def test_record_pml_rebuilds_axes_from_the_largest():
+    assert w.record_pml([343, 420, 336], 16) == (16, 14, 12)          # joint reproduces 16
+    assert w.record_pml([486, 432, 360], 40) == (13, 40, 12)          # separate reproduces 40
+    assert w.record_pml([100, 100, 100], 33) == (33, 33, 33)          # neither: a fixed size
+    assert w.record_pml([343, 420, 336], [16, 14, 12]) == (16, 14, 12)
+    base = {"acoustic_dims": [343, 420, 336], "acoustic_nt": 125, "acoustic_s": 1}
+    want = 375 * 448 * 360 * 125                                      # k-Wave: 375 by 448 by 360
+    assert w.acoustic_work({**base, "acoustic_pml": 16}) == (want, False)
+    assert w.acoustic_work({**base, "acoustic_pml": 16, "acoustic_pml_axes": [16, 14, 12]}) == (want, False)
+    assert w.acoustic_work({**base, "acoustic_pml": 16, "acoustic_pml_axes": None}) == (want, False)
+
+
+def _cpu_rec(cores, code="matlab_cpu", serial=40.0, parallel=360.0, n=200, nt=500, **kw):
+    """A CPU run_stats line whose time follows t0 + (serial + parallel / cores) x work exactly."""
+    s = w.DEFAULT_T0_S + (serial + parallel / cores) * 1e-9 * n ** 3 * nt
+    return {"code_type": code, "acoustic_backend": "kwave", "precision": "single", "n_cpu": cores,
+            "acoustic_dims": [n, n, n], "acoustic_pml": 0, "acoustic_nt": nt, "acoustic_s": s, **kw}
+
+
+def test_cpu_thread_fit_predicts_by_cores(schema, tmp_path):
+    recs = [_cpu_rec(c) for c in (1, 2, 4, 8, 16, 32)]
+    recs.append(_cpu_rec(1, code="cpp_cpu"))                          # one core count: no thread model
+    out = w.fit(recs)["acoustic"]
+    th = [e for e in out if e.get("ns_parallel") is not None]
+    assert len(th) == 1 and th[0]["code_type"] == "matlab_cpu" and th[0]["device"] == "CPU"
+    assert abs(th[0]["ns_serial"] - 40) < 0.01 and abs(th[0]["ns_parallel"] - 360) < 0.01
+    assert th[0]["ns"] == 400 and th[0]["cores"] == [1, 2, 4, 8, 16, 32]
+    assert any(e["code_type"] == "cpp_cpu" and e["device"] == "CPU, 1 cores" for e in out)
+    m = _model(schema, tmp_path)
+    m.set("grid.axisymmetric", 0)
+    m.set("simulation.code_type", "matlab_cpu")
+    m.set("platform", "slurm")
+    old = {"device": "CPU", "kind": "cpu", "match": [], "code_type": "matlab_cpu", "backend": "kwave",
+           "axisymmetric": 0, "precision": "single", "ns": 333.0, "n": 1}
+    for cores, ns in ((None, 85.0), (16, 62.5), (32, 51.25)):   # empty: 8 cores for a CPU solver
+        m.set("hpc.cores", cores if cores else [])
+        r = w.table_rate([old] + th, m)
+        assert abs(r.ns - ns) < 1e-6 and r.lo <= r.ns <= r.hi, (cores, r)
+        assert f"CPU, {cores or w.CPU_SOLVER_CORES} core" in r.basis
+    # project runs on CPU count only at the requested core count
+    m.set("hpc.cores", 16)
+    rates = w._record_rates([_cpu_rec(1), _cpu_rec(16)], m, "acoustic", w.DEFAULT_T0_S)
+    assert len(rates) == 1 and abs(rates[0] - 62.5) < 1e-6
+    # the thread entry replaces the old CPU entries of its solver, not those of other solvers
+    old_cpp = dict(old, device="CPU, 1 cores", code_type="cpp_cpu", ns=91.0)
+    merged = w.merge({"acoustic": [old, dict(old, device="CPU, 4 cores"), old_cpp]}, {"acoustic": th})
+    assert [e["device"] for e in merged["acoustic"] if e["code_type"] == "matlab_cpu"] == ["CPU"]
+    assert old_cpp in merged["acoustic"]
+    assert w.validate([dict(r, study=s) for r, s in zip(recs[:6], "abcabc")])["median"] == 1.0
+
+
+@pytest.mark.parametrize("code, platform, cores, expected", [
+    ("cpp_cpu", "slurm", [], 8), ("matlab_cpu", "slurm", [], 8),        # empty: CPU solvers get 8
+    ("cpp_gpu", "slurm", [], 1), ("matlab_gpu", "slurm", [], 1),        # empty: GPU jobs keep 1
+    ("cpp_cpu", "slurm", 16, 16), ("cpp_gpu", "slurm", 4, 4),           # hpc.cores always wins
+    ("matlab_cpu", "matlab", [], None),                                  # this computer: all cores
+    ("cpp_cpu", "slurm", "auto", 8), ("matlab_cpu", "slurm", "auto", 8),  # 'auto': chosen at submission, 8 shown
+    ("cpp_gpu", "slurm", "auto", 1),                                      # 'auto' with a GPU solver: 1
+])
+def test_model_cores_default_by_solver(schema, tmp_path, code, platform, cores, expected):
+    m = _model(schema, tmp_path)
+    m.set("simulation.code_type", code)
+    m.set("platform", platform)
+    m.set("hpc.cores", cores)
+    n, basis = w.model_cores(m)
+    assert n == (expected if expected is not None else (os.cpu_count() or 1)), (code, platform, cores, basis)
 
 
 def test_factors_from_paired_solvers(schema, tmp_path):
@@ -339,6 +438,7 @@ def test_doc_calculator_data_matches_table_rate(schema, tmp_path):
     m = _model(schema, tmp_path)
     m.set("grid.axisymmetric", 0)
     m.set("acoustic_backend", "kwave")
+    m.set("hpc.cores", 1)           # the calculator data hold the 1-core rate (ns, lo, hi)
     for d in devices:
         m.set("hpc.gpu", f"gpu:{d['hint']}:1" if d["kind"] == "gpu" else "")
         for key, r in d["rates"].items():
@@ -436,3 +536,27 @@ def test_new_stage_timers_are_mapped_and_queue_listed(schema, tmp_path, monkeypa
         m.set("platform", platform)
         pred = w.predict(m, records=[], throughput={})
         assert not any("queue" in u for u in pred.untimed), platform
+
+
+@pytest.mark.parametrize("code, cores, expect", [
+    ("cpp_cpu", "auto", True), ("matlab_cpu", "auto", True),   # CPU solver + 'auto': predictions
+    ("cpp_gpu", "auto", False),                                # GPU solver: none
+    ("cpp_cpu", [], False), ("cpp_cpu", 8, False),             # not 'auto': none
+])
+def test_auto_predicted_seconds(schema, tmp_path, code, cores, expect):
+    m = _model(schema, tmp_path)
+    m.set("grid.axisymmetric", 0)
+    m.set("grid.default_dims", [140, 140, 240])
+    m.set("simulation.code_type", code)
+    m.set("hpc.cores", cores)
+    before = m.override_dict()
+    secs = w.auto_predicted_seconds(m, records=[])
+    over = w.auto_core_overrides(m, records=[])
+    assert m.override_dict() == before                         # the open config is not touched
+    if not expect:
+        assert secs is None and over == []
+        return
+    assert secs is not None and len(secs) == len(w.AUTO_CANDIDATES) == 5
+    assert all(a >= b for a, b in zip(secs, secs[1:])), secs  # more cores, never slower
+    assert secs[0] > secs[-1]
+    assert over == [("hpc.auto_predicted_s", secs)]

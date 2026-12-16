@@ -1,4 +1,4 @@
-function pct_soft_tissue_peak(simnibs_folder, path_pct)
+function peak = pct_soft_tissue_peak(simnibs_folder, path_pct, ute_file)
 % PCT_SOFT_TISSUE_PEAK  Identify the soft tissue peak from a UTE image intensity distribution
 %
 % Constrains a bias-corrected UTE image to white and grey matter voxels,
@@ -6,22 +6,27 @@ function pct_soft_tissue_peak(simnibs_folder, path_pct)
 % value and histogram figure to path_pct.
 %
 % Use as:
-%   pct_soft_tissue_peak(simnibs_folder, path_pct)
+%   peak = pct_soft_tissue_peak(simnibs_folder, path_pct)
+%   peak = pct_soft_tissue_peak(simnibs_folder, path_pct, ute_file)
 %
 % Input:
 %   simnibs_folder - path to the subject's m2m folder (contains final_tissues.nii.gz)
-%   path_pct       - pCT processing folder (contains UTE_reg_thr0_corr.nii.gz)
+%   path_pct       - pCT processing folder (contains the bias-corrected UTE)
+%   ute_file       - bias-corrected UTE in path_pct (default 'UTE_reg_thr0_corr.nii.gz')
 %
-% See also: PCT_SKULLMAPPING, FIT_PAIRWISELINEAR
+% Output:
+%   peak - soft-tissue peak intensity (also written to pCT_soft_tissue_value.txt)
+%
+% See also: PCT_UTE_NORMALISATION, PCT_SKULLMAPPING, FIT_PAIRWISELINEAR
 
 arguments
     simnibs_folder (1,:) char
     path_pct       (1,:) char
+    ute_file       (1,:) char = 'UTE_reg_thr0_corr.nii.gz'
 end
 
     % Define paths to subject-specific files
-    ute_file = fullfile(path_pct, 'UTE_reg_thr0_corr.nii.gz');
-    ute_corr = niftiread(ute_file);
+    ute_corr = niftiread(fullfile(path_pct, ute_file));
 
     % Constrain analysis to white matter (label 1) and grey matter (label 2)
     mask_file = fullfile(simnibs_folder, 'final_tissues.nii.gz');
@@ -47,6 +52,7 @@ end
     % Save histogram visualization as an image
     figureName = 'pCT_histogram';
     saveas(h, fullfile(path_pct, figureName), 'png');
+    close(h);
 
     % Extract soft tissue peak from logarithmic intensity distribution
     log_ute_corr = log(ute_corr);

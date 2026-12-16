@@ -64,7 +64,8 @@ def bridge_command(matlab: str, prestus_root: Path, bridge_dir: Path,
     fn = Path(prestus_root) / "functions"
     body = (f"addpath({_q(fn / 'helper')}, {_q(fn / 'gui')}); "
             f"nexus_bridge({_q(bridge_dir)}, IdleTimeout={idle_s}, HeartbeatTimeout={heartbeat_s})")
-    return [matlab, "-batch", body]
+    from .launcher import batch_command
+    return batch_command(matlab, body, bridge_dir, wrapped=False)
 
 
 def _write_atomic(path: Path, text: str) -> None:

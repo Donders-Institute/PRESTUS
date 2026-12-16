@@ -261,6 +261,28 @@ end
     % Create the time array
     kgrid.setTime(simulation_time_points, grid_time_step);
 
+    % The steady-state window (last num_periods periods) must fit in the
+    % run; checked here so a misfit stops before the source is built
+    if isfield(parameters.grid, 'steady_state_num_periods') && ~isempty(parameters.grid.steady_state_num_periods)
+        num_periods = parameters.grid.steady_state_num_periods;
+    else
+        num_periods = 3;
+    end
+    time_points_to_record = round(num_periods * wave_period / kgrid.dt);
+    if simulation_time_points - time_points_to_record + 1 < 1
+        if fixed_t_end
+            hint = sprintf('Lengthen grid.sim_time_us to at least %.3g us or', ...
+                time_points_to_record * kgrid.dt * 1e6);
+        else
+            hint = 'Increase grid.steady_state_transits or';
+        end
+        error('source_sensor_setup:recordWindow', ...
+            ['The steady-state window (%g periods, %d time steps) is longer than the simulation ' ...
+             '(%d time steps, %.3g us). %s lower grid.steady_state_num_periods.'], ...
+            num_periods, time_points_to_record, simulation_time_points, ...
+            simulation_time_points * kgrid.dt * 1e6, hint);
+    end
+
     % Create source (transducer with focuspoint).
     % Always use output_affix so each simulation variant (default, Temp-H/L,
     % Trans-H/L) computes its own kwave_source.mat with the correct time
@@ -337,13 +359,8 @@ end
     sensor.mask = ones(parameters.grid.dims);
     sensor.record = {'p_max_all','p_min_all','p_final'};
 
-    % Record the last num_periods cycles in steady state (when sonic waves have traversed the entire medium)
-    if isfield(parameters.grid, 'steady_state_num_periods') && ~isempty(parameters.grid.steady_state_num_periods)
-        num_periods = parameters.grid.steady_state_num_periods;
-    else
-        num_periods = 3;
-    end
-    time_points_to_record = round(num_periods * wave_period / kgrid.dt);
+    % Record the last num_periods cycles in steady state (when sonic waves
+    % have traversed the entire medium); the window is checked after setTime
     sensor.record_start_index = simulation_time_points - time_points_to_record + 1;
 
     fprintf('[source_sensor_setup] ---- simulation grid summary ----\n');
@@ -359,12 +376,12 @@ end
     fprintf('[source_sensor_setup] dt                : %.4e s\n', kgrid.dt);
     fprintf('[source_sensor_setup] Nt                : %d\n', simulation_time_points);
     fprintf('[source_sensor_setup] t_end             : %.4f ms\n', simulation_time_points * kgrid.dt * 1e3);
-    fprintf('[source_sensor_setup] Record start idx  : %d  (steady-state window: last %d periods)\n', sensor.record_start_index, num_periods);
+    fprintf('[source_sensor_setup] Record start idx  : %d  (steady-state window: last %g periods)\n', sensor.record_start_index, num_periods);
     if fixed_t_end
-        fprintf('[source_sensor_setup] Duration          : fixed (grid.sim_time_us = %g) + %d recorded periods\n', ...
+        fprintf('[source_sensor_setup] Duration          : fixed (grid.sim_time_us = %g), last %g periods recorded\n', ...
             parameters.grid.sim_time_us, num_periods);
     else
-        fprintf('[source_sensor_setup] Steady-state margin: %d domain-diagonal transit(s) + %d recorded periods\n', ...
+        fprintf('[source_sensor_setup] Duration          : %g domain-diagonal transit(s), last %g periods recorded\n', ...
             steady_state_transits, num_periods);
     end
     fprintf('[source_sensor_setup] ------------------------------------\n');

@@ -16,6 +16,7 @@ from PyQt6.QtCore import Qt, QTimer, pyqtSignal
 from PyQt6.QtWidgets import (QButtonGroup, QFrame, QHBoxLayout, QLabel, QPushButton, QToolButton,
                              QVBoxLayout, QWidget)
 
+from .. import beam_model as bm
 from .. import placement as pl
 from ..bridge import as_columns, as_floats
 from ..model import TX, is_empty
@@ -26,6 +27,7 @@ from .empty_state import EmptyStack
 from .errors import log_current
 from .export import subject_stem
 from .readout import muted, readout, status
+from .tx_picker import TransducerPicker
 
 try:
     from .mpl_theme import ThemedCanvas as FigureCanvasQTAgg   # drawn in the Nexus theme
@@ -117,6 +119,7 @@ def _read_run_outputs(medium_path: Path | None, profile_paths, record_path: Path
 
 class BeamPage(QWidget):
     navigate = pyqtSignal(str)        # config key to show (MainWindow.goto), from the empty state
+    transducer_selected = pyqtSignal(int)   # picked here (MainWindow.set_current_transducer)
 
     def __init__(self, viewer, parent: QWidget | None = None):
         super().__init__(parent)
@@ -129,6 +132,7 @@ class BeamPage(QWidget):
         self._beam_cache: dict = {}
         self.bridge_getter = None                   # MainWindow.bridge: the shared MATLAB session
         self._profiles: dict = {}                   # MATLAB prediction per (device, depth)
+        self._geometric: dict = {}                  # Python geometric model per (geometry, depth, c)
         self._profile_pending = None
         self._profile_errors: dict = {}
         self._run_profile: dict | None = None       # last run's axial_profile CSV (on refresh)
@@ -143,6 +147,12 @@ class BeamPage(QWidget):
         self._rows: dict[str, list] = {}
 
         v = QVBoxLayout(self)                        # the sub-tab label names the page
+        # Above the empty-state stack, so another transducer can be picked while the shown one
+        # has nothing to draw.
+        self.tx_picker = TransducerPicker(viewer, "The transducer whose beam axis is shown "
+                                          "(also selects it on the Viewer)")
+        self.tx_picker.picked.connect(self._picked)
+        v.addWidget(self.tx_picker, 0, Qt.AlignmentFlag.AlignLeft)
         content = QWidget()
         cv = QVBoxLayout(content)
         cv.setContentsMargins(0, 0, 0, 0)
@@ -151,10 +161,6 @@ class BeamPage(QWidget):
 
         bar = QHBoxLayout()
         bar.setSpacing(6)
-        self.tx_label = QLabel()
-        self.tx_label.setObjectName("CardSub")
-        bar.addWidget(self.tx_label)
-        bar.addSpacing(10)
         bar.addWidget(QLabel("Plane"))
         self.turn_left = QPushButton("⟲")
         self.turn_left.setToolTip(f"Turn the section {BEAM_TURN_DEG:g}° about the beam axis")
@@ -189,7 +195,9 @@ class BeamPage(QWidget):
         bar.addWidget(self.scale_box)
         self.compute = QPushButton("Compute free-water profile")
         self.compute.setToolTip("Predict the device's free-water profile at the focal depth "
-                                "setting in MATLAB, as the Calibration page does (starts MATLAB)")
+                                "setting from its library calibration in MATLAB, as the "
+                                "Calibration page does (starts MATLAB); it replaces the "
+                                "geometric model")
         self.compute.clicked.connect(lambda: self._request_profile(start=True))
         bar.addWidget(self.compute)
         cv.addLayout(bar)
@@ -218,10 +226,11 @@ class BeamPage(QWidget):
         self.info.setToolTip(
             "Exit plane → scalp: along the beam axis, from the SimNIBS labels.\n"
             "Exit plane → medium: to the first tissue of the simulation medium in this section.\n"
-            "Free water: the last run's on-axis profile, or the library model's prediction.")
+            "Free water: the last run's on-axis profile, else the library model's prediction "
+            "(Compute free-water profile), else the geometric model.")
         body.addWidget(self.info, 1)
         cv.addLayout(body, 1)
-        hint = QLabel("A section through the beam axis of the transducer selected on the Viewer. "
+        hint = QLabel("A section through the beam axis of the selected transducer. "
                       "Scroll on it (or use ⟲ ⟳) to turn it about the axis; a click moves the "
                       "Viewer's crosshair.")
         hint.setObjectName("CardSub")
@@ -311,6 +320,24 @@ class BeamPage(QWidget):
         return (str(serial), "" if is_empty(ds) else str(ds), "" if is_empty(lib) else str(lib),
                 round(exp - bowl.offset, 1))
 
+    def _geometric_profile(self) -> dict | None:
+        """The geometric free-water profile of the selected transducer at its focal depth
+        setting (beam_model, no MATLAB); None without annular geometry or a focal depth."""
+        bowl, exp = self.v._bowl(), self.v._expected_bowl_distance()
+        txs = self.v._transducers()
+        if bowl is None or exp is None or self.v.ti >= len(txs):
+            return None
+        tx = txs[self.v.ti]
+        c = self.model.get("medium_properties.water.sound_speed")
+        c = float(c) if isinstance(c, (int, float)) and not isinstance(c, bool) and c > 0 else bm.C_WATER
+        geom = bm.annular_geometry(tx)
+        if geom is None:
+            return None
+        key = (repr(sorted(geom.items())), round(exp - bowl.offset, 1), c)
+        if key not in self._geometric:
+            self._geometric[key] = bm.geometric_profile(tx, key[1], c)
+        return self._geometric[key]
+
     def _run_usable(self) -> bool:
         run = self._run_profile
         return run is not None and (_finite(run.get("oneil")) or _finite(run.get("intensity")))
@@ -318,11 +345,14 @@ class BeamPage(QWidget):
     # ── refresh ─────────────────────────────────────────────────────────
     def refresh(self) -> None:
         self.v._load_images()
-        n = self.model.n_transducers
-        self.tx_label.setText(f"Transducer {self.v.ti + 1} of {n}" if n > 1 else "")
+        self.tx_picker.fill()
         self._read_outputs()
         self._apply_style()
         self._draw()
+
+    def _picked(self, ti: int) -> None:
+        self.transducer_selected.emit(ti)
+        self.refresh()
 
     def _apply_style(self) -> None:
         c = style.active()
@@ -593,6 +623,11 @@ class BeamPage(QWidget):
             return [{"z": np.asarray(prof["z_ep"], float), "I": np.asarray(prof["I"], float),
                      "label": f"free water ({prof['model']} model)", "colour": FREE_WATER,
                      "ls": "-", "lw": 1.6, "absolute": False}], "prediction"
+        geo = self._geometric_profile()
+        if geo is not None:
+            return [{"z": np.asarray(geo["z_ep"], float), "I": np.asarray(geo["I"], float),
+                     "label": "free water (geometric model)", "colour": FREE_WATER,
+                     "ls": "-", "lw": 1.6, "absolute": False}], "geometric"
         return [], ""
 
     def _draw_profile(self, trans, focus) -> None:
@@ -680,10 +715,10 @@ class BeamPage(QWidget):
             when = datetime.fromtimestamp(self._run_profile["mtime"]).strftime("%d %b %Y %H:%M")
             caption = f"last run · {when}"
         else:
-            prof = self._profiles[key]
+            prof = self._profiles[key] if source == "prediction" else self._geometric_profile()
             depth = prof["focus_ep"] if np.isfinite(prof["focus_ep"]) else float(fw["z"][i])
             how = f"FLHM centre, {prof['model']} model"
-            caption = f"prediction at the focal depth setting ({key[3]:g} mm) · relative only"
+            caption = "relative only"            # the legend names the model; the setting is the dashed line
         if any(c is fw for c in shown):
             y_top = ax.get_ylim()[1]
             ax.plot([depth + bowl.offset], [y_top * 0.93], "v", color=FREE_WATER, ms=6)

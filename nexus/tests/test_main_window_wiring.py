@@ -168,31 +168,41 @@ def test_card_subtitles_are_on_hover(window):
 
 
 def test_units_follow_the_labels(window):
-    """Every field with a unit shows it in its label, 'Name (unit)', and no unit column."""
+    """Every field with a unit shows it in its label, 'Name (unit)', and no unit column; a
+    duration (seconds) has an s/ms selector beside its field instead of the unit in its label."""
     from PyQt6.QtWidgets import QLabel
+    from prestus_nexus.ui.fields import DurationEditor, is_duration
     from prestus_nexus.ui.section import SectionPage
-    seen = 0
+    seen = durations = 0
     for page in window.pages.values():
         if not isinstance(page, SectionPage):
             continue
         for row in page.rows:
             if row.node.unit:
                 seen += 1
-                assert f"({row.node.unit})" in row.label.text().replace("&lt;", "<"), row.node.path
+                text = row.label.text().replace("&lt;", "<")
+                if is_duration(row.node):
+                    durations += 1
+                    assert "(s)" not in text, row.node.path
+                    assert row.container.findChildren(DurationEditor), row.node.path
+                    continue
+                assert f"({row.node.unit})" in text, row.node.path
                 beside = [w.text() for w in row.container.findChildren(QLabel)]
                 assert row.node.unit not in beside, row.node.path
-    assert seen > 10
+    assert seen > 10 and durations > 0
 
 
 def test_sonication_without_thermal_stage(window):
-    """Thermal stage off: the thermal model and sequence cards are hidden and one line says
-    why, with a link that turns heating on; the pulse protocol stays."""
+    """Thermal stage off: the thermal model card is hidden and one line says why, with a link
+    that turns heating on; the pulse protocol and the stances card stay (whether stances fire
+    together or take turns changes the acoustic result too)."""
     window.goto("timing.pd")
+    window.show_stances()
     tab = window.tab_pages["sonication"]
     window.model.set("modules.run_heating_sims", 0)
     tab.refresh()
     assert not window.heating_off_note.isHidden()
-    assert window.pages["thermal"].isHidden() and window.sequence_card.isHidden()
+    assert window.pages["thermal"].isHidden() and not window.sequence_card.isHidden()
     assert not window.timing_panel.isHidden()
     window.heating_off_note.linkActivated.emit("#on")
     tab.refresh()

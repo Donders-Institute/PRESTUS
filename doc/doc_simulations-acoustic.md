@@ -79,7 +79,7 @@ t_end   = steady_state_transits × grid_diagonal / c_min
 N_steps = round(t_end / dt)
 ```
 
-where `grid_diagonal = sqrt(x_size² + y_size² + z_size²)` and `c_min` is the minimum sound speed across all media (water or brain, ~1500 m/s). Request more transits for compact, reflective domains, or set a fixed duration with `grid.sim_time_us`. The sensor records `p_max_all` and `p_final` over the last `grid.steady_state_num_periods` (default 3) wave periods.
+where `grid_diagonal = sqrt(x_size² + y_size² + z_size²)` and `c_min` is the minimum sound speed across all media (water or brain, ~1500 m/s). Request more transits for compact, reflective domains, or set a fixed duration with `grid.sim_time_us`. The sensor records `p_max_all` and `p_final` over the last `grid.steady_state_num_periods` (default 3) wave periods; a run shorter than that window stops with an error before the source is built.
 
 ## Amplitude Ramping
 
@@ -139,6 +139,8 @@ A target is never reported unscaled. When a rescale is needed but no simulated b
 
 **Check what a run models.** The parameter summary at the start of the log and the HTML report (row *Modelled intensity*) state the free-water I<sub>SPPA</sub> the results report and how it relates to the calibration I<sub>SPPA</sub> of the drive. A target that differs from the calibration I<sub>SPPA</sub>, or the default target on a drive without calibration I<sub>SPPA</sub>, is marked ⚠️ and warns `prestus:isppa:targetVsCalibration`. A calibration file (`<equipment>-F<focus>mm-I<isppa>wpercm2.yaml`, [calibration](doc_calibration.md)) sets both `target_isppa_wcm2` and `tx_calibration.isppa_wcm2` to its calibrated intensity. If you copy only its `annular` drive into a config, also set `target_isppa_wcm2` to that intensity; otherwise the results are rescaled to the default 30 W/cm².
 
+**Where the free-water value comes from.** The metrics table records the free-water I<sub>SPPA</sub> of every layered or phantom run with its origin (`freefield_source`): a free-water simulation, a reused pressure map, or a library drive, either calibrated against k-Wave or fitted only to the analytical model. A run with none of these, such as an inline drive without a target, reports the analytical Rayleigh prediction instead, labelled *Predicted (Rayleigh), not simulated* in the HTML report. The prediction is also recorded for every run (`freefield_isppa_predicted_wcm2`). A ratio of the simulated value to the prediction far from 1 points to a drive or geometry problem. The prediction never scales results. See [Metrics table](doc_outputs_metrics-table.md).
+
 **Several transducers.** `target_isppa_wcm2` is set per transducer and refers to that transducer alone. Coherent runs set each transducer's drive to its own target before the simulation; async runs scale each field before combining ([Multi-transducer: I<sub>SPPA</sub> targets](doc_multitransducer.md#isppa-targets)). The older `calibration.target_isppa_wcm2` is read and moved to `transducer(1).target_isppa_wcm2` with a deprecation warning.
 
 ??? note "Axial profile plot"
@@ -151,7 +153,7 @@ Two components dominate acoustic memory:
 - **Grid fields**: pressure, velocity, and medium maps, proportional to the number of voxels. A 0.5 mm head grid takes roughly 7–8 GB; this scales with resolution, not transducer size.
 - **Source signal matrix**: one waveform per active source voxel over all time steps. Negligible for a focused single-element transducer; for a large multi-element phased array it can exceed the grid fields.
 
-PRESTUS compresses the source matrix automatically per backend (details below). A coarser grid or a [partial acoustic FOV](doc_partial-fov.md) reduces the grid fields; the `cpp_*` backends stream the source matrix from disk.
+PRESTUS compresses the source matrix automatically per backend (details below). A coarser grid or a [partial acoustic FOV](doc_partial-fov.md) reduces the grid fields. The `cpp_*` backends need the full source matrix in memory once, while PRESTUS writes their input file.
 
 ??? note "How PRESTUS reduces source memory by backend"
     The source signal matrix has size `num_source_voxels × Nt`. For a kHz-range aperture at 0.5 mm resolution with the standard CFL of 0.15, `Nt` is on the order of several thousand, so the dense matrix reaches several gigabytes for large transducers.
@@ -164,13 +166,13 @@ PRESTUS compresses the source matrix automatically per backend (details below). 
 
     which two real numbers per voxel describe (amplitude and phase, or the real and imaginary part of a complex amplitude). PRESTUS stores only those two numbers per voxel (`CWSourceMatrix.m`) and evaluates each time column on demand during the simulation. Memory scales with `num_source_voxels` only, a reduction by a factor of ~2 000–5 000 for typical parameters. This path is used when `code_type` is `matlab_cpu` or `matlab_gpu` and all transducer elements share a single frequency; otherwise the dense matrix is used. k-Wave's own source scaling (`kspaceFirstOrder_scaleSourceTerms`), including the per-voxel loop for heterogeneous media, is applied to the stored amplitudes, so no dense matrix is built at any point.
 
-    **`cpp_cpu` / `cpp_gpu`: [HDF5](https://www.hdfgroup.org/solutions/hdf5/) streaming from disk.** The source matrix is written to an HDF5 file before the simulation and the C++ binary reads it in blocks during execution. Peak memory is bounded by the block size rather than the full matrix, at the cost of I/O throughput.
+    **`cpp_cpu` / `cpp_gpu`: dense matrix in an [HDF5](https://www.hdfgroup.org/solutions/hdf5/) input file.** The C++ binaries read the source from their input file, so PRESTUS builds the dense matrix in the simulation precision (in blocks of time steps, without a double-precision copy) and k-Wave writes it to the file. The matrix sits in RAM once while the file is written, and the file takes the same space on disk. Before building it, PRESTUS compares its size with the memory left to the job and stops with the numbers when it does not fit; `matlab_gpu` then avoids the matrix.
 
     | Backend | Simulation device | Source signal representation | Peak additional RAM / VRAM |
     |---|---|---|---|
     | `matlab_gpu` | GPU | Lazy rank-2 (CW) or dense single | `2 × (num_src + Nt) × 4 B` (CW) |
     | `matlab_cpu` | CPU | Lazy rank-2 (CW) or dense single | `2 × (num_src + Nt) × 4 B` (CW) |
-    | `cpp_cpu` / `cpp_gpu` | CPU / GPU | HDF5 file, streamed | Bounded by I/O block size |
+    | `cpp_cpu` / `cpp_gpu` | CPU / GPU | Dense single, written to the HDF5 input file | `num_src × Nt × 4 B` while the file is written |
 
     For a 10 000-voxel source at Nt = 9 000 time steps: dense = **360 MB**; CW lazy = **0.08 MB**.
 

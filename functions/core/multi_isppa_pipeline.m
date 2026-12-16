@@ -12,6 +12,8 @@ function jobs = multi_isppa_pipeline(parameters, options)
 %               Each job loads the cached acoustic result, scales
 %               sensor_data.p_max_all by sqrt(target/baseline), runs the
 %               thermal simulation and analysis, and generates an HTML report.
+%               With modules.run_heating_sims = 0 (default) the job only
+%               scales and reports the acoustic results.
 %               Output files carry an affix _desc-isppaNNN (NNN = integer W/cm²).
 %
 %   Stage N+1   (optional) Summary report aggregating all ISPPA variants.
@@ -376,8 +378,11 @@ function p = make_thermal_params(base, target_isppa, affix, base_affix, ow)
     p.modules.run_water_baseline     = 0;
     % An acoustic-only uncertainty variant (Trans-H/L) scales and reports
     % each point without heating.
+    % With modules.run_heating_sims = 0 (the default) each point is scaled and
+    % reported without heating, so timing.* need not be set.
     heating = ~(isfield(base, 'uncertainty') && isfield(base.uncertainty, 'acoustic_only') && ...
-                base.uncertainty.acoustic_only);
+                base.uncertainty.acoustic_only) && ...
+              isfield(base.modules, 'run_heating_sims') && logical(base.modules.run_heating_sims);
     p.modules.run_heating_sims       = heating;
     run_thermal = heating && (~isfield(base.modules, 'run_thermal_analysis') || ...
                   base.modules.run_thermal_analysis);

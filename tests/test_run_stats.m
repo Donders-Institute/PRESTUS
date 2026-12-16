@@ -52,6 +52,24 @@ classdef (SharedTestFixtures = {prestus_paths}, TestTags = {'unit'}) test_run_st
             tc.verifyEqual(rec.resolution_mm, 0.5);
         end
 
+        function testRecordsCodeVersion(tc)
+            % From the run's provenance (PATH_LOG_SETUP) when present ...
+            p = tc.Parameters;
+            p.io.prestus_version = struct('version', 'v9.9.9', 'commit', 'abc1234', 'commit_date', '2026-11-23');
+            run_stats('add', 'acoustic_s', 1);
+            run_stats('write', p, 2);
+            rec = jsondecode(fileread(tc.statsFile()));
+            tc.verifyEqual(rec.prestus_ver, 'v9.9.9');
+            tc.verifyEqual(rec.prestus_hash, 'abc1234');
+            tc.verifyEqual(rec.prestus_commit_date, '2026-11-23');
+            % ... else from PRESTUS_VERSION directly.
+            [~, ver] = prestus_version();
+            run_stats('add', 'acoustic_s', 1);
+            run_stats('write', tc.Parameters, 2);
+            lines = strsplit(strtrim(fileread(tc.statsFile())), newline);
+            tc.verifyEqual(jsondecode(lines{2}).prestus_ver, ver);
+        end
+
         function testWriteClears(tc)
             % A nested run (post-hoc water, sequential follow-up) must not
             % inherit the outer run's figures.
