@@ -2,8 +2,8 @@ name: Telemetry backend keep-alive
 
 # The Supabase project behind telemetry (doc/doc_telemetry.md) pauses after a period
 # without requests, and events sent while it is paused are lost (track_usage.m sends
-# fire-and-forget). Every three days this reads one row of the events table, which
-# counts as activity, and checks that the ingest function answers. A failed run means
+# fire-and-forget). Every three days this reads one row of the public usage_installs view
+# (the raw events table is closed to the public key), which counts as activity, and checks that the ingest function answers. A failed run means
 # the project is paused or the function is missing: restore it in the Supabase dashboard.
 # The key is the public read-only (publishable) key the usage statistics page also uses
 # (doc/javascripts/usage_statistics.js).
@@ -23,13 +23,17 @@ jobs:
       SUPABASE_URL: https://lruelxwhkjibezkgipme.supabase.co
       SUPABASE_KEY: sb_publishable_p18tafIOjIJuGwXb4szLSg_84vF3FL2
     steps:
-      - name: Read one event (keeps the project active)
+      - name: Read the public install count (keeps the project active)
         run: |
           code=$(curl -sS -o body.json -w '%{http_code}' --max-time 30 \
-            "$SUPABASE_URL/rest/v1/events?select=received_at&order=received_at.desc&limit=1" \
+            "$SUPABASE_URL/rest/v1/usage_installs?select=installs_min&limit=1" \
             -H "apikey: $SUPABASE_KEY" -H "Authorization: Bearer $SUPABASE_KEY")
           echo "HTTP $code"; cat body.json; echo
-          test "$code" = "200" || { echo "::error::Supabase REST answered $code: the project may be paused"; exit 1; }
+          case "$code" in
+            200) ;;
+            401|403) echo "::error::Supabase REST answered $code: the project is up, but the public key may not read usage_installs (check its grants)"; exit 1 ;;
+            *) echo "::error::Supabase REST answered $code: the project may be paused"; exit 1 ;;
+          esac
       - name: Ingest function is deployed (OPTIONS, stores nothing)
         run: |
           code=$(curl -sS -o /dev/null -w '%{http_code}' --max-time 30 -X OPTIONS \
