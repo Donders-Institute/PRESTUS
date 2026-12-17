@@ -105,6 +105,9 @@ else
     parameters.transducer = cached.grid_cache_info.parameters.transducer;
 end
 
+% Planned T1 positions of the targeting analysis, in the grid of the T1w outputs
+parameters = planned_t1_from_cache(parameters, cached.grid_cache_info.parameters);
+
 % Recompute derived transducer fields (handles caches from older PRESTUS
 % versions that did not store all derived fields).
 parameters = load_transducer_parameters(parameters);
@@ -152,6 +155,39 @@ function transducers = copy_grid_positions(transducers, ti, cached_tr)
 for f = {'trans_pos', 'focus_pos', 'trans_pos_bilateral', 'focus_pos_bilateral'}
     if isfield(cached_tr, f{1}) && ~isempty(cached_tr.(f{1}))
         transducers(ti).(f{1}) = cached_tr.(f{1});
+    end
+end
+end
+
+function parameters = planned_t1_from_cache(parameters, cached_p)
+% state.planned_trans_t1_vox / planned_focus_t1_vox (TARGETING_ANALYSIS,
+% NIFTI_TRANSDUCER, the acoustic sidecar) must be in the RAS+ T1 grid that the
+% T1w outputs carry. GRID_TISSUE_SETUP re-records them there, but a cache hit
+% skips it, which leaves the input-T1 voxels that PRESTUS_PIPELINE recorded:
+% for a non-RAS+ T1 (e.g. SimNIBS' Ernie) these are another frame, and every
+% focus error came out ~100 mm. The cache holds the re-recorded rows; take the
+% rows of the caller's transducers (io.async_transducer_idx for an async
+% per-transducer job on the shared grid). Caches without them change nothing.
+if ~isfield(cached_p, 'state')
+    return
+end
+n  = numel(parameters.transducer);
+nc = numel(cached_p.transducer);
+if nc > n
+    if n == 1 && isfield(parameters, 'io') && isfield(parameters.io, 'async_transducer_idx')
+        rows = parameters.io.async_transducer_idx;
+    else
+        return  % which cached rows belong to the caller is unknown
+    end
+else
+    rows = 1:nc;  % same transducers, or the cached array replaced the caller's
+end
+for f = {'planned_trans_t1_vox', 'planned_focus_t1_vox'}
+    if isfield(cached_p.state, f{1})
+        v = cached_p.state.(f{1});
+        if size(v, 2) == 3 && all(rows >= 1) && size(v, 1) >= max(rows)
+            parameters.state.(f{1}) = v(rows, :);
+        end
     end
 end
 end

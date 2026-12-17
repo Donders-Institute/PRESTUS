@@ -98,5 +98,57 @@ classdef (SharedTestFixtures = {prestus_paths}, TestTags = {'unit'}) test_grid_c
             tc.verifyEmpty(q.grid.acoustic_fov_length_mm);
         end
 
+        function test_planned_t1_positions_from_cache(tc)
+            % The planned T1 positions of the targeting analysis come from the
+            % cache (re-recorded there in the RAS+ T1 grid by GRID_TISSUE_SETUP),
+            % for every way a run can hit a cache: an async per-transducer job
+            % on the shared grid (its own row), the same transducers (all
+            % rows), and a cache with fewer transducers (the cached array).
+            % Negative controls: a cache without them, and more cached
+            % transducers without async_transducer_idx, keep the caller's.
+            ras_plus = @(k) [100 + k, 200 + k, 300 + k];   % cache: RAS+ T1 grid
+            input_t1 = @(k) [1 + k, 2 + k, 3 + k];          % caller: input T1 grid
+            cases = { ...
+                % name               n caller  n cache  async idx  cache has state  expected rows of the cache (0 = caller's)
+                'async row 3',       1,        4,       3,         true,            3; ...
+                'async row 1',       1,        4,       1,         true,            1; ...
+                'same transducers',  2,        2,       [],        true,            [1 2]; ...
+                'fewer cached',      2,        1,       [],        true,            1; ...
+                'no state in cache', 2,        2,       [],        false,           0; ...
+                'more cached, no idx', 1,      4,       [],        true,            0};
+            for c = 1:size(cases, 1)
+                [name, n, nc, idx, has_state, rows] = cases{c, :};
+                tmp = tempname; mkdir(tmp);
+                tc.addTeardown(@() rmdir(tmp, 's'));
+                p = make_minimal_parameters(tmp);
+                p.transducer = repmat(p.transducer(1), 1, n);
+                cp = p;
+                cp.transducer = repmat(p.transducer(1), 1, nc);
+                if has_state
+                    cp.state.planned_trans_t1_vox = cell2mat(arrayfun(ras_plus, (1:nc)', 'UniformOutput', false));
+                    cp.state.planned_focus_t1_vox = cp.state.planned_trans_t1_vox + 50;
+                elseif isfield(cp, 'state')
+                    cp = rmfield(cp, 'state');
+                end
+                grid_cache_info = struct('parameters', cp); %#ok<NASGU>
+                planimg = struct(); medium_masks = []; segmentation = []; bone_mask = []; pseudoCT = []; %#ok<NASGU>
+                f = fullfile(tmp, 'grid_cache.mat');
+                save(f, 'grid_cache_info', 'planimg', 'medium_masks', 'segmentation', 'bone_mask', 'pseudoCT');
+
+                p.state.planned_trans_t1_vox = cell2mat(arrayfun(input_t1, (1:n)', 'UniformOutput', false));
+                p.state.planned_focus_t1_vox = p.state.planned_trans_t1_vox + 50;
+                if ~isempty(idx), p.io.async_transducer_idx = idx; end
+                q = load_grid_cache_file(f, p);
+
+                if isequal(rows, 0)
+                    want = p.state.planned_trans_t1_vox;
+                else
+                    want = cell2mat(arrayfun(ras_plus, rows(:), 'UniformOutput', false));
+                end
+                tc.verifyEqual(q.state.planned_trans_t1_vox, want, name);
+                tc.verifyEqual(q.state.planned_focus_t1_vox, want + 50, name);
+            end
+        end
+
     end
 end
