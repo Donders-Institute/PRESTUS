@@ -80,6 +80,28 @@ The midline plane comes from `eeg_positions/Fiducials.csv`. It contains the nasi
 
 The straight path from a qualifying vertex to a target on the same side stays on that side up to the focus. The beam beyond the focus, and a focus wider than the target's distance from the midline, can still reach the other hemisphere; check the simulated pressure field.
 
+#### Electrode-Position Exclusion
+
+With `placement.plantus.avoid_electrodes` set, PRESTUS also excludes the skin around chosen electrode positions, for example the temporal sides of the head. A zone is the skin within `avoid_electrodes_radius_mm` (default 15 mm) of a listed position. PRESTUS erodes the area outside the zones by `transducer_radius` mm, with the erosion PlanTUS applies to its own mask, so no part of the transducer face covers a zone. With 15 mm zones and a 30 mm transducer radius, the transducer centre therefore stays at least about 45 mm along the scalp from each position. The excluded vertices are set to 0 in `avoidance_skin.func.gii` before the maps are masked, as for the hemisphere restriction. This gives the mask PlanTUS would build with the zones added before its own erosion, up to the accuracy of the surface distances PlanTUS computes for the erosion. The exclusion applies to every map, the composite score, the vertex summary and `plantus_metrics.mat` (field `electrode_ok`). A vertex placed directly (`placement.plantus.vertex`, or the Workbench pick) is refused when the transducer would cover a zone.
+
+```yaml
+placement:
+  plantus:
+    avoid_electrodes: [F7, FT7, T7, FT9, T9, F8, FT8, T8, FT10, T10]   # both temporal sides
+    avoid_electrodes_radius_mm: 15
+```
+
+The positions come from `m2m_sub-XXX/eeg_positions/<avoid_electrodes_cap>.csv`. charm warps every SimNIBS electrode cap from MNI space onto the subject's scalp, so the positions follow each head. The default cap, `EEG10-10_UI_Jurak_2007`, holds the 10-10 positions that SimNIBS built on the MNI template skin with the "unambiguously illustrated" (UI) 10-10 procedure of [Jurcak et al. 2007](https://doi.org/10.1016/j.neuroimage.2006.09.024). Names are matched case-insensitively. An unknown name stops the run and lists the names the cap holds.
+
+In a 10-10 name, the letters give the region underneath: Fp frontopolar, AF anterior frontal, F frontal, FT fronto-temporal, FC fronto-central, T temporal, C central, TP temporo-parietal, CP centro-parietal, P parietal, PO parieto-occipital, O occipital. The number gives the side: odd = left, even = right, z = midline. 1 and 2 lie next to the midline, and 7 and 8 on the side of the head. On the template, T8 lies about 4 cm above the right preauricular point (RPA), and FT8 and F8 lie at the same height, 3 and 6 cm further forward. 9 and 10 lie one ring lower, at the height of the preauricular points; T10 sits just in front of the ear.
+
+![10-10 positions of the SimNIBS cap EEG10-10_UI_Jurak_2007 on the MNI template: top view with the 7/8 and 9/10 rings, and right-side view with 15 mm zones around T8, FT8, F8, T10 and FT10](assets/figures/fig_EEG-10-10-positions_diagram.svg)
+
+The figure shows the `EEG10-10_UI_Jurak_2007` positions on the MNI template, with the temporal example above in red. The top view is an azimuthal projection about the vertical axis: the solid circle is the 7/8 ring, and the dashed circle the 9/10 ring, which lies lower on the head. The side view shows the right side with the 15 mm zone around each example position; the ear outline is schematic. `tests/docs/gen_doc_electrodes.py` draws it from the SimNIBS cap file. To keep the front of the temple free, drop F7 and F8; to exclude further back, add TP7, TP8, TP9 and TP10.
+
+??? note "References"
+    Jurcak, V., Tsuzuki, D. & Dan, I. 10/20, 10/10, and 10/5 systems revisited: their validity as relative head-surface-based positioning systems. *NeuroImage* **34**, 1600–1611 (2007). https://doi.org/10.1016/j.neuroimage.2006.09.024
+
 ### 4  Score Each Vertex
 
 PlanTUS scores every skin vertex on five metrics: 4a to 4d here, 4e below.
@@ -153,7 +175,7 @@ Warnings also go to the placement log. Evaluation failures never abort a placeme
 
 **`plantus_metrics.mat` and offline re-scoring**
 
-`plantus_metrics.mat` (`placement.plantus.save_metrics`, default `true`) is written to `<output_dir>/plantus_metrics.mat`. It holds skin coordinates, normals and faces, the target centre, `d_i`, `α_i`, `x_i`, `β_i`, `t_i` (`skull_thickness`), the avoidance mask, `hemisphere_ok` (1 on the side `hemisphere` allows; all 1 without it), the composite score, `best_vertex` (composite optimum), `selected_vertex` (vertex placed), `selection_mode` (`auto` headless, `gui` interactive, `manual` after `--do_only_trajectory`), `min_distance`, `max_distance`, `optimal_distance`, and the weights. Vertex indices and faces are 0-based. Each run deletes an existing `plantus_metrics.mat` first, even with `save_metrics: false`.
+`plantus_metrics.mat` (`placement.plantus.save_metrics`, default `true`) is written to `<output_dir>/plantus_metrics.mat`. It holds skin coordinates, normals and faces, the target centre, `d_i`, `α_i`, `x_i`, `β_i`, `t_i` (`skull_thickness`), the avoidance mask, `hemisphere_ok` (1 on the side `hemisphere` allows; all 1 without it), `electrode_ok` (0 where the transducer would cover an `avoid_electrodes` zone; all 1 without it), the composite score, `best_vertex` (composite optimum), `selected_vertex` (vertex placed), `selection_mode` (`auto` headless, `gui` interactive, `manual` after `--do_only_trajectory`), `min_distance`, `max_distance`, `optimal_distance`, and the weights. Vertex indices and faces are 0-based. Each run deletes an existing `plantus_metrics.mat` first, even with `save_metrics: false`.
 
 Use `compute_composite_score` in `plantus_common.py` to re-score under other weights without new ray casts. The evaluation runs `plantus_evaluation.py` on the metrics; to evaluate an existing metrics file, run `python functions/neuronav/plantus_evaluation.py <plantus_metrics.mat>`.
 

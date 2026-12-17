@@ -456,6 +456,11 @@ placement:
                               # 'target' = the target's side, 'left' | 'right' = that side (use these for
                               # targets near the midline). Plane from m2m eeg_positions/Fiducials.csv.
     hemisphere_margin_mm: 0   # Minimum distance of the transducer vertex from the midline plane [mm].
+    avoid_electrodes: []      # Electrode positions whose skin zones the transducer must not cover, e.g.
+                              # [F7, FT7, T7, FT9, T9, F8, FT8, T8, FT10, T10] for the temporal sides.
+                              # [] = off. Names from avoid_electrodes_cap (m2m eeg_positions/).
+    avoid_electrodes_radius_mm: 15  # Radius of the skin zone around each listed position [mm].
+    avoid_electrodes_cap: EEG10-10_UI_Jurak_2007  # SimNIBS cap the names refer to (file in m2m eeg_positions/).
     vertex: []                # 0-based skin vertex to place on the maps of an earlier run in the
                               # placement run folder, without recomputing them (set by the Nexus
                               # PlanTUS page). [] = compute the maps and place the optimum.

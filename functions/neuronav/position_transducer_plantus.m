@@ -91,6 +91,15 @@ function [trans_pos, focus_pos, trans_pos_ras, focus_pos_ras, target_ras] = ...
 %                             Also enforced for vertex and the Workbench pick.
 %   hemisphere_margin_mm    - Minimum distance of the transducer vertex from
 %                             the midline plane, on that side [mm] (default 0)
+%   avoid_electrodes        - Electrode positions whose skin zones the
+%                             transducer must not cover, e.g. {'F7','T7','T8'}
+%                             (default {} = off). Positions from
+%                             m2m_sub-XXX/eeg_positions/<avoid_electrodes_cap>.csv.
+%                             Also enforced for vertex and the Workbench pick.
+%   avoid_electrodes_radius_mm - Radius of the zone around each position [mm]
+%                             (default 15)
+%   avoid_electrodes_cap    - SimNIBS cap the names refer to (default
+%                             'EEG10-10_UI_Jurak_2007')
 %   connectome_wb_path      - Path to Connectome Workbench bin/ (default '')
 %   save_metrics            - Write per-vertex criteria, composite score and
 %                             selected vertex to <work_dir>/plantus_metrics.mat
@@ -474,6 +483,24 @@ function tx_yaml = build_plantus_yaml(parameters, focal_dist_list, flhm_list, ta
     end
     hemisphere_margin = get_weight(pt, 'hemisphere_margin_mm', 0);
 
+    % Electrode positions whose skin zones the transducer must not cover
+    % ({} = off); names are checked against the cap by
+    % plantus_common.select_electrodes
+    avoid_electrodes = {};
+    if isfield(pt, 'avoid_electrodes') && ~isempty(pt.avoid_electrodes)
+        names = pt.avoid_electrodes;
+        if ischar(names) || (isstring(names) && isscalar(names))
+            names = split(string(names), {',', ';'});   % 'F7, FT7, T7'
+        end
+        names = strtrim(cellstr(string(names(:)')));
+        avoid_electrodes = names(~cellfun(@isempty, names));
+    end
+    avoid_radius = get_weight(pt, 'avoid_electrodes_radius_mm', 15);
+    avoid_cap = 'EEG10-10_UI_Jurak_2007';
+    if isfield(pt, 'avoid_electrodes_cap') && ~isempty(pt.avoid_electrodes_cap)
+        avoid_cap = char(strtrim(string(pt.avoid_electrodes_cap)));
+    end
+
     save_metrics = true;
     if isfield(pt, 'save_metrics') && ~isempty(pt.save_metrics)
         save_metrics = logical(pt.save_metrics);
@@ -533,6 +560,9 @@ function tx_yaml = build_plantus_yaml(parameters, focal_dist_list, flhm_list, ta
         'skin_smoothing_iterations',       skin_smoothing, ...
         'hemisphere',                      hemisphere, ...
         'hemisphere_margin_mm',            hemisphere_margin, ...
+        'avoid_electrodes',                {avoid_electrodes}, ...
+        'avoid_electrodes_radius_mm',      avoid_radius, ...
+        'avoid_electrodes_cap',            avoid_cap, ...
         'weight_skin_target_distances',    weights.skin_target_distances, ...
         'weight_skin_target_angles',       weights.skin_target_angles, ...
         'weight_skin_target_intersections',weights.skin_target_intersections, ...
@@ -576,6 +606,15 @@ function write_yaml(fname, s)
             fprintf(fid, '%s: %s\n', k, mat2str(v));
         elseif ischar(v) || isstring(v)
             fprintf(fid, '%s: "%s"\n', k, char(v));
+        elseif iscell(v)
+            % Cell array of names → YAML inline list of quoted strings
+            % (before the scalar branch: a 1×1 cell is scalar)
+            if isempty(v)
+                fprintf(fid, '%s: []\n', k);
+            else
+                items = cellfun(@(x) ['"' char(x) '"'], v(:)', 'UniformOutput', false);
+                fprintf(fid, '%s: [%s]\n', k, strjoin(items, ', '));
+            end
         elseif isscalar(v) && ~endsWith(k, '_list')
             fprintf(fid, '%s: %g\n', k, v);
         else

@@ -217,7 +217,8 @@ def main():
     if best_vertex is None:
         log("Note: no vertex is eligible under the composite score "
             "(avoidance mask / distance range); any clicked vertex can still be placed"
-            + (" on the side placement.plantus.hemisphere allows." if s["hemisphere"] else "."))
+            + (" outside the PRESTUS restrictions (hemisphere, avoid_electrodes)."
+               if s["hemisphere"] or s["avoid_electrodes"] else "."))
     else:
         log(f"Composite-score optimum (headless choice): vertex {best_vertex} "
             f"(score = {score[best_vertex]:.4f})")
@@ -271,15 +272,20 @@ def main():
             lines.append(f"Composite optimum     vertex {best_vertex}")
         return lines
 
-    def side_error(vertex):
-        """Refusal message if vertex breaks placement.plantus.hemisphere, else None."""
+    def placement_error(vertex):
+        """Refusal message if vertex breaks placement.plantus.hemisphere or
+        placement.plantus.avoid_electrodes, else None."""
         if s["hemisphere"] and m["hemisphere_ok"][vertex] == 0:
             return (f"Vertex {vertex} lies on the wrong side of the midline "
                     f"(placement.plantus.hemisphere = '{s['hemisphere']}'); not placed.")
+        if s["avoid_electrodes"] and m["electrode_ok"][vertex] == 0:
+            return (f"Vertex {vertex} is excluded: " + pc.electrode_refusal(
+                m["skin_coordinates"][vertex], os.path.dirname(mesh_path), s)
+                + "; not placed.")
         return None
 
     def place(vertex):
-        refusal = side_error(vertex)
+        refusal = placement_error(vertex)
         if refusal:
             print(refusal + " Click another vertex.")
             return None
@@ -382,14 +388,14 @@ def main():
         if selection == "prompt":
             break
         if selection == "last_click":
-            if side_error(last):
-                sys.exit("[prestus_plantus_gui_launcher] " + side_error(last))
+            if placement_error(last):
+                sys.exit("[prestus_plantus_gui_launcher] " + placement_error(last))
             open_viewer(place(last))
             break
 
         # review: place, show the transducer, ask
-        if side_error(last):
-            print(side_error(last) + " Reopening wb_view: click another vertex.")
+        if placement_error(last):
+            print(placement_error(last) + " Reopening wb_view: click another vertex.")
             last = None
             continue
         placement_scene = place(last)

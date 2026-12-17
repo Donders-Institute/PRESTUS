@@ -289,6 +289,8 @@ fields:
   placement.plantus.skin_smoothing_iterations: {kind: int, min: 0}
   placement.plantus.hemisphere: {choices: ['', target, left, right]}
   placement.plantus.hemisphere_margin_mm: {visible_if: {key: placement.plantus.hemisphere, in: [target, left, right]}}
+  placement.plantus.avoid_electrodes: {kind: strlist}
+  placement.plantus.avoid_electrodes_cap: {kind: str}
 
   # ── Grid ─────────────────────────────────────────────────────────────
   grid.resolution_mm: {unit: mm}
@@ -1204,6 +1206,9 @@ display:
   placement.plantus.skin_smoothing_iterations: {label: Skin smoothing passes, advanced: true}
   placement.plantus.hemisphere: {label: Transducer hemisphere, help: "Keep the transducer on one side of the midline (plane from the SimNIBS fiducials). 'Target side' stops for targets within 3 mm of the midline: name the side there."}
   placement.plantus.hemisphere_margin_mm: {label: Min. distance from midline, advanced: true}
+  placement.plantus.avoid_electrodes: {label: Electrode positions to avoid, help: "EEG positions whose skin zones the transducer must not cover, e.g. F7, FT7, T7, FT9, T9 (left temporal side). Names from the cap below. Empty: no exclusion."}
+  placement.plantus.avoid_electrodes_radius_mm: {label: Zone radius around each electrode, advanced: true, help: "Radius of the excluded skin zone around each listed position. The transducer face stays outside it."}
+  placement.plantus.avoid_electrodes_cap: {label: Electrode cap, advanced: true, help: "SimNIBS cap in m2m eeg_positions/: EEG10-10_UI_Jurak_2007, EEG10-10_Cutini_2011, EEG10-10_Neuroelectrics, EEG10-20_Okamoto_2004, EEG10-20_extended_SPM12, or easycap_BC_TMS64_X21."}
   placement.heuristic.candidate: {label: Chosen candidate, advanced: true, help: "Set on the Heuristic page (Place here): this candidate (idx in tpars_sub-XXX_<target>.csv) is placed as it is, instead of the heuristic's criteria. [] lets the heuristic choose."}
   placement.plantus.vertex: {label: Chosen skin vertex, advanced: true, help: "Set on the PlanTUS page (Place here): this vertex of the earlier run's maps is placed without recomputing them. [] computes the maps and places the optimum."}
   placement.plantus.weight_*: {advanced: true}

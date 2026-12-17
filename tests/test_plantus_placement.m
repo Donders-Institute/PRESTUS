@@ -500,11 +500,48 @@ classdef (SharedTestFixtures = {prestus_paths}) test_plantus_placement < matlab.
             contents = fileread(yaml_echo);
             required_keys = {'min_distance', 'max_distance', 'transducer_diameter', ...
                              'focal_distance_list', 'flhm_list', 'plane_offset', ...
-                             'save_metrics', 'hemisphere', 'hemisphere_margin_mm'};
+                             'save_metrics', 'hemisphere', 'hemisphere_margin_mm', ...
+                             'avoid_electrodes', 'avoid_electrodes_radius_mm', ...
+                             'avoid_electrodes_cap'};
             for i = 1:numel(required_keys)
                 tc.verifySubstring(contents, required_keys{i}, ...
                     sprintf('PlanTUS YAML must contain key: %s', required_keys{i}));
             end
+        end
+
+        function test_avoid_electrodes_written_as_yaml_list(tc)
+            % A cell array of names (what the config loader returns for a
+            % YAML list) must reach PlanTUS as a YAML list of strings.
+
+            python_bin = find_system_python();
+            tc.assumeNotEmpty(python_bin, 'No Python 3 found; skipping.');
+
+            p      = make_plantus_parameters(tc.TmpDir);
+            t1_hdr = write_synthetic_t1(tc.TmpDir, p);
+            write_fake_mesh(tc.TmpDir, p);
+
+            script_dir    = fullfile(tc.TmpDir, 'yaml_list_plantus');
+            make_fake_plantus_install(script_dir);
+            launcher_path = fullfile(tc.TmpDir, 'yaml_list_launcher.py');
+            write_python_launcher(launcher_path, 'check_yaml');
+
+            p.placement.plantus.script_path      = script_dir;
+            p.placement.plantus.env_path = make_fake_simnibs_env(tc.TmpDir, python_bin);
+            p.placement.plantus.launcher_py_override = launcher_path;
+            p.transducer(1).focus_pos            = [100, 100, 130];
+            p.placement.plantus.mni_target_mm    = [];
+            p.placement.plantus.avoid_electrodes = {'F7', 'T8'};
+            p.placement.plantus.avoid_electrodes_radius_mm = 20;
+
+            [~, ~, ~, ~] = position_transducer_plantus(p, t1_hdr);
+
+            yaml_echo = fullfile(placement_run_dir(p, 'plantus'), 'yaml_fields.txt');
+            tc.assumeTrue(isfile(yaml_echo), ...
+                'check_yaml wrapper did not produce yaml_fields.txt; skipping.');
+            contents = fileread(yaml_echo);
+            tc.verifySubstring(contents, 'avoid_electrodes=["F7", "T8"]');
+            tc.verifySubstring(contents, 'avoid_electrodes_radius_mm=20');
+            tc.verifySubstring(contents, 'avoid_electrodes_cap="EEG10-10_UI_Jurak_2007"');
         end
 
         function test_target_mask_is_sphere_in_t1_space(tc)
@@ -680,8 +717,8 @@ function write_python_launcher(launcher_path, mode)
 %                  work_dir (inferred from the mask path arg), then exits 0.
 %   'failing'    — Exits non-zero immediately.
 %   'silent'     — Exits 0 without writing any output files.
-%   'check_yaml' — Parses the YAML config arg and echoes its keys to a
-%                  sidecar file, then also writes the Localite mat.
+%   'check_yaml' — Parses the YAML config arg and echoes key=value (JSON)
+%                  lines to a sidecar file, then also writes the Localite mat.
 %   'argv'       — Writes its options (argv after the four paths) to
 %                  argv.txt, then also writes the Localite mat.
 %
@@ -733,7 +770,7 @@ function write_python_launcher(launcher_path, mode)
 
         case 'check_yaml'
             lines = { ...
-                'import sys, os, numpy as np', ...
+                'import sys, os, json, numpy as np', ...
                 'try:', ...
                 '    import scipy.io as sio', ...
                 '    import yaml', ...
@@ -745,7 +782,7 @@ function write_python_launcher(launcher_path, mode)
                 '    cfg = yaml.safe_load(fh)', ...
                 'echo_path = os.path.join(work_dir, "yaml_fields.txt")', ...
                 'with open(echo_path, "w") as fh:', ...
-                '    fh.write("\n".join(cfg.keys()))', ...
+                '    fh.write("\n".join(k + "=" + json.dumps(v, default=str) for k, v in cfg.items()))', ...
                 mat_write_snippet, ...
             };
 
