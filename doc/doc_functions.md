@@ -352,6 +352,7 @@ On this page:
 | `r_quote_string`                        | Escape a string for safe embedding in a generated R string literal. |
 | `read_ini_file`                         | Parse an INI file into a MATLAB struct |
 | `read_sidecar`                          | Read a stage-output JSON sidecar |
+| `record_planned_t1_positions`           | Keep the placed positions as T1 voxels before the grid stage |
 | `resolve_chained_overwrite`             | Map io.overwrite_files onto the stages of a chained pipeline (async, multi-ISPPA, uncertainty) |
 | `resolve_io_dirs`                       | Fill missing io path fields from path.sim + subject_id |
 | `resolve_jwave_pml_size`                | Resolve grid.pml_size 'auto' to a wavelength-based scalar PML thickness for jwave |

@@ -200,8 +200,7 @@ function [parameters] = prestus_pipeline(parameters, options, legacy_options)
     % Planned positions in T1 voxels, kept for the targeting analysis: the
     % grid stage replaces transducer(i).trans_pos/focus_pos with grid indices.
     % For a non-RAS+ T1, GRID_TISSUE_SETUP re-records them in the reoriented grid.
-    parameters.state.planned_trans_t1_vox = planned_positions(parameters, 'trans_pos');
-    parameters.state.planned_focus_t1_vox = planned_positions(parameters, 'focus_pos');
+    parameters = record_planned_t1_positions(parameters);
 
     % ====================================================================
     %% STAGE 3 — GRID SETUP & HEAD PREPROCESSING
@@ -726,22 +725,6 @@ function s = failed_stage()
         end
     catch
         % Called while reporting another error: it must not replace that error.
-    end
-end
-
-function pos = planned_positions(parameters, field)
-% [N×3] transducer(i).<field> for all transducers; [] when any is unset.
-    pos = [];
-    if ~isfield(parameters, 'transducer') || ~isfield(parameters.transducer, field)
-        return
-    end
-    for ti = 1:numel(parameters.transducer)
-        v = parameters.transducer(ti).(field);
-        if ~isnumeric(v) || numel(v) ~= 3
-            pos = [];
-            return
-        end
-        pos(ti, :) = double(v(:)'); %#ok<AGROW>
     end
 end
 

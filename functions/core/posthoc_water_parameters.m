@@ -6,7 +6,8 @@ function water_parameters = posthoc_water_parameters(parameters, it_water)
 % simulation.medium 'water' on the run's grid, without heating and without a
 % further post-hoc water run. Everything else, including acoustic_backend and
 % thermal_backend, is inherited, so a BabelBrain run re-enters as a BabelBrain
-% water-only run (babelbrain_wrapper --water_only).
+% water-only run (babelbrain_wrapper --water_only). The placement stage is
+% skipped: the positions are already indices of the run's grid.
 %
 % Use as:
 %   water_parameters = posthoc_water_parameters(parameters, it_water)
@@ -29,6 +30,13 @@ function water_parameters = posthoc_water_parameters(parameters, it_water)
     water_parameters.simulation.debug               = 0;
     water_parameters.grid.default_dims              = water_parameters.grid.dims;
     water_parameters.io.log_file                    = '';
+    % trans_pos/focus_pos are already indices of this grid (GRID_TRANSDUCER_LOCATION).
+    % Placing again would read them as T1 voxels or replace them with the
+    % placement's T1 positions, and would overwrite the run's placement JSON.
+    water_parameters.modules.run_transducer_placement = 0;
+    if isfield(water_parameters, 'placement') && isfield(water_parameters.placement, 'manual')
+        water_parameters.placement.manual.coordinate_space = 'voxel';
+    end
     % Water runs have their own HPC limits (hpc.posthoc_water_*)
     water_parameters.hpc.timelimit    = posthoc_water_limit(parameters, 'timelimit',   '05:00:00');
     water_parameters.hpc.memorylimit  = posthoc_water_limit(parameters, 'memorylimit', 40);
