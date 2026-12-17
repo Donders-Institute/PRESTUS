@@ -237,6 +237,7 @@ Results from v0.6.x change if your runs used any of the following. Fixes to feat
     - Head model: `smooth_img` box smoothing with a kernel below one voxel no longer fails, and anisotropic 2D box kernels keep the image size; `segmentation_run` no longer forces `charm --forcerun` when `path.seg` has no trailing separator
     - Uncertainty: the cleanup after the uncertainty report keeps the heating results (`heating_res`) and removes only the preprocessing caches
     - Uncertainty: the preprocessing stage, its cleanup, and the report use the base `io.output_affix`, so uncertainty runs with different affixes in one output folder no longer share or skip each other's head and grid caches
+    - HPC: async multi-transducer and multi-ISPPA jobs are submitted to the configured `hpc.partition`; they went to the `gpu` partition whenever no per-stage partition option was set
     - Thermal: the heating video works for runs with more than one transducer
     - Thermal: heating runs on 2D Cartesian grids; the thermal summary and the transducer mask of the thermal analysis no longer assume 3-D
     - Thermal: long protocols on large grids no longer run out of memory; the focal-plane time courses keep every k-th step within `thermal.max_focal_plane_gb` (default 2 GB; `HEAT.planetime`)

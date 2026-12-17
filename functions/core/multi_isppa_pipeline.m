@@ -457,9 +457,11 @@ function p = apply_memorylimit(p, limit)
 end
 
 function p = apply_partition(p, partition)
+% A stage option (options.<stage>_partition) overrides hpc.partition; without
+% one the stage keeps the configured partition. (Removing it sent every stage
+% to HPC_SUBMIT_JOB's fallback 'gpu' partition, since each stage of a GPU
+% config requests a GPU.)
     if ~isempty(partition)
         p.hpc.partition = partition;
-    elseif isfield(p.hpc, 'partition')
-        p.hpc = rmfield(p.hpc, 'partition');
     end
 end
