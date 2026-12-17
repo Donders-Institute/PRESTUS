@@ -4,9 +4,10 @@ function cleanup_uncertainty_intermediates(parameters)
 %   Called by uncertainty_pipeline (MATLAB platform) and by prestus_pipeline
 %   (uncertainty report stage) when io.save_matrices is 0.
 %
-%   Files removed:
-%     cache/sub-<id>_<medium>_rotated_scaled.mat
-%     cache/sub-<id>_<medium>_cropped_smoothed.mat
+%   Files removed (<affix>: io.preproc_affix, else io.output_affix, as
+%   Stage 1 wrote them; see HEAD_CACHE_FILENAME):
+%     cache/sub-<id>_<medium>_rotated_scaled<affix>.mat
+%     cache/sub-<id>_<medium>_cropped_smoothed<affix>.mat
 %
 %   Heating results (cache/*_heating_res*.mat) are kept: later analyses
 %   read them.
@@ -29,8 +30,10 @@ end
     cache_dir = fullfile(get_output_dir(parameters), 'cache');
 
     % Preprocessing cache intermediates
-    delete_if_exists(fullfile(cache_dir, sprintf('%s_%s_rotated_scaled.mat', subj, medium)));
-    delete_if_exists(fullfile(cache_dir, sprintf('%s_%s_cropped_smoothed.mat', subj, medium)));
+    head_cache = head_cache_filename(parameters, cache_dir);
+    delete_if_exists(strrep(head_cache, [subj '_' medium '_cropped_smoothed'], ...
+                                        [subj '_' medium '_rotated_scaled']));
+    delete_if_exists(head_cache);
 end
 
 function delete_if_exists(f)

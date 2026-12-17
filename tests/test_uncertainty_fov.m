@@ -152,7 +152,7 @@ classdef (SharedTestFixtures = {prestus_paths}, TestTags = {'unit'}) test_uncert
                 tc.verifyEqual(get_field(ref.p, {'medium_properties'}, []), ...
                     get_field(jobs{2}.p, {'medium_properties'}, []), 'the reference uses the default medium');
                 tc.verifyEqual(logical(ref.p.modules.run_heating_sims), true);
-                tc.verifyEqual(ref.p.io.preproc_affix, '', 'reference reuses the stage-1 head/grid');
+                tc.verifyEqual(ref.p.io.preproc_affix, p.io.output_affix, 'reference reuses the stage-1 head/grid');
                 tc.verifyEqual(ref.p.io.medium_affix, ref.p.io.output_affix);
                 rep = jobs{8};
                 tc.verifyEqual(rep.p.modules.uncertainty_report, 1);

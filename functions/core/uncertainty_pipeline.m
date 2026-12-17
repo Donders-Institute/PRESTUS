@@ -61,8 +61,9 @@ function jobs = uncertainty_pipeline(parameters, options)
 %
 % Input:
 %   parameters - base PRESTUS config; must have subject_id, simulation.medium,
-%                path.sim, and transducer/grid settings;
-%                do NOT set io.output_affix — this function manages it
+%                path.sim, and transducer/grid settings; io.output_affix
+%                (optional) names Stage 1 and the report, and each variant
+%                adds its descriptor to it
 %   options    - pipeline knobs (optional, default: struct()):
 %                .affixes             — struct with one field per variant name
 %                                       (default, temp_high, temp_low, trans_high,
@@ -106,18 +107,20 @@ end
 
 variants = uncertainty_variants();
 reject_legacy_options(options);
+% The base io.output_affix names Stage 1 (the shared head/grid caches) and is
+% where every variant, sequential run and report looks for them, so runs with
+% different affixes in one output folder keep their own preprocessing.
+options.base_affix = '';
+if isfield(parameters, 'io') && isfield(parameters.io, 'output_affix') && ...
+        ~isempty(parameters.io.output_affix)
+    options.base_affix = char(parameters.io.output_affix);
+end
 if ~isfield(options, 'affixes')
-    % If the caller has already set io.output_affix on the base parameters,
-    % use it as the default variant's affix so existing naming is preserved.
-    % The other variants' descriptors are always appended on top of that base.
-    base_affix = '';
-    if isfield(parameters, 'io') && isfield(parameters.io, 'output_affix') && ...
-            ~isempty(parameters.io.output_affix)
-        base_affix = parameters.io.output_affix;
-    end
+    % The default variant keeps the base affix, so existing naming is
+    % preserved; the other variants' descriptors are appended to it.
     options.affixes = struct();
     for v = 1:numel(variants)
-        options.affixes.(variants(v).name) = [base_affix variants(v).desc];
+        options.affixes.(variants(v).name) = [options.base_affix variants(v).desc];
     end
 end
 % Variant media: the shipped ITRUSST bounds with the study's edits
@@ -153,9 +156,10 @@ if ~isfield(options, 'report_memorylimit'); options.report_memorylimit  = []; en
 %
 %   io.output_affix     Variant-specific suffix (managed via options.affixes).
 %                       The base value is absorbed into options.affixes.default
-%                       above so it is not silently discarded.
+%                       above so it is not silently discarded; Stage 1 and the
+%                       report keep the base value (options.base_affix).
 %
-%   io.preproc_affix    Set to '' for simulation variants so that head-
+%   io.preproc_affix    The base affix for simulation variants so that head-
 %                       preprocessing file lookups (reoriented/scaled data,
 %                       cropped/smoothed skull) point at the stage-1 cache
 %                       rather than looking for per-variant files that do not
@@ -247,7 +251,7 @@ end
 ow = resolve_chained_overwrite(parameters);
 jobs = struct('all', []);
 
-p_stage1   = make_stage1_params(parameters, ow);
+p_stage1   = make_stage1_params(parameters, ow, options.base_affix);
 
 % Partial-FOV mode: whole grid for the default, partial FOV for the bounds
 % and for one repeat of the default medium (the mismatch reference).
@@ -261,7 +265,7 @@ end
 n_var      = numel(variants);
 p_variants = cell(1, n_var);
 for v = 1:n_var
-    p_variants{v} = make_sim_params(parameters, options.affixes.(variants(v).name), ...
+    p_variants{v} = make_sim_params(parameters, options.affixes.(variants(v).name), options.base_affix, ...
                         variant_medium_layer(variants(v).name, options), ...
                         variants(v).heating, ow);
     if fov_partial
@@ -280,7 +284,7 @@ if fov_partial
     else
         fov_affix = [options.affixes.default '_desc-defaultfov'];
     end
-    p_fovref = set_acoustic_fov(make_sim_params(parameters, fov_affix, [], true, ow), 'partial');
+    p_fovref = set_acoustic_fov(make_sim_params(parameters, fov_affix, options.base_affix, [], true, ow), 'partial');
     fprintf(['Partial-FOV mode: default on the whole grid; bound variants and a repeat of the ' ...
              'default medium (%s) in the partial acoustic FOV.\n\n'], fov_affix);
     warning('uncertainty_pipeline:fovExperimental', ...
@@ -442,12 +446,11 @@ switch platform
 
         % ── Stage 1 ──────────────────────────────────────────────────────
         % Skip if the head preprocessing cache already exists.
-        % Sentinel: cache/sub-NNN_<medium>_cropped_smoothed.mat
-        % (written by preproc_head with preproc_affix = '').
+        % Sentinel: cache/sub-NNN_<medium>_cropped_smoothed<base affix>.mat
+        % (written by preproc_head in Stage 1).
         % When skipped, stages 2–6 are submitted without an afterok
         % dependency so they can start immediately.
-        preproc_sentinel = fullfile(output_dir, 'cache', ...
-            sprintf('sub-%03d_%s_cropped_smoothed.mat', subject_id, medium));
+        preproc_sentinel = head_cache_filename(p_stage1, fullfile(output_dir, 'cache'));
         p_stage1.hpc.timelimit = options.stage1_timelimit;
         p_stage1.hpc.job_name  = sprintf('PRESTUS-%su1-preproc_%s', run_prefix, subj);
         p_stage1               = apply_memorylimit(p_stage1, options.stage1_memorylimit);
@@ -625,7 +628,7 @@ function seq_run_params = run_sequential_matlab(base_parameters, options, run_in
             prior_affix = prior_affixes.(vname);
             med_lyr     = variant_medium_layer(vname, options);
 
-            p_v = make_sim_params(seq_p_base, cur_affix, med_lyr, variants(vi).heating, ow);
+            p_v = make_sim_params(seq_p_base, cur_affix, options.base_affix, med_lyr, variants(vi).heating, ow);
             if variants(vi).heating
                 p_v = wire_thermal_handoff(p_v, nii_dir, prior_affix, subject_id, medium);
             end
@@ -702,7 +705,7 @@ function [all_ids, prior_job_id_report] = submit_sequential_hpc( ...
             cur_affix   = seq_aff.(vname);
             med_lyr     = variant_medium_layer(vname, options);
 
-            p_v = make_sim_params(seq_p_base, cur_affix, med_lyr, variants(vi).heating, ow);
+            p_v = make_sim_params(seq_p_base, cur_affix, options.base_affix, med_lyr, variants(vi).heating, ow);
             if variants(vi).heating
                 p_v = wire_thermal_handoff(p_v, nii_dir, prior_affixes.(vname), subject_id, medium);
             end
@@ -972,8 +975,7 @@ function submitted_ids = submit_nested_hpc(parameters, options, nested, platform
     subj = sprintf('sub-%03d', parameters.subject_id);
     job_id_stage1 = [];
     if strcmp(nested, 'multi_isppa')
-        preproc_sentinel = fullfile(get_output_dir(parameters), 'cache', ...
-            sprintf('sub-%03d_%s_cropped_smoothed.mat', parameters.subject_id, parameters.simulation.medium));
+        preproc_sentinel = head_cache_filename(p_stage1, fullfile(get_output_dir(parameters), 'cache'));
         if isfile(preproc_sentinel) && ~ow.rerun_intermediates
             fprintf('[Stage 1] Preprocessing cache exists — skipping submission.\n');
         else
@@ -1030,7 +1032,7 @@ function submitted_ids = submit_nested_hpc(parameters, options, nested, platform
     end
 end
 
-function p = make_stage1_params(base, ow)
+function p = make_stage1_params(base, ow, base_affix)
 % Stage 1: preprocessing and source setup only — no simulation.
 %
 % Produces the shared head-preprocessing cache used by all simulation
@@ -1047,7 +1049,7 @@ function p = make_stage1_params(base, ow)
     p.modules.run_thermal_analysis     = 0;
     p.modules.run_posthoc_water_sims   = 0;
     p.modules.generate_report          = 0;
-    p.io.output_affix                  = '';
+    p.io.output_affix                  = base_affix;   % names the shared caches
     p.io.overwrite_files               = ow.intermediates;
     p.io.overwrite_simnibs             = 0;
     p.io.save_source_matrices          = 0;   % source is recomputed per variant; no need to cache here
@@ -1057,7 +1059,7 @@ function p = make_stage1_params(base, ow)
     p                                  = strip_gpu_requirements(p);
 end
 
-function p = make_sim_params(base, affix, medium_layer, heating, ow)
+function p = make_sim_params(base, affix, preproc_affix, medium_layer, heating, ow)
 % Stages 2–6: acoustic simulation, plus thermal when heating is true and the
 % base config runs it (heating = false for the acoustic-only Trans variants).
 %
@@ -1099,8 +1101,8 @@ function p = make_sim_params(base, affix, medium_layer, heating, ow)
     p.modules.run_water_baseline       = 'auto';
     p.modules.generate_report          = 1;
     p.io.output_affix                  = affix;
-    % Stage 1 wrote the head/grid caches with affix ''; point lookups at them.
-    p.io.preproc_affix                 = '';
+    % Stage 1 wrote the head/grid caches with the base affix; point lookups at them.
+    p.io.preproc_affix                 = preproc_affix;
     % The medium is variant-specific: keep each variant's medium cache apart.
     p.io.medium_affix                  = affix;
     p.io.overwrite_files               = ow.outputs;
@@ -1136,7 +1138,7 @@ function p = make_report_params(base, affixes, log_files, ow, options)
     p.modules.run_water_baseline     = 0;
     p.modules.generate_report        = 0;
     p.modules.uncertainty_report     = 1;
-    p.io.output_affix                = '';
+    p.io.output_affix                = options.base_affix;   % Stage-1 caches of this run
     p.io.log_file                    = log_files.report;
     p.io.overwrite_files             = ow.outputs;
     p.io.reuse_upstream_caches       = {'head', 'grid', 'medium'};

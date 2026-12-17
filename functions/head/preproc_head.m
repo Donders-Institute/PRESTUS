@@ -199,9 +199,7 @@ function [medium_masks, segmentation_crop, bone_mask_crop, pseudoCT_crop, trans_
              'reproduces per-placement preprocessing exactly.'], grid_mode);
     end
     if use_shared
-        filename_cropped_smoothed_skull_data = fullfile(parameters.io.dir_cache, ...
-            sprintf('sub-%03d_%s_cropped_smoothed%s.mat', ...
-            parameters.subject_id, parameters.simulation.medium, preproc_affix));
+        filename_cropped_smoothed_skull_data = head_cache_filename(parameters);
         if ~reuse_upstream_cache(filename_cropped_smoothed_skull_data, parameters, 'head') && ...
                 confirm_overwriting(filename_cropped_smoothed_skull_data, parameters)
             seg_qc('begin', parameters);   % postprocessing records for the segmentation report
@@ -357,9 +355,7 @@ function [medium_masks, segmentation_crop, bone_mask_crop, pseudoCT_crop, trans_
         % are only needed as inputs to the smoothing/cropping step (file 2).
         % Once file 2 exists they are never used again, so we omit them from
         % the checkpoint to save disk space.
-        filename_cropped_smoothed_skull_data_check = fullfile(parameters.io.dir_cache, ...
-            sprintf('sub-%03d_%s_cropped_smoothed%s.mat',...
-            parameters.subject_id, parameters.simulation.medium, preproc_affix));
+        filename_cropped_smoothed_skull_data_check = head_cache_filename(parameters);
         if ~isfile(filename_cropped_smoothed_skull_data_check)
             % File 2 does not yet exist — include volumes so the next block
             % can load them if this session is interrupted and restarted.
@@ -386,9 +382,7 @@ function [medium_masks, segmentation_crop, bone_mask_crop, pseudoCT_crop, trans_
         fprintf('[preproc_head] %s\n', 'Skipping reorientation; the file already exists. Loading it instead.');
         % Only load the large volumes if file 2 does not yet exist —
         % they are only needed as inputs to the smoothing/cropping step.
-        filename_cropped_smoothed_skull_data_check = fullfile(parameters.io.dir_cache, ...
-            sprintf('sub-%03d_%s_cropped_smoothed%s.mat',...
-            parameters.subject_id, parameters.simulation.medium, preproc_affix));
+        filename_cropped_smoothed_skull_data_check = head_cache_filename(parameters);
         cropped_exists = isfile(filename_cropped_smoothed_skull_data_check);
         if ~cropped_exists
             load(filename_reoriented_scaled_data);   % includes volumes + matrices
@@ -450,9 +444,7 @@ function [medium_masks, segmentation_crop, bone_mask_crop, pseudoCT_crop, trans_
     fprintf('[preproc_head] %s\n', 'Creating layered medium by smoothing and cropping the head segmentation...')
 
     % Defines output file location and name
-    filename_cropped_smoothed_skull_data = fullfile(parameters.io.dir_cache, ...
-        sprintf('sub-%03d_%s_cropped_smoothed%s.mat',...
-        parameters.subject_id, parameters.simulation.medium, preproc_affix));
+    filename_cropped_smoothed_skull_data = head_cache_filename(parameters);
     
    if ~reuse_upstream_cache(filename_cropped_smoothed_skull_data, parameters, 'head') && ...
             confirm_overwriting(filename_cropped_smoothed_skull_data, parameters)

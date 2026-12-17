@@ -60,6 +60,7 @@ classdef (SharedTestFixtures = {prestus_paths}, TestTags = {'unit'}) test_uncert
             s1 = find_jobs(jobs, 'u1-preproc');
             tc.verifyNumElements(s1, 1);
             tc.verifyTrue(all(isnan(s1{1}.targets{1})), 'stage 1 must not carry the sweep');
+            tc.verifyEqual(s1{1}.output_affix, base, 'stage 1 caches carry the base affix');
 
             all_variant_ids = s1{1}.id;
             for v = 1:numel(name)
@@ -67,14 +68,14 @@ classdef (SharedTestFixtures = {prestus_paths}, TestTags = {'unit'}) test_uncert
                 tc.verifyNumElements(ac, 1);
                 tc.verifyEqual(ac{1}.depend, s1{1}.id, 'acoustic waits for stage 1');
                 tc.verifyEqual(ac{1}.output_affix, variants{v});
-                tc.verifyEqual(ac{1}.preproc_affix, '', 'acoustic reuses the stage-1 head/grid');
+                tc.verifyEqual(ac{1}.preproc_affix, base, 'acoustic reuses the stage-1 head/grid');
                 tc.verifyEqual(ac{1}.medium_affix, variants{v}, 'medium cache is per variant');
 
                 th = find_jobs(jobs, sprintf('u%d-%s-mi', v + 1, name{v}), 'thermal');
                 tc.verifyNumElements(th, 2);
                 for k = 1:2
                     tc.verifyEqual(th{k}.depend, ac{1}.id);
-                    tc.verifyEqual(th{k}.preproc_affix, '');
+                    tc.verifyEqual(th{k}.preproc_affix, base);
                     tc.verifyEqual(th{k}.medium_affix, variants{v});
                     tc.verifyTrue(isscalar(th{k}.targets{1}));
                     tc.verifyEqual(logical(th{k}.modules.run_heating_sims), heating(v), ...
@@ -292,7 +293,41 @@ classdef (SharedTestFixtures = {prestus_paths}, TestTags = {'unit'}) test_uncert
             tc.verifyNumElements(r, 1);
             tc.verifyEqual(r{1}.report_suffix, p.io.output_affix, ...
                 'report named after the base affix');
+            tc.verifyEqual(r{1}.output_affix, p.io.output_affix, ...
+                'report reads the stage-1 caches of its own run');
+            s1 = find_jobs(jobs, 'u1-preproc');
+            tc.verifyEqual(s1{1}.output_affix, p.io.output_affix);
+            for k = 2:6
+                tc.verifyEqual(jobs{k}.preproc_affix, p.io.output_affix, jobs{k}.name);
+            end
             tc.verifyEqual(r{1}.modules.run_grid_setup, p.modules.run_grid_setup);
+        end
+
+        function twoAffixesKeepTheirOwnStage1(tc)
+            % A run with another affix in the same output folder must not take
+            % the first run's head/grid caches as its own.
+            p = base_parameters(tc.TmpDir, 'slurm');
+            p.io.output_affix = '_A';
+            cache_dir = fullfile(get_output_dir(p), 'cache');
+            mkdir(cache_dir);
+            fclose(fopen(fullfile(cache_dir, sprintf('sub-%03d_%s_cropped_smoothed_A.mat', ...
+                p.subject_id, p.simulation.medium)), 'w'));
+
+            p.io.output_affix = '_B';
+            uncertainty_pipeline(p);
+            jobs = recorded();
+            s1 = find_jobs(jobs, 'u1-preproc');
+            tc.verifyNumElements(s1, 1, 'run _B preprocesses although run _A''s cache exists');
+            tc.verifyEqual(s1{1}.output_affix, '_B');
+            sims = jobs(cellfun(@(j) ~contains(j.name, {'u1-preproc', 'u7-report'}), jobs));
+            tc.verifyTrue(all(cellfun(@(j) strcmp(j.preproc_affix, '_B'), sims)), ...
+                'variants of run _B read run _B''s stage-1 caches');
+
+            % Negative control: run _A finds its own cache and skips stage 1
+            setappdata(0, 'prestus_test_jobs', {});
+            p.io.output_affix = '_A';
+            evalc('uncertainty_pipeline(p)');
+            tc.verifyEmpty(find_jobs(recorded(), 'u1-preproc'), 'run _A reuses its stage 1');
         end
 
         function plainVariantsMediumAndHeating(tc)

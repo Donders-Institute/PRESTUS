@@ -45,7 +45,8 @@ function jobs = multi_isppa_pipeline(parameters, options)
 % Input:
 %   parameters - base PRESTUS config; transducer(1).target_isppa_wcm2 must be
 %                a numeric vector with at least two elements [W/cm²];
-%                do NOT set io.output_affix — this function manages it
+%                io.output_affix (optional) names the acoustic stage and the
+%                summary; each target's outputs add _desc-isppaNNN to it
 %   options    - pipeline knobs (optional, default: struct()):
 %                .generate_summary_report  - true (default) / false
 %                .acoustic_timelimit       - HPC wall time for stage 1

@@ -326,6 +326,7 @@ On this page:
 | `getidx`                                | Return tissue label indices matching a name string from a layers struct |
 | `grid_cache_filename`                   | Grid cache file of a run (GRID_STAGE) |
 | `grid_cache_fingerprint`                | Content fingerprint of a grid cache (labels and pseudo-CT) |
+| `head_cache_filename`                   | Head-preprocessing cache file of a run (PREPROC_HEAD) |
 | `iff`                                   | Inline conditional: return a if cond is true, else b. |
 | `imfill_holes_3d`                       | Fill interior holes in a 3-D binary volume |
 | `kwave_version`                         | Print k-Wave toolbox version, git commit, and CUDA binary version |

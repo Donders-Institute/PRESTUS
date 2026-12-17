@@ -42,6 +42,26 @@ classdef (SharedTestFixtures = {prestus_paths}, TestTags = {'unit'}) test_cleanu
             end
         end
 
+        function test_removes_only_its_own_affix(tc)
+            % Caches carry the run's affix (HEAD_CACHE_FILENAME); another run's stay
+            root = tc.applyFixture(matlab.unittest.fixtures.TemporaryFolderFixture).Folder;
+            p = struct('subject_id', 1, 'simulation', struct('medium', 'layered'), ...
+                'path', struct('sim', root), 'io', struct('save_matrices', 0, 'output_affix', '_A'));
+            cache_dir = fullfile(root, 'sub-001', 'cache');
+            mkdir(cache_dir);
+            removed = {'sub-001_layered_rotated_scaled_A.mat', 'sub-001_layered_cropped_smoothed_A.mat'};
+            kept    = {'sub-001_layered_rotated_scaled_B.mat', 'sub-001_layered_cropped_smoothed_B.mat', ...
+                       'sub-001_layered_cropped_smoothed.mat'};
+            cellfun(@(f) touch(fullfile(cache_dir, f)), [kept, removed]);
+            evalc('cleanup_uncertainty_intermediates(p)');
+            for f = removed
+                tc.verifyFalse(isfile(fullfile(cache_dir, f{1})), f{1});
+            end
+            for f = kept   % negative control: other runs' caches
+                tc.verifyTrue(isfile(fullfile(cache_dir, f{1})), f{1});
+            end
+        end
+
         function test_missing_files_are_not_an_error(tc)
             root = tc.applyFixture(matlab.unittest.fixtures.TemporaryFolderFixture).Folder;
             p = struct('subject_id', 2, 'simulation', struct('medium', 'water'), ...

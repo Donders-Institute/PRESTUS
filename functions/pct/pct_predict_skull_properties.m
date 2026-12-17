@@ -5,7 +5,7 @@ function stats = pct_predict_skull_properties(parameters, options)
 % (MEDIUM_PCT_DENSITY, MEDIUM_PCT_SOUNDSPEED, MEDIUM_PCT_ATTENUATION, as in
 % MEDIUM_SETUP) to the skull voxels of the pseudo-CT and summarises the
 % mapped distributions. The skull voxels and HU values come from
-%   'grid'    the head-preprocessing cache (cache/sub-XXX_<medium>_cropped_smoothed.mat),
+%   'grid'    the head-preprocessing cache (HEAD_CACHE_FILENAME),
 %             i.e. exactly what MEDIUM_SETUP maps, when it exists; else from
 %   'native'  the CT as PCT_LOAD_CT reads it (the measured CT from
 %             path.ct_pattern on the segmentation grid, else the pseudo-CT
@@ -95,8 +95,7 @@ end
 
 function [pseudoCT, skull_idx, source] = load_skull_hu(parameters, cache_dir, source)
     medium_labels = fieldnames(parameters.medium_properties);
-    grid_file = fullfile(cache_dir, sprintf('sub-%03d_%s_cropped_smoothed.mat', ...
-        parameters.subject_id, parameters.simulation.medium));
+    grid_file = head_cache_filename(parameters, cache_dir);
     if strcmp(source, 'auto')
         source = 'native';
         if isfile(grid_file) && ~isempty(whos('-file', grid_file, 'pseudoCT_crop'))

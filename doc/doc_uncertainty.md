@@ -119,20 +119,20 @@ Stage 6: Trans-L simulation             ┘
 Stage 7: Uncertainty report generation  (serial; runs once all five output files are present)
 ```
 
-Variants share the stage-1 head and grid caches; each maps its own medium, cached under its own affix. Only the properties the variant's bounds set change; all other settings (transducer, grid, paths) are inherited from the base config. With `pct.enabled: 1`, stages 3–6 use a homogeneous skull layer (see [Pseudo-CT runs](#pseudo-ct-runs)).
+Variants share the stage-1 head and grid caches, which carry the base affix, so runs with different base affixes in one output folder keep their own preprocessing; each variant maps its own medium, cached under its own affix. Only the properties the variant's bounds set change; all other settings (transducer, grid, paths) are inherited from the base config. With `pct.enabled: 1`, stages 3–6 use a homogeneous skull layer (see [Pseudo-CT runs](#pseudo-ct-runs)).
 
 ??? note "What happens inside"
     `prestus_pipeline_start` detects `simulation.uncertainty = true` on HPC and redirects to `uncertainty_pipeline` before submitting a single job. On MATLAB, `prestus_pipeline` handles the redirect after `path_log_setup` has run. The per-variant parameter structs built internally have `simulation.uncertainty` cleared, so there is no recursion. `uncertainty_pipeline` builds one parameter struct per stage from the base parameters and dispatches them:
 
     | Stage | Modules enabled | `io.output_affix` | Medium override |
     |---|---|---|---|
-    | 1 | source setup only | `''` | none |
+    | 1 | source setup only | `<base>` | none |
     | 2 | acoustic + thermal (as `modules.run_heating_sims`) | `<base>` | none (default) |
     | 3 | acoustic + thermal | `<base>_desc-temphigh` | `config_medium_temp_high.yaml` |
     | 4 | acoustic + thermal | `<base>_desc-templow` | `config_medium_temp_low.yaml` |
     | 5 | acoustic only | `<base>_desc-transhigh` | `config_medium_trans_high.yaml` |
     | 6 | acoustic only | `<base>_desc-translow` | `config_medium_trans_low.yaml` |
-    | 7 | uncertainty report | `''` | none |
+    | 7 | uncertainty report | `<base>` | none |
 
     `<base>` is the base config's `io.output_affix` (usually empty).
 
@@ -226,8 +226,8 @@ Each simulation variant writes its outputs into the shared `path.sim` output fol
 | `sub-NNN_layered_thermal_max<affix>.png` | Temperature vs. time plot | yes |
 | `cache/sub-NNN_layered_parameters_<yyMMdd_HHmm><affix>.mat` | Parameter struct for the variant | yes |
 | `cache/sub-NNN_layered_heating_res<affix>.mat` | Heating simulation matrices (large) | yes |
-| `cache/sub-NNN_layered_rotated_scaled.mat` | Intermediate head model | **removed** |
-| `cache/sub-NNN_layered_cropped_smoothed.mat` | Intermediate skull grid | **removed** |
+| `cache/sub-NNN_layered_rotated_scaled<base>.mat` | Intermediate head model | **removed** |
+| `cache/sub-NNN_layered_cropped_smoothed<base>.mat` | Intermediate skull grid | **removed** |
 
 !!! note "Automatic cleanup"
     When `parameters.io.save_matrices` is `0` or empty (the default), the pipeline deletes the files marked **removed** above after the uncertainty report (stage 7) has been written (`cleanup_uncertainty_intermediates`, on both the MATLAB and HPC platforms). Cleanup only runs after stage 7 completes, so a failed run can be resumed beforehand. The head-model cache it removes is also the stage-1 sentinel (below), so a later re-run rebuilds the head model; set `io.save_matrices: 1` to keep it.
@@ -269,7 +269,7 @@ On the MATLAB platform there is no stage-level skip. Resumability relies on sett
 ??? note "Sentinel files"
     | Stage | Sentinel file | Location |
     |---|---|---|
-    | 1, Preprocessing | `sub-NNN_<medium>_cropped_smoothed.mat` | `<output_dir>/cache/` |
+    | 1, Preprocessing | `sub-NNN_<medium>_cropped_smoothed<base>.mat` | `<output_dir>/cache/` |
     | 2, Default sim | `sub-NNN_<medium><base>.csv` | `<output_dir>/` |
     | 3, Temp-H sim | `sub-NNN_<medium><base>_desc-temphigh.csv` | `<output_dir>/` |
     | 4, Temp-L sim | `sub-NNN_<medium><base>_desc-templow.csv` | `<output_dir>/` |
