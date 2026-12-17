@@ -849,7 +849,7 @@ def compute_metrics(PlanTUS, mesh_path, mask_path, output_path, s, log):
             PlanTUS, output_path + "/skin.surf.gii", os.path.dirname(mesh_path), s, log)
         _restrict_avoidance(PlanTUS, output_path, electrode_ok, log)
 
-    distances =PlanTUS.distance_between_surface_and_point(
+    distances = PlanTUS.distance_between_surface_and_point(
         output_path + "/skin.surf.gii", target_center)
     _write_metric(PlanTUS, "distances", distances, output_path)
     PlanTUS.threshold_metric(output_path + "/distances_skin.func.gii", s["max_distance"])

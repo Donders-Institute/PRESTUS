@@ -532,6 +532,7 @@ classdef (SharedTestFixtures = {prestus_paths}) test_plantus_placement < matlab.
             p.placement.plantus.mni_target_mm    = [];
             p.placement.plantus.avoid_electrodes = {'F7', 'T8'};
             p.placement.plantus.avoid_electrodes_radius_mm = 20;
+            p.placement.plantus.avoid_electrodes_cap = 'EEG10-20_Okamoto_2004';
 
             [~, ~, ~, ~] = position_transducer_plantus(p, t1_hdr);
 
@@ -541,7 +542,7 @@ classdef (SharedTestFixtures = {prestus_paths}) test_plantus_placement < matlab.
             contents = fileread(yaml_echo);
             tc.verifySubstring(contents, 'avoid_electrodes=["F7", "T8"]');
             tc.verifySubstring(contents, 'avoid_electrodes_radius_mm=20');
-            tc.verifySubstring(contents, 'avoid_electrodes_cap="EEG10-10_UI_Jurak_2007"');
+            tc.verifySubstring(contents, 'avoid_electrodes_cap="EEG10-20_Okamoto_2004"');
         end
 
         function test_target_mask_is_sphere_in_t1_space(tc)

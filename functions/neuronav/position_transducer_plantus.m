@@ -98,8 +98,8 @@ function [trans_pos, focus_pos, trans_pos_ras, focus_pos_ras, target_ras] = ...
 %                             Also enforced for vertex and the Workbench pick.
 %   avoid_electrodes_radius_mm - Radius of the zone around each position [mm]
 %                             (default 15)
-%   avoid_electrodes_cap    - SimNIBS cap the names refer to (default
-%                             'EEG10-10_UI_Jurak_2007')
+%   avoid_electrodes_cap    - SimNIBS cap the names refer to ('' =
+%                             EEG10-10_UI_Jurak_2007)
 %   connectome_wb_path      - Path to Connectome Workbench bin/ (default '')
 %   save_metrics            - Write per-vertex criteria, composite score and
 %                             selected vertex to <work_dir>/plantus_metrics.mat
@@ -496,7 +496,7 @@ function tx_yaml = build_plantus_yaml(parameters, focal_dist_list, flhm_list, ta
         avoid_electrodes = names(~cellfun(@isempty, names));
     end
     avoid_radius = get_weight(pt, 'avoid_electrodes_radius_mm', 15);
-    avoid_cap = 'EEG10-10_UI_Jurak_2007';
+    avoid_cap = '';     % '' = plantus_common.DEFAULT_ELECTRODE_CAP
     if isfield(pt, 'avoid_electrodes_cap') && ~isempty(pt.avoid_electrodes_cap)
         avoid_cap = char(strtrim(string(pt.avoid_electrodes_cap)));
     end

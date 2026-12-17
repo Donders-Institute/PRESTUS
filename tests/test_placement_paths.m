@@ -133,13 +133,17 @@ classdef (SharedTestFixtures = {prestus_paths}, TestTags = {'unit'}) test_placem
 
         function test_signature_ignores_unset_optional_keys(tc)
             % Keys added after records were written match those records while
-            % unset: interactive, vertex, hemisphere (with any margin), candidate
+            % unset: interactive, vertex, hemisphere (with any margin),
+            % avoid_electrodes (with any radius and cap), candidate
             p = base_params(tc.TmpDir);
             p.placement.plantus = struct('target_name', 'M1', 'max_angle_deg', 10);
             p.placement.heuristic = struct('target_name', 'M1');
             unset = {'plantus',   struct('interactive', [], 'vertex', [], ...
                                          'hemisphere', '', 'hemisphere_margin_mm', 0); ...
                      'plantus',   struct('hemisphere', '', 'hemisphere_margin_mm', 5); ...
+                     'plantus',   struct('avoid_electrodes', {{}}, 'avoid_electrodes_radius_mm', 15, ...
+                                         'avoid_electrodes_cap', 'EEG10-10_UI_Jurak_2007'); ...
+                     'plantus',   struct('avoid_electrodes', [], 'avoid_electrodes_radius_mm', 30); ...
                      'heuristic', struct('candidate', [])};
             for i = 1:size(unset, 1)
                 mode = unset{i, 1};
@@ -153,6 +157,7 @@ classdef (SharedTestFixtures = {prestus_paths}, TestTags = {'unit'}) test_placem
             % Negative controls: a set key changes the signature
             set_keys = {'plantus',   struct('vertex', 1234); ...
                         'plantus',   struct('hemisphere', 'left'); ...
+                        'plantus',   struct('avoid_electrodes', {{'T7'}}); ...
                         'heuristic', struct('candidate', 2)};
             for i = 1:size(set_keys, 1)
                 mode = set_keys{i, 1};
@@ -168,6 +173,13 @@ classdef (SharedTestFixtures = {prestus_paths}, TestTags = {'unit'}) test_placem
             q.placement.plantus.hemisphere = 'target';
             r = q;
             r.placement.plantus.hemisphere_margin_mm = 5;
+            tc.verifyNotEqual(placement_signature(r, 'plantus'), placement_signature(q, 'plantus'));
+            % With electrodes, the radius and the cap count
+            q = p;
+            q.placement.plantus.avoid_electrodes = {'T7'};
+            q.placement.plantus.avoid_electrodes_radius_mm = 15;
+            r = q;
+            r.placement.plantus.avoid_electrodes_radius_mm = 20;
             tc.verifyNotEqual(placement_signature(r, 'plantus'), placement_signature(q, 'plantus'));
         end
 

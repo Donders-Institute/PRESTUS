@@ -53,6 +53,11 @@ end
             s = rmfield(s, 'hemisphere_margin_mm');
         end
     end
+    % PlanTUS: no electrode exclusion, likewise; radius and cap then unused
+    if isfield(s, 'avoid_electrodes') && isempty(s.avoid_electrodes)
+        s = rmfield(s, intersect(fieldnames(s), ...
+            {'avoid_electrodes', 'avoid_electrodes_radius_mm', 'avoid_electrodes_cap'}));
+    end
     sig.settings = s;
     if isfield(parameters.placement, 'skin_gap_mm')
         sig.skin_gap_mm = parameters.placement.skin_gap_mm;
