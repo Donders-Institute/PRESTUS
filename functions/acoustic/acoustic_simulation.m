@@ -21,8 +21,9 @@ function [sensor_data] = acoustic_simulation(kgrid, medium, source, sensor, inpu
 %                    by +/- the fitted amplitude.
 %   several        - the steady-state window as configured (tones are only
 %                    separated over several periods); p_max_all / p_min_all
-%                    stay k-Wave's; stops above 8 GB of recording
-%                    (PRESTUS:pComplexTooLarge).
+%                    stay k-Wave's.
+%                  Either recording stops before k-Wave above 8 GB or 2^31 - 1
+%                  values (PRESTUS:pComplexTooLarge, CHECK_P_COMPLEX_RECORDING).
 %
 % Use as:
 %   sensor_data = acoustic_simulation(kgrid, medium, source, sensor, input_args, parameters)
@@ -143,18 +144,12 @@ if ~isempty(p_complex_freqs)
             record_start = double(sensor.record_start_index);
         end
         n_rec = kgrid.Nt - record_start + 1;
-        record_gb = nnz(sensor.mask) * n_rec * 4 / 1e9;   % single precision
-        max_record_gb = 8;
-        if record_gb > max_record_gb
-            error('PRESTUS:pComplexTooLarge', ...
-                ['The complex pressure fields of a multi-frequency setup need the steady-state window of the pressure ' ...
-                 'time series in memory: %.1f GB (%d points x %d time steps); the limit is %d GB. Use a partial acoustic FOV ' ...
-                 '(grid.acoustic_fov_diameter_mm, grid.acoustic_fov_length_mm), a coarser grid or fewer periods ' ...
-                 '(grid.steady_state_num_periods).'], record_gb, nnz(sensor.mask), n_rec, max_record_gb);
-        end
         p_window = struct('method', 'steady_state_window', 'record_start_index', record_start, ...
             'n_samples', n_rec, 'points_per_period', 1 ./ (p_complex_freqs * kgrid.dt), 'p_max_from_fit', false);
     end
+    % both windows: stop now, not after the time loop (8 GB, largest gpuArray)
+    check_p_complex_recording(nnz(sensor.mask), n_rec, ...
+        char(parameters.simulation.precision), numel(p_complex_freqs));
     if ~ismember('p', sensor.record)
         sensor.record{end+1} = 'p';
     end

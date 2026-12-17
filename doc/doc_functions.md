@@ -24,6 +24,7 @@ On this page:
 | `air_pressure_off_source`               | Model internal air as a pressure-release region in k-Wave |
 | `axisymmetric_output_mode`              | Form into which axisymmetric results are expanded |
 | `cache_acoustic`                        | Save or load the slim acoustic results cache. |
+| `check_p_complex_recording`             | Stop before k-Wave when the io.save_p_complex recording is too large |
 | `coherent_drive_calibration`            | Set each transducer's drive to its own ISPPA target (coherent runs) |
 | `compute_focal_fwhm`                    | Axial and lateral focal widths at half intensity (−3 dB) |
 | `compute_focal_metrics`                 | −3 dB and −6 dB focal zone metrics per ITRUSST reporting |
