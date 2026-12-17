@@ -392,7 +392,7 @@ fields:
   thermal.temp_0.*: {unit: °C}
   thermal.log_thermal_updates: {kind: flag}
   thermal.pulse_model: {choices: [train_averaged, pulse_resolved]}
-  thermal.max_focal_plane_gb: {unit: GB}
+  thermal.max_focal_plane_gb: {unit: GB, advanced: true}
 
   # ── Backends ─────────────────────────────────────────────────────────
   jwave: {visible_if: {key: acoustic_backend, in: [jwave]}}
@@ -1305,7 +1305,7 @@ display:
   thermal.temp_0: {label: Initial temperatures}
   thermal.log_thermal_updates: {label: Verbose thermal log}
   thermal.pulse_model: {label: Pulse model, help: "'train_averaged' heats each pulse train as one segment weighted by PD/PRI, as k-Plan (much faster); 'pulse_resolved' heats pulse by pulse."}
-  thermal.max_focal_plane_gb: {label: "Memory limit, focal-plane time courses", help: "Memory for the focal-plane time courses and the heating video. Above it every k-th step is kept; 0 keeps every step."}
+  thermal.max_focal_plane_gb: {label: "Memory limit, focal-plane time courses", help: "Memory for the focal-plane time courses and the heating video. Above it every k-th recorded step is kept; 0 keeps all. Changes no reported value (peak temperature, thermal dose)."}
 
   # Readable labels for keys whose names do not read as words (labels.py covers the rest)
   hpc.exclude: {label: "Excluded nodes"}

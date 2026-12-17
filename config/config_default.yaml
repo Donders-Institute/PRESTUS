@@ -747,7 +747,7 @@ thermal:
                             #   (as k-Plan; far fewer steps) | 'pulse_resolved': every pulse and gap is a segment. Interleaved
                             #   async schedules always resolve the pulses
   log_thermal_updates: 0    # show verbose k-Wave thermal output for every time step; if 0, only the first step is shown in full and subsequent steps are silent
-  max_focal_plane_gb: 2     # [GB] memory for the focal-plane time courses and heating video; above it every k-th step is kept; 0 = keep every step
+  max_focal_plane_gb: 2     # [GB] (advanced) memory for the focal-plane time courses and heating video; above it every k-th recorded step is kept; 0 = keep all. Changes no reported value
   record_pos: []            # extra points whose temperature is recorded at every step, besides each transducer's focus:
                             #   [x y z] T1 voxels as transducer.focus_pos, one row per point (phantom/water grids: grid voxels)
 

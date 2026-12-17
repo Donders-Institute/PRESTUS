@@ -1,4 +1,4 @@
-function thermal_plot_protocol(params_thermal, parameters, varargin)
+function step_label = thermal_plot_protocol(params_thermal, parameters, varargin)
 % THERMAL_PLOT_PROTOCOL  Plot the sonication protocol of a thermal simulation
 %
 % Draws the protocol at three time scales, top to bottom: the whole session
@@ -14,6 +14,7 @@ function thermal_plot_protocol(params_thermal, parameters, varargin)
 % Use as:
 %   thermal_plot_protocol(params_thermal, parameters)
 %   thermal_plot_protocol(params_thermal, parameters, Name, Value, ...)
+%   step_label = thermal_plot_protocol(...)
 %
 % Input:
 %   params_thermal - struct from THERMAL_PARAMETERS; must contain
@@ -34,6 +35,11 @@ function thermal_plot_protocol(params_thermal, parameters, varargin)
 %   Schedule       - struct from THERMAL_SCHEDULE (default: []); with more
 %                    than one source, adds the per-transducer row
 %   UpsampleFactor - ignored; kept so existing calls still run
+%
+% Output (optional):
+%   step_label     - the bottom row's step text, e.g. '18 on + 41 off
+%                    simulation steps'; with a Schedule, counted from it (pass
+%                    the schedule after THERMAL_STEP_LIMIT)
 %
 % See also: THERMAL_PARAMETERS, THERMAL_SIMULATION, THERMAL_SCHEDULE
 
@@ -136,16 +142,31 @@ else
     blocks(ax, 0, pt.pd * sc, on_col);
 end
 style_row(ax, [0 pt.pri * sc], unit);
-edges = [(0:pt.pt_on_steps_n) * pt.pt_on_steps_dur, ...
-         pt.pd + (1:pt.pt_off_steps_n) * pt.pt_off_steps_dur];
-if numel(edges) <= 400
+% Steps from the final schedule (after THERMAL_STEP_LIMIT and the recording
+% split) when given; otherwise from THERMAL_PARAMETERS.
+has_sched = ~isempty(sched) && isfield(sched, 'step_dur') && isfield(sched, 'fine') && any(sched.fine);
+if has_sched && strcmp(sched.pulse_model, 'train_averaged')
+    edges = [];
+    steps = sprintf('train-averaged: heated at PD/PRI in steps of %s', ...
+        fmt_t(sched.step_dur(find(sched.fine, 1))));
+else
+    if has_sched
+        [n_on, n_off, edges] = first_pri_steps(sched, pt.pri);
+    else
+        n_on  = pt.pt_on_steps_n;
+        n_off = pt.pt_off_steps_n;
+        edges = [(0:n_on) * pt.pt_on_steps_dur, pt.pd + (1:n_off) * pt.pt_off_steps_dur];
+    end
+    if n_off > 0
+        steps = sprintf('%d on + %d off simulation steps', n_on, n_off);
+    else
+        steps = sprintf('%d simulation %s', n_on, ternary(n_on == 1, 'step', 'steps'));
+    end
+end
+if numel(edges) > 2 && numel(edges) <= 400
     step_ticks(ax, edges(2:end-1) * sc);
 end
-if pt.pt_off_steps_n > 0
-    steps = sprintf('%d on + %d off simulation steps', pt.pt_on_steps_n, pt.pt_off_steps_n);
-else
-    steps = sprintf('%d simulation %s', pt.pt_on_steps_n, ternary(pt.pt_on_steps_n == 1, 'step', 'steps'));
-end
+step_label = steps;
 if ramped
     steps = sprintf('%s; %s ramp %s per edge (heat x %.3f)', steps, pt.ramp_shape, fmt_t(pt.ramp_dur), pt.ramp_eta);
 end
@@ -278,4 +299,21 @@ end
 
 function out = ternary(c, a, b)
 if c, out = a; else, out = b; end
+end
+
+
+function [n_on, n_off, edges] = first_pri_steps(sched, pri)
+% Diffusion steps of the first pulse repetition interval in the final
+% schedule: steps in recorded segments with a source on (n_on) and off
+% (n_off), and the step edges [s] from the start of that interval.
+k = find(sched.fine, 1);
+t_first = sched.t0(k);
+in = sched.fine & sched.t0 >= t_first - 1e-9 & sched.t0 < t_first + pri - 1e-9;
+on = in & any(sched.active, 2);
+n_on  = sum(sched.n_steps(on));
+n_off = sum(sched.n_steps(in & ~on));
+edges = 0;
+for i = find(in)'
+    edges = [edges, sched.t0(i) - t_first + (1:sched.n_steps(i)) * sched.step_dur(i)]; %#ok<AGROW>
+end
 end

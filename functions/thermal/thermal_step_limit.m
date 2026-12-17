@@ -3,9 +3,10 @@ function sched = thermal_step_limit(sched, dt_max)
 %
 % The pulse_resolved branch is the step rule from the pulse-model benchmark
 % (PRESTUS_dev figures/thermal_pulse_model; default since 14 Dec 2026).
-% One step per long pulse or gap underestimated the brain peak by 6 to 10 %
-% at PD 3 to 6 s (0.5 mm grid); steps below dt_max stayed within 0.11 % of
-% 20 ms steps at PD 0.3 to 6 s.
+% One step per long pulse or gap underestimated the brain peak by 6.5 to 14 %
+% at PD 3 to 6 s (0.5 mm grid; partly from recording only at pulse and gap
+% ends, fixed since); 0.1 s steps stayed within 0.13 % of 20 ms steps at PD
+% 0.3 to 6 s.
 %
 % Segments inside pulse trains (sched.fine) are stepped as follows:
 %   'train_averaged' - ceil(dur / dt_max) steps, as before.

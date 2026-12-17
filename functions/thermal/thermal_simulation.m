@@ -481,9 +481,6 @@ for i = find(ramp_eta ~= 1)
         params_thermal.ramp_shape, params_thermal.ramp_dur * 1e3, sched.source(i).pd * 1e3, i, ramp_eta(i));
 end
 
-% Visualize the thermal parameters
-thermal_plot_protocol(params_thermal, parameters, 'Schedule', sched);
-
 n_seg = numel(sched.t0);
 fprintf('[thermal_simulation] ---- thermal simulation summary ----\n');
 % 2D or 3D: print as many dimensions as the grid has
@@ -622,6 +619,9 @@ elseif sched.total_steps > n_before
     fprintf(['[thermal_simulation]   pulse model    : pulse_resolved; pulses and gaps split into steps ' ...
         'of at most %.3f s (%d steps, %d from the timing block)\n'], dt_max, sched.total_steps, n_before);
 end
+
+% Visualize the protocol with the steps the run takes (after the step limit)
+thermal_plot_protocol(params_thermal, parameters, 'Schedule', sched);
 
 cur_timepoint = 1;
 cur_plane = 1;
