@@ -180,7 +180,7 @@ See [k-Wave](doc_kwave.md) and [HPC](doc_hpc.md).
 | `memorylimit` | Memory limit [GB]. | `20` | |
 | `posthoc_water_timelimit` | Time limit of the post-hoc free-water jobs (`modules.run_posthoc_water_sims`). | `'05:00:00'` | |
 | `posthoc_water_memorylimit` | Memory limit of the post-hoc free-water jobs [GB]. | `40` | |
-| `ld_library_path` | Prefixed to `LD_LIBRARY_PATH` for SimNIBS tools (charm, MNI conversion). | `''` | `''` = the libraries of the install in `startup.simnibs_bin_path` (`<simnibs package>/external/lib/linux`), so it follows the selected environment. Set only to override, e.g. `/opt/gcc/7.2.0/lib64` for `undefined symbol` errors. The pseudo-CT job uses only a set value. |
+| `ld_library_path` | Prefixed to `LD_LIBRARY_PATH` for SimNIBS tools (charm, MNI conversion). | `''` | The libraries of the install in `startup.simnibs_bin_path` (`<simnibs package>/external/lib/linux`) are always prefixed, so they follow the selected environment; a set value goes in front of them, e.g. `/opt/gcc/7.2.0/lib64` for `undefined symbol` errors. The pseudo-CT job uses only a set value. |
 | `job_prefix` | Prefix string for HPC job names. | `'PS'` | Keep short; the job name is capped at 20 characters. Overridden to `'TP'` for transducer positioning jobs. |
 | `max_wait_checks` | Maximum number of job status checks when `wait_for_job = true`. | `540` | At 1 check/20 s, `540` ≈ 3 hours. |
 | `tmp_gb` | Node-local disk per SLURM job [GB] (`sbatch --tmp`). | `0` | `0` = off. With a value, the k-Wave C++ `.h5` files go to `scratch_dir` inside the job ([Node-local scratch](doc_hpc.md#node-local-scratch)). |

@@ -153,7 +153,7 @@ function segmentation_run(data_path, subject_id, filename_t1, filename_t2, param
         % Add environment setup
         fprintf(fid, 'source /etc/profile\n'); % load system-wide environment variable setups and shell initialization commands
         fprintf(fid, 'export PATH=%s:$PATH\n', parameters.startup.simnibs_bin_path);
-        % hpc.ld_library_path, else the selected install's libraries (SIMNIBS_LD_LIBRARY_PATH)
+        % hpc.ld_library_path, then the selected install's libraries (SIMNIBS_LD_LIBRARY_PATH)
         ld = simnibs_ld_library_path(parameters);
         if ~isempty(ld)
             fprintf(fid, 'export LD_LIBRARY_PATH=%s:$LD_LIBRARY_PATH\n', shell_quote_arg(ld));

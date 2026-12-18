@@ -97,8 +97,12 @@ classdef (SharedTestFixtures = {prestus_paths}, TestTags = {'unit'}) test_simnib
             setenv('LD_LIBRARY_PATH', '/usr/lib/x');
             env_over = simnibs_env_overrides(p);
             tc.verifyEqual(env_over.LD_LIBRARY_PATH, [lib ':/usr/lib/x']);   % prefixed, not replaced
-            p.hpc.ld_library_path = '/opt/gcc/7.2.0/lib64';                 % a set value wins
-            tc.verifyEqual(simnibs_ld_library_path(p), '/opt/gcc/7.2.0/lib64');
+            % A set value goes first; the install's libraries stay behind it, ahead of
+            % MATLAB's folders (their libgmp lacks __gmpq_add: SimNIBS' CGAL import fails)
+            p.hpc.ld_library_path = '/opt/gcc/7.2.0/lib64';
+            tc.verifyEqual(simnibs_ld_library_path(p), ['/opt/gcc/7.2.0/lib64:' lib]);
+            p.hpc.ld_library_path = lib;                                     % no duplicate
+            tc.verifyEqual(simnibs_ld_library_path(p), lib);
         end
 
         function no_charm_is_unknown(tc)

@@ -196,7 +196,7 @@ hpc:
   memorylimit: 20  # [GB]
   posthoc_water_timelimit: '05:00:00'  # Wall time for the post-hoc free-water jobs (modules.run_posthoc_water_sims)
   posthoc_water_memorylimit: 40        # Memory [GB] for the post-hoc free-water jobs
-  ld_library_path: '' # Prefixed to LD_LIBRARY_PATH for SimNIBS tools; '' = the libraries of the install in startup.simnibs_bin_path (<simnibs package>/external/lib/linux). Set only to override, e.g. [qsub] /opt/gcc/7.2.0/lib64
+  ld_library_path: '' # Prefixed to LD_LIBRARY_PATH for SimNIBS tools, in front of the libraries of the install in startup.simnibs_bin_path (<simnibs package>/external/lib/linux), which are always added. Set only for other libraries, e.g. [qsub] /opt/gcc/7.2.0/lib64
   job_prefix: 'PS' # Prefix for HPC job names (keep short; total name capped at 20 chars)
   max_wait_checks: 540  # Maximum number of status checks when waiting for a job (1 check/20s ≈ 3 hours)
   tmp_gb: 0             # Node-local disk per SLURM job [GB] (#SBATCH --tmp); 0 = off. Inside the job, the k-Wave C++ .h5 files go to scratch_dir
