@@ -4,8 +4,10 @@ function json_path = write_placement_positions(parameters, mode)
 % Called at the end of the placement stage for every placement.mode, so that
 % tools (e.g. the PRESTUS Nexus placement viewer) can show where a heuristic,
 % Localite, MNI, PlanTUS or TUS_entry placement put the transducers without
-% re-running it. Positions are 1-based T1 voxel indices, as in
-% transducer(i).trans_pos / focus_pos after placement.
+% re-running it. Positions are 1-based voxel indices, as in
+% transducer(i).trans_pos / focus_pos after placement: of the T1
+% ("space": "t1_voxel_1based"), or of the simulation grid for water and
+% phantom media, which have no T1 ("grid_voxel_1based").
 %
 % File: <io.dir_output>/sub-XXX_placement<affix>.json
 %   { "subject_id": 1, "mode": "heuristic", "space": "t1_voxel_1based",
@@ -37,7 +39,7 @@ function json_path = write_placement_positions(parameters, mode)
             affix = parameters.io.output_affix;
         end
         out = struct('subject_id', parameters.subject_id, 'mode', char(mode), ...
-            'space', 't1_voxel_1based', ...
+            'space', position_space(parameters), ...
             'created', char(datetime('now', 'Format', 'yyyy-MM-dd''T''HH:mm:ss')));
         tr = struct('index', {}, 'trans_pos', {}, 'focus_pos', {});
         for ti = 1:numel(parameters.transducer)
@@ -62,6 +64,16 @@ function json_path = write_placement_positions(parameters, mode)
         warning('prestus:placement:positionsNotWritten', ...
             'Could not write the placement positions JSON: %s', ME.message);
         json_path = '';
+    end
+end
+
+function space = position_space(parameters)
+% Water and phantom grids have no T1: positions are grid indices
+% (doc_coordinate_systems.md).
+    space = 't1_voxel_1based';
+    if isfield(parameters, 'simulation') && isfield(parameters.simulation, 'medium') && ...
+            any(strcmp(char(parameters.simulation.medium), {'water', 'phantom'}))
+        space = 'grid_voxel_1based';
     end
 end
 

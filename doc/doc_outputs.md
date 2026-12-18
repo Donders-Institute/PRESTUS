@@ -35,7 +35,7 @@ sub-XXX_layered_segmentation_report<affix>.html ← head-model postprocessing, s
 sub-XXX_<medium>_debug_report<affix>.html ← all debug outputs (simulation.debug; report.debug)
 sub-XXX_<medium><affix>.csv               ← quantitative metrics
 sub-XXX_<medium><affix>_targeting.csv     ← targeting accuracy (layered or phantom)
-sub-XXX_placement<affix>.json             ← resolved transducer positions (T1 voxels; every placement mode)
+sub-XXX_placement<affix>.json             ← resolved transducer positions (T1 voxels; grid voxels for water and phantom; every placement mode)
 
 nii/                                       ← NIfTI maps (medium, transducer model, acoustic, thermal); not created with modules.run_nifti_creation: 0
 img/                                       ← PNG figures (acoustic, thermal, preprocessing)

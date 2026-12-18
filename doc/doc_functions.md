@@ -673,6 +673,7 @@ On this page:
 | `matrix_element_aim`                    | Point each matrix element faces (its normal), curved or flat |
 | `reciprocity_pose_candidates`           | Transducer poses around the planned one, for scoring on one reverse field |
 | `reciprocity_score_poses`               | Score transducer poses on one reverse field (acoustic reciprocity) |
+| `resolve_target_focal_distance`         | Focal depth setting for a placement that knows its target |
 | `tp_air_path`                           | Internal air on the beam path of each heuristic candidate |
 | `tp_candidate_mesh`                     | Build coordinate mesh and candidate transducer geometry |
 | `tp_ear_candidates`                     | Outer ear under each heuristic candidate; drop those that cover it |

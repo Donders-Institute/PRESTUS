@@ -41,6 +41,8 @@ On this page:
 4. Click *Place here*. The Nexus sets `placement.plantus.vertex` and places the transducer at that vertex on the same maps, without recomputing them. The config keeps the choice, so a later simulation run uses it.
 5. Check the [placement report](doc_placement.md#placement-report) and the Viewer. Section [5a](doc_placement_plantus_pipeline.md#5a-combine-and-evaluate-scores) explains the evaluation it contains.
 
+PRESTUS places the focus `transducer.focal_distance_ep` along the beam axis of the chosen pose. Leave it empty (`[]`) to set it to the distance from the [exit plane](doc_glossary.md#exit-plane) to the target, so the focus lies on the target. A set value is the device's focal depth setting and is kept; when it puts the focus more than 5 mm from the target, the log warns (`PRESTUS:placement:focusOffTarget`) and gives the distance to the target.
+
 ## Choosing the Position
 
 `placement.plantus.vertex` and `placement.plantus.interactive` (`[]`, the default, follows `simulation.interactive`) select how the vertex is chosen:

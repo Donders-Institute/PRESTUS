@@ -131,6 +131,14 @@ end
                    'or ''tus_entry''.'], mode);
     end
 
+    % An empty focal depth setting from the resolved positions, for every mode
+    % (PlanTUS and TUS_entry put the focus at the target depth; a reused
+    % placement record restores positions only). The grid stage looks the
+    % library drive up at this depth, so it must be known before it.
+    if needs_focal_distance(parameters)
+        parameters = focal_distance_calculation(parameters);
+    end
+
     % Resolved positions for other tools, e.g. the Nexus viewer (never errors)
     write_placement_positions(parameters, mode);
 
@@ -314,6 +322,20 @@ function parameters = run_manual_placement(parameters)
     % The distance fallback was skipped at load time (positions were mm);
     % fill any missing focal distances now that positions are voxels
     parameters = focal_distance_calculation(parameters);
+end
+
+function tf = needs_focal_distance(parameters)
+% Some transducer has trans_pos and focus_pos but no focal depth setting.
+    has = @(t, f) isfield(t, f) && ~isempty(t.(f));
+    tf = false;
+    for ti = 1:numel(parameters.transducer)
+        t = parameters.transducer(ti);
+        if ~has(t, 'focal_distance_ep') && ~has(t, 'focal_distance_bowl') && ...
+                has(t, 'trans_pos') && has(t, 'focus_pos')
+            tf = true;
+            return
+        end
+    end
 end
 
 % ── Localite placement dispatcher ────────────────────────────────────────

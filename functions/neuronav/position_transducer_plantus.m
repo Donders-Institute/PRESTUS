@@ -369,6 +369,14 @@ function [trans_pos, focus_pos, trans_pos_ras, focus_pos_ras, target_ras] = ...
     end
     parameters_for_pos.placement.localite.tracker_to_bowl_mm = 0;
 
+    % Focal depth setting from the target: derived when empty, checked when
+    % set (a value chosen for another target puts the focus off it). Column 1
+    % is the beam direction (coil -> head), column 4 the bowl apex.
+    ep_mm = resolve_target_focal_distance(parameters.transducer(1), coord_matrix(1:3, 4)', ...
+        coord_matrix(1:3, 1)', target_ras(:)', 'PlanTUS', 'Origin', 'apex');
+    parameters_for_pos.transducer(1).focal_distance_ep   = ep_mm;
+    parameters_for_pos.transducer(1).focal_distance_bowl = [];
+
     [trans_pos, focus_pos, trans_pos_ras, focus_pos_ras] = ...
         localite_matrix_to_positions(coord_matrix, t1_header, parameters_for_pos);
 

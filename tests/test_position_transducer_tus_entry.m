@@ -32,7 +32,46 @@ classdef (SharedTestFixtures = {prestus_paths}, TestTags = {'unit'}) test_positi
             end
         end
 
+        function test_empty_focal_distance_focuses_on_the_target(tc)
+            % A stand-in Rscript reports scalp entry (9,9,2) and target
+            % (9,9,9) on 1 mm voxels; exit plane 5 mm outside the entry
+            % (z = -3). focal_distance_ep [] -> 12 mm, focus on the target
+            % (was: the geometric focus, or an error without a geometry).
+            tc.assumeFalse(ispc, 'The stand-in Rscript is a shell script.');
+            root = tc.applyFixture(matlab.unittest.fixtures.TemporaryFolderFixture).Folder;
+            [p, hdr] = make_case(root, 'single');
+            stub_rscript(p);
+            [~, ~, focus_pos] = evalc('position_transducer_tus_entry(p, hdr)');
+            tc.verifyEqual(focus_pos, [9 9 9]);
+        end
+
+        function test_set_focal_distance_off_target_warns(tc)
+            % Negative control: a set focal_distance_ep is kept and warned
+            % about when it misses the target depth (30 vs 12 mm)
+            tc.assumeFalse(ispc, 'The stand-in Rscript is a shell script.');
+            root = tc.applyFixture(matlab.unittest.fixtures.TemporaryFolderFixture).Folder;
+            [p, hdr] = make_case(root, 'single');
+            p.transducer.focal_distance_ep = 30;
+            stub_rscript(p);
+            [~, focus_pos] = tc.verifyWarning(@() position_transducer_tus_entry(p, hdr), ...
+                'PRESTUS:placement:focusOffTarget');
+            tc.verifyEqual(focus_pos, [9 9 27]);
+        end
+
     end
+end
+
+function stub_rscript(p)
+% Executable Rscript that writes a TUS_entry report (scalp entry (9,9,2),
+% target (9,9,9), 1-based voxels) where POSITION_TRANSDUCER_TUS_ENTRY reads it.
+    rscript = fullfile(p.placement.tus_entry.env_path, 'bin', 'Rscript');
+    report = fullfile(p.placement.tus_entry.work_dir, 'tus_entry_report.csv');
+    fid = fopen(rscript, 'w');
+    fprintf(fid, '#!/bin/sh\nprintf ''%s\\n%s\\n'' > "%s"\n', ...
+        'scalp_x,scalp_y,scalp_z,target_x,target_y,target_z,distance_mm,angle_score', ...
+        '9,9,2,9,9,9,7,0.9', report);
+    fclose(fid);
+    fileattrib(rscript, '+x', 'a');
 end
 
 % =========================================================================

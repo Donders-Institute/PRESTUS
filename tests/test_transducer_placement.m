@@ -134,6 +134,28 @@ classdef (SharedTestFixtures = {prestus_paths}) test_transducer_placement < matl
             tc.verifyEqual(p_out.transducer(1).focal_distance_ep, expected_bowl - offset, 'AbsTol', 1e-4);
         end
 
+        function test_focal_distance_fallback_without_t1(tc)
+            % No T1 on disk: the grid resolution scales the voxel distance;
+            % with no grid resolution either, the distance stays empty
+            % (warned) instead of erroring, as for a reused placement record
+            p = make_placement_parameters();
+            p.path.anat = tempname;                 % does not exist
+            p.path.t1_pattern = 'sub-%1$03d_T1w.nii*';
+            p.placement.manual.coordinate_space = 'voxel';
+            p.transducer(1).focal_distance_bowl   = [];
+            p.transducer(1).focal_distance_ep     = [];
+            d_vox = p.transducer(1).focus_pos - p.transducer(1).trans_pos;
+
+            p.grid.resolution_mm = 0.5;
+            [~, p_out] = evalc('focal_distance_calculation(p)');
+            tc.verifyEqual(p_out.transducer(1).focal_distance_bowl, norm(d_vox) * 0.5, 'AbsTol', 1e-9);
+
+            p = rmfield(p, 'grid');
+            [~, p_out] = evalc('focal_distance_calculation(p)');
+            tc.verifyEmpty(p_out.transducer(1).focal_distance_bowl);
+            tc.verifyEmpty(p_out.transducer(1).focal_distance_ep);
+        end
+
         function test_flat_element_exit_plane_is_finite(tc)
             % Flat element: no bowl depth, the face is the exit plane
             flat = struct('curv_radius_mm', Inf, 'dist_geom_ep_mm', Inf, 'elem_od_mm', 20);

@@ -317,6 +317,9 @@ classdef (SharedTestFixtures = {prestus_paths}) test_plantus_placement < matlab.
                 if cases{i, 3} && isunix && ~ismac && isempty(getenv('DISPLAY'))
                     continue   % no display: PlanTUS falls back to headless
                 end
+                % find_plantus_output tells a new result from an old one by its
+                % modification time (1 s resolution): space the runs apart
+                pause(1.1);
                 evalc('position_transducer_plantus(p, t1_hdr);');
                 argv_file = dir(fullfile(tc.TmpDir, '**', 'argv.txt'));
                 argv = fileread(fullfile(argv_file(1).folder, argv_file(1).name));
@@ -429,6 +432,44 @@ classdef (SharedTestFixtures = {prestus_paths}) test_plantus_placement < matlab.
             % must be at a higher z-voxel than the transducer rear centre.
             tc.verifyGreaterThan(focus_pos(3), trans_pos(3), ...
                 'focus_pos z must exceed trans_pos z (beam direction = +z in mock)');
+        end
+
+        function test_empty_focal_distance_focuses_on_the_target(tc)
+            % focal_distance_ep: [] in plantus mode: the focus is projected to
+            % the target depth along the PlanTUS axis, and the placement stage
+            % fills focal_distance_ep from the positions before the grid stage
+            % looks up the library drive (was: PRESTUS:localite:missingConfig).
+            % Mock pose: apex (10, 20, 30) RAS mm, beam +z; target 70 mm from
+            % the apex on the axis; bowl depth 63.2 - 52.38 = 10.82 mm.
+            python_bin = find_system_python();
+            tc.assumeNotEmpty(python_bin, 'No Python 3 found — skipping.');
+            [p, t1_hdr] = mock_plantus_run(tc, python_bin, 'mock_plantus_ep');
+            p.transducer(1).focus_pos           = ras_to_grid([10 20 100], t1_hdr);
+            p.transducer(1).focal_distance_ep   = [];
+            p.transducer(1).focal_distance_bowl = [];
+
+            % One PlanTUS call per folder: a rerun within the same second
+            % would not count as a new output (find_plantus_output)
+            p_out = preproc_transducer_placement(p);
+            tc.verifyEqual(p_out.transducer(1).focus_pos_ras, [10 20 100], 'AbsTol', 1, 'focus at the target');
+            tc.verifyEqual(p_out.transducer(1).focal_distance_ep, 70 - 10.82, 'AbsTol', 1.5, ...
+                'focal_distance_ep filled from the positions (voxel rounding)');
+        end
+
+        function test_set_focal_distance_off_target_warns(tc)
+            % A set focal_distance_ep is kept (the device setting) and checked
+            % against the target depth: 30 mm for a 59 mm target warns and
+            % leaves the focus 29 mm short (negative control for the test above).
+            python_bin = find_system_python();
+            tc.assumeNotEmpty(python_bin, 'No Python 3 found — skipping.');
+            [p, t1_hdr] = mock_plantus_run(tc, python_bin, 'mock_plantus_ep_set');
+            p.transducer(1).focus_pos           = ras_to_grid([10 20 100], t1_hdr);
+            p.transducer(1).focal_distance_ep   = 30;
+            p.transducer(1).focal_distance_bowl = [];
+
+            [~, ~, ~, focus_ras] = tc.verifyWarning(@() position_transducer_plantus(p, t1_hdr), ...
+                'PRESTUS:placement:focusOffTarget');
+            tc.verifyEqual(focus_ras(3), 30 + 10.82 + 30, 'AbsTol', 1, 'focus at the set depth');
         end
 
         function test_results_written_to_all_transducers(tc)
@@ -668,6 +709,22 @@ function t1_hdr = write_synthetic_t1(tmp_dir, p)
     t1_path = fullfile(tmp_dir, sprintf(p.path.t1_pattern, p.subject_id));
     niftiwrite(zeros([200, 200, 200], 'uint8'), t1_path);
     t1_hdr = niftiinfo(t1_path);
+end
+
+function [p, t1_hdr] = mock_plantus_run(tc, python_bin, name)
+% Plantus parameters wired to the mock launcher (pose: apex (10, 20, 30) RAS
+% mm, beam +z), with a synthetic T1 and mesh on disk.
+    p      = make_plantus_parameters(tc.TmpDir);
+    t1_hdr = write_synthetic_t1(tc.TmpDir, p);
+    write_fake_mesh(tc.TmpDir, p);
+    script_dir = fullfile(tc.TmpDir, name);
+    make_fake_plantus_install(script_dir);
+    launcher_path = fullfile(tc.TmpDir, [name '_launcher.py']);
+    write_python_launcher(launcher_path, 'success');
+    p.placement.plantus.script_path          = script_dir;
+    p.placement.plantus.env_path             = make_fake_simnibs_env(tc.TmpDir, python_bin);
+    p.placement.plantus.launcher_py_override = launcher_path;
+    p.placement.plantus.mni_target_mm        = [];
 end
 
 % ── Fake SimNIBS mesh ──────────────────────────────────────────────────────

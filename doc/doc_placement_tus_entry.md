@@ -91,7 +91,7 @@ head(cands)
 
 TUS_entry operates in the native voxel space of the input masks. **Use the same T1 as the reference for both SimNIBS segmentation and PRESTUS placement.**
 
-The [exit plane](doc_glossary.md#exit-plane) lies `placement.skin_gap_mm` (default 5 mm) outward from the `Scalp_coordinates` returned by TUS_entry, along the trajectory. `trans_pos` lies a further `curv_radius_mm − dist_geom_ep_mm` outward, the offset used by all placement modes. `focus_pos` is derived by stepping inward from the exit plane by `transducer.focal_distance_ep` (or `focal_distance_bowl` minus the apex-to-exit-plane offset, as `focal_distance_calculation` converts it; if neither is set, the geometric focus `dist_geom_ep_mm`).
+The [exit plane](doc_glossary.md#exit-plane) lies `placement.skin_gap_mm` (default 5 mm) outward from the `Scalp_coordinates` returned by TUS_entry, along the trajectory. `trans_pos` lies a further `curv_radius_mm − dist_geom_ep_mm` outward, the offset used by all placement modes. `focus_pos` is derived by stepping inward from the exit plane by `transducer.focal_distance_ep` (or `focal_distance_bowl` minus the apex-to-exit-plane offset, as `focal_distance_calculation` converts it). If neither is set, it is the distance from the exit plane to the target, so the focus lies on the target. A set value that puts the focus more than 5 mm from the target is kept, with a warning (`PRESTUS:placement:focusOffTarget`) that gives the distance to the target.
 
 ## Output Files
 

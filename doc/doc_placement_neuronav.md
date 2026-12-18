@@ -29,7 +29,7 @@ Subpages:
 Set `placement.mode: 'localite'`. The pose's column 4 (position) and column 1 (beam direction) become the transducer and focus positions.
 
 !!! warning "Focal distance required"
-    `transducer.focal_distance_ep` (or `focal_distance_bowl`) must be set for Localite placement; `config_default.yaml` ships it as `[]`. Other placement modes derive it from `trans_pos`/`focus_pos`, but here those positions are what the step produces. If neither is set, `localite_matrix_to_positions` raises `PRESTUS:localite:missingConfig` naming the missing field. The same check covers `placement.mode = 'plantus'`, which resolves its final position through the same function.
+    `transducer.focal_distance_ep` (or `focal_distance_bowl`) must be set for Localite placement; `config_default.yaml` ships it as `[]`. Other placement modes derive it from `trans_pos`/`focus_pos` or from their target, but a recorded pose has no target. If neither is set, `localite_matrix_to_positions` raises `PRESTUS:localite:missingConfig` naming the missing field. PlanTUS resolves its pose through the same function, but knows its target: there an empty `focal_distance_ep` is the distance from the exit plane to the target along the beam axis ([PlanTUS](doc_placement_plantus.md#running-plantus)).
 
 How to select the recorded pose (automatic or file mode, several transducers, many sessions) is described in [Placing from a Recorded Pose](doc_placement_neuronav_recorded-pose.md).
 

@@ -331,15 +331,18 @@ function [trans_pos, focus_pos, trans_pos_ras, focus_pos_ras, candidates] = ...
     dir_mm  = (scalp_vox - target_vox) .* ps;
     dir_hat = dir_mm / norm(dir_mm);       % unit vector toward scalp
 
-    % Focal distance in mm (use mean of list if available)
-    focal_dist_mm = get_focal_distance(parameters);
-
     % exit plane = scalp entry + dir_hat * skin gap; trans_pos = exit plane + dir_hat * apex-to-exit-plane depth
     skin_gap_mm = 5;
     if isfield(parameters.placement, 'skin_gap_mm') && ~isempty(parameters.placement.skin_gap_mm)
         skin_gap_mm = parameters.placement.skin_gap_mm;
     end
     exit_mm_world = scalp_vox .* ps + dir_hat * skin_gap_mm;
+
+    % Focal depth setting: exit plane to target when focal_distance_ep is
+    % empty (the trajectory runs through the target), else the configured
+    % value, checked against the target depth
+    focal_dist_mm = resolve_target_focal_distance(parameters.transducer(1), exit_mm_world, ...
+        -dir_hat, target_vox .* ps, 'TUS_entry');
     td = parameters.transducer(1);
     apex_to_ep_mm = 0;
     if isfield(td, 'type') && isfield(td, td.type)
@@ -473,21 +476,4 @@ function d = get_opt(s, field, default)
     end
 end
 
-function focal_dist_mm = get_focal_distance(parameters)
-% Return the focal distance from the exit plane (= scalp entry) in mm:
-% focal_distance_ep (FOCAL_DISTANCE_CALCULATION has already derived it from
-% focal_distance_bowl), else the geometric focus.
-    td = parameters.transducer(1);
-    if isfield(td, 'focal_distance_ep') && ~isempty(td.focal_distance_ep)
-        focal_dist_mm = mean(td.focal_distance_ep);
-        return;
-    end
-    if isfield(td, 'annular') && isfield(td.annular, 'dist_geom_ep_mm') && ~isempty(td.annular.dist_geom_ep_mm)
-        focal_dist_mm = td.annular.dist_geom_ep_mm;
-        return;
-    end
-    error('PRESTUS:tus_entry:noFocalDist', ...
-        ['Cannot determine focal distance. ' ...
-         'Set transducer.focal_distance_ep or transducer.annular.dist_geom_ep_mm.']);
-end
 
