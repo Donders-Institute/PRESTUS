@@ -2,8 +2,9 @@ classdef (SharedTestFixtures = {prestus_paths}, TestTags = {'unit'}) test_intens
 % TEST_INTENSITY_T1_GRID_OUTLINE  PLOT_INTENSITY_T1_OVERLAY outlines the
 % simulation grid where it does not cover the T1 slice, and draws nothing
 % extra when it does. Synthetic 48^3 T1 with the grid on the T1 voxels
-% (identity transform); the figure is compared pixel by pixel, allowing
-% the one-pixel edge jitter Windows runners show between identical renders.
+% (identity transform). The test inspects the figure's graphics objects,
+% not the saved PNG: identical renders differ by a few hundred pixels on
+% Windows runners (software OpenGL), so a pixel comparison is not reliable.
 %
 %   results = runtests('tests/test_intensity_t1_grid_outline.m');
 
@@ -11,47 +12,39 @@ classdef (SharedTestFixtures = {prestus_paths}, TestTags = {'unit'}) test_intens
 
         function test_outline_only_for_a_smaller_grid(tc)
             [p, planimg, intensity, res, peak] = overlay_setup(tc);
-            p.grid.dims = [48 48 48];                       % covers the whole slice
-            full_a = render(p, planimg, intensity, res, peak);
-            full_b = render(p, planimg, intensity, res, peak);
-            % negative control: identical inputs give the same figure, up to
-            % a one-pixel shift of the image edge (seen on Windows runners)
-            tc.verifyEqual(size(full_b), size(full_a));
-            tc.verifyEqual(n_unmatched(full_a, full_b), 0, ...
-                'identical renders differ beyond one-pixel jitter');
+            % negative control: a grid that covers the whole slice draws no outline
+            p.grid.dims = [48 48 48];
+            tc.verifyEmpty(render(tc, p, planimg, intensity, res, peak), ...
+                'a grid covering the slice draws no outline');
             p.grid.dims = [36 48 34];                       % ends inside the slice
-            part = render(p, planimg, intensity, res, peak);
-            tc.verifyEqual(size(part), size(full_a));
-            tc.verifyGreaterThan(n_unmatched(part, full_a), 0, 'the grid outline is drawn');
+            outline = render(tc, p, planimg, intensity, res, peak);
+            tc.assertNumElements(outline, 1, 'the grid outline is drawn once');
+            % drawn on the zero-padded slice mask: rows 1..36 (x), columns 1..34 (z)
+            inside = false(50, 50);
+            inside(2:37, 2:35) = true;
+            tc.verifyEqual(outline.ZData > 0.5, inside, 'the outline encloses the grid on the slice');
         end
 
     end
 end
 
-function n = n_unmatched(a, b)
-% Pixels of either image with no identical RGB pixel within +-1 px in the
-% other, so a one-pixel shift of an edge does not count as a difference.
-    n = one_way(a, b) + one_way(b, a);
-end
-
-function n = one_way(a, b)
-    a = double(a);
-    [h, w, c] = size(a);
-    bp = nan(h + 2, w + 2, c);
-    bp(2:h+1, 2:w+1, :) = double(b);
-    matched = false(h, w);
-    for dr = 0:2
-        for dc = 0:2
-            matched = matched | all(a == bp((1:h) + dr, (1:w) + dc, :), 3);
-        end
-    end
-    n = nnz(~matched);
-end
-
-function img = render(p, planimg, intensity, res, peak)
+function outline = render(tc, p, planimg, intensity, res, peak)
+% Runs the overlay with figures kept (hidden) on close; returns the white
+% dotted contours (grid outline) of the figure it made, after checking the PNG.
+    before = findall(groot, 'Type', 'figure');
+    old = get(groot, 'DefaultFigureCloseRequestFcn');
+    set(groot, 'DefaultFigureCloseRequestFcn', @(f, ~) set(f, 'Visible', 'off'));
+    restore = onCleanup(@() set(groot, 'DefaultFigureCloseRequestFcn', old));
     plot_intensity_t1_overlay(intensity, planimg, p, res, peak);
-    img = imread(fullfile(p.io.dir_img, sprintf('sub-%03d_%s_intensity_t1w%s.png', ...
-        p.subject_id, p.simulation.medium, p.io.output_affix)));
+    clear restore
+    fig = findall(groot, 'Type', 'figure');
+    fig = fig(arrayfun(@(f) ~any(f == before), fig));
+    tc.addTeardown(@() delete(fig(isvalid(fig))));
+    tc.assertNumElements(fig, 1, 'the overlay makes one figure');
+    tc.verifyTrue(isfile(fullfile(p.io.dir_img, sprintf('sub-%03d_%s_intensity_t1w%s.png', ...
+        p.subject_id, p.simulation.medium, p.io.output_affix))), 'the PNG is saved');
+    outline = findall(fig, 'Type', 'contour', 'LineStyle', ':');
+    outline = outline(arrayfun(@(c) isequal(c.LineColor, [1 1 1]), outline));
 end
 
 function [p, planimg, intensity, res, peak] = overlay_setup(tc)
