@@ -28,6 +28,7 @@ On this page:
 | `coherent_drive_calibration`            | Set each transducer's drive to its own ISPPA target (coherent runs) |
 | `compute_focal_fwhm`                    | Axial and lateral focal widths at half intensity (−3 dB) |
 | `compute_focal_metrics`                 | −3 dB and −6 dB focal zone metrics per ITRUSST reporting |
+| `fit_complex_recording`                 | Complex pressure amplitude from k-Wave's recorded window |
 | `fov_backproject_volume`                | Zero-pad a FOV sub-grid volume back to the full acoustic grid. |
 | `fov_restore_transducers`               | Put every transducer back at its full-grid position after an FOV crop. |
 | `fov_to_grid_pos`                       | Convert FOV-grid voxel indices to full sim-grid indices. |

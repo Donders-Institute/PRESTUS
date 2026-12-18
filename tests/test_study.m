@@ -183,6 +183,8 @@ classdef (SharedTestFixtures = {prestus_paths}, TestTags = {'unit'}) test_study 
             tc.verifyEqual(t.focus_error_mm, 3, 'AbsTol', 1e-9);
             tc.verifyEqual(t.focus_error_axial_mm, 3, 'AbsTol', 1e-9, '+ = deeper than planned');
             tc.verifyEqual(t.focus_error_lateral_mm, 0, 'AbsTol', 1e-9);
+            tc.verifyEqual(t.focus_reference, "planned focus");
+            tc.verifyEqual(t.n_planned_targets, 1);
             % MNI: voxel 19 (0-based) on x -> 20 - 19 = 1 mm; y -> -1; z -> 4
             tc.verifyEqual([t.focal_centroid_mni_x t.focal_centroid_mni_y t.focal_centroid_mni_z], ...
                 [1 -1 4], 'AbsTol', 1e-9);
@@ -191,6 +193,49 @@ classdef (SharedTestFixtures = {prestus_paths}, TestTags = {'unit'}) test_study 
             tc.verifyGreaterThan(t.roi_focal_fraction, 0);
             tc.verifyLessThanOrEqual(t.roi_focal_fraction, 1);
             tc.verifyGreaterThan(t.roi_mean_intensity, 0);
+        end
+
+        function test_targeting_analysis_several_transducers(tc)
+            % The focal volume of a multi-transducer run is the combined field:
+            % one target -> compared with the mean planned focus, no axial or
+            % lateral split; several targets -> no planned counterpart (NaN),
+            % not transducer 1's focus (the error the 14 Dec demo showed).
+            sub_dir = fullfile(tc.tmp, 'sim', 'sub-001');
+            nii_dir = fullfile(sub_dir, 'nii'); mkdir(nii_dir);
+            [mask, I] = blob([40 40 50], [20 20 30], 3);       % centroid RAS (19, 19, 29)
+            write_nii(fullfile(nii_dir, 'sub-001_layered_T1w_focal_mask_3dB'), uint8(mask), eye(4));
+            write_nii(fullfile(nii_dir, 'sub-001_layered_T1w_Ipa'), single(I), eye(4));
+            p = struct('subject_id', 1, 'simulation', struct('medium', 'layered'), ...
+                'io', struct('output_affix', '', 'dir_output', sub_dir), ...
+                'placement', struct('mode', 'manual'), 'study', struct('condition', 'A'));
+            run = @(f) targeting_analysis(p, 'PlannedFocus', f, ...
+                'PlannedTrans', [20 20 1; 1 20 30], 'Write', false);
+
+            % One target (foci 0.5 mm apart): mean focus (19.25, 19, 26)
+            t = run([20 20 27; 20.5 20 27]);
+            tc.verifyEqual(t.focus_reference, "common planned focus");
+            tc.verifyEqual(t.n_planned_targets, 1);
+            tc.verifyEqual([t.planned_focus_ras_x t.planned_focus_ras_y t.planned_focus_ras_z], ...
+                [19.25 19 26], 'AbsTol', 1e-9);
+            tc.verifyEqual(t.focus_error_mm, norm([0.25 0 3]), 'AbsTol', 1e-9);
+            tc.verifyTrue(isnan(t.focus_error_axial_mm) && isnan(t.focus_error_lateral_mm), ...
+                'no single beam axis');
+
+            % Tolerance edge: 2.0 mm apart is one target, 2.5 mm is two
+            tc.verifyEqual(run([20 20 27; 22 20 27]).n_planned_targets, 1);
+            t = run([20 20 27; 22.5 20 27]);
+            tc.verifyEqual(t.n_planned_targets, 2);
+
+            % Several targets: errors NaN, transducer 1's focus reported
+            t = run([20 20 27; 20 35 27]);
+            tc.verifyEqual(t.focus_reference, "several targets");
+            tc.verifyTrue(isnan(t.focus_error_mm) && isnan(t.peak_error_mm));
+            tc.verifyEqual([t.planned_focus_ras_x t.planned_focus_ras_y t.planned_focus_ras_z], ...
+                [19 19 26], 'AbsTol', 1e-9);
+
+            % Negative control: one transducer keeps the beam-axis split
+            t = targeting_analysis(p, 'PlannedFocus', [20 20 27], 'PlannedTrans', [20 20 1], 'Write', false);
+            tc.verifyEqual(t.focus_error_axial_mm, 3, 'AbsTol', 1e-9);
         end
 
         % ── group maps + study report ───────────────────────────────────

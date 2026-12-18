@@ -16,16 +16,17 @@ Running many subjects or conditions from a study manifest is described in [Study
 
 ## Targeting Accuracy
 
-With `modules.run_targeting_analysis: 1` (default, layered or phantom media, `run_nifti_creation` on), each run writes `sub-XXX_<medium><affix>_targeting.csv` next to its per-subject CSV. The analysis reads the focal-mask [NIfTIs](https://nifti.nimh.nih.gov/) and never fails the pipeline; unavailable measures are `NaN`. Targets and ROIs can differ per run: set `analysis.target_mni_mm` or `analysis.target_roi_mni` as manifest columns. With several transducers, the planned focus and beam axis of `transducer(1)` are used.
+With `modules.run_targeting_analysis: 1` (default, layered or phantom media, `run_nifti_creation` on), each run writes `sub-XXX_<medium><affix>_targeting.csv` next to its per-subject CSV. The analysis reads the focal-mask [NIfTIs](https://nifti.nimh.nih.gov/) and never fails the pipeline; unavailable measures are `NaN`. Targets and ROIs can differ per run: set `analysis.target_mni_mm` or `analysis.target_roi_mni` as manifest columns. With several transducers, the focal volume is their combined field: when they aim at one target (planned foci within 2 mm), it is compared with their mean planned focus; when they aim at several targets, one centroid has no planned counterpart and the focus errors are `NaN`. Per-transducer accuracy comes from the per-transducer runs of an [asynchronous](doc_multitransducer.md) setup. The centroid is that of the −3 dB volume. A device whose focal depth setting marks the −6 dB FLHM centre (see [focal depth convention](doc_calibration.md#focal-depth-convention-flhm)) shows a negative axial error with a long focal zone even in free water: about −7 mm for Imasonic + IGT 32 ch at 80 mm.
 
 ??? note "Targeting CSV columns"
     | Columns | Meaning |
     |---|---|
     | `condition`, `placement_mode`, `target_label`, `transducer_name`, `n_transducers`, `focal_distance_ep_planned_mm`, `target_isppa_wcm2` | The run's settings, shown in the report's study design table. |
     | `focal_centroid_ras_*`, `peak_ras_*` | Centroid of the −3 dB focal volume (brain-masked) and the intensity peak inside it, in T1 RAS mm. |
-    | `planned_focus_ras_*`, `planned_trans_ras_*` | Focus and transducer positions resolved by placement, recorded before the grid stage, in RAS mm. |
+    | `focus_reference`, `n_planned_targets` | What the centroid is compared with: `planned focus` (one transducer), `common planned focus` (several transducers, one target), `several targets` (focus errors `NaN`), or `none`; and the number of distinct planned foci. |
+    | `planned_focus_ras_*`, `planned_trans_ras_*` | Focus and transducer positions resolved by placement, recorded before the grid stage, in RAS mm. For a common target the focus is the mean of the transducers' foci; the transducer position is that of `transducer(1)`. |
     | `focus_error_mm` | Distance between the focal centroid and the planned focus. |
-    | `focus_error_axial_mm`, `focus_error_lateral_mm` | That error along and across the planned beam axis (transducer → planned focus); axial `> 0` means the simulated focus is deeper than planned. |
+    | `focus_error_axial_mm`, `focus_error_lateral_mm` | That error along and across the planned beam axis (transducer → planned focus); axial `> 0` means the simulated focus is deeper than planned. `NaN` with several transducers (no single beam axis). |
     | `peak_error_mm` | Distance between the peak and the planned focus. |
     | `focal_centroid_mni_*`, `peak_mni_*` | The same positions in MNI mm (needs `io.save_MNI`). |
     | `target_mni_*`, `target_mni_source` | The intended MNI target: `analysis.target_mni_mm`, else the MNI target of the placement mode (`placement.heuristic` / `placement.plantus` `.mni_target_mm`, `placement.mni.focus_pos_mm`). |

@@ -159,7 +159,7 @@ end
 % Also taken by the free-water baseline, so both runs share one forward model.
 if is_elastic
     sensor_data = acoustic_simulation_elastic(kgrid, medium, source, sensor, input_args, parameters);
-    sensor_data = fit_complex(sensor_data, kgrid, p_complex_freqs, p_window);
+    sensor_data = fit_complex_recording(sensor_data, kgrid.dt, p_complex_freqs, p_window);
     return
 end
 
@@ -344,7 +344,7 @@ switch parameters.simulation.code_type
 
 end
 
-sensor_data = fit_complex(sensor_data, kgrid, p_complex_freqs, p_window);
+sensor_data = fit_complex_recording(sensor_data, kgrid.dt, p_complex_freqs, p_window);
 
 end
 
@@ -359,34 +359,4 @@ function n = cpu_thread_count()
     else
         fprintf('[acoustic_simulation] CPU threads: %d\n', n);
     end
-end
-
-function sensor_data = fit_complex(sensor_data, kgrid, p_complex_freqs, p_window)
-% Complex amplitude from the recorded window; the time series is dropped.
-% With the quarter-period window, p_max_all / p_min_all (bounded by the same
-% window) become +/- the fitted amplitude.
-    if isempty(p_complex_freqs) || ~isstruct(sensor_data) || ~isfield(sensor_data, 'p')
-        return
-    end
-    sensor_data.p_complex_fit = steady_state_complex_amplitude(sensor_data.p, kgrid.dt, ...
-        p_complex_freqs, p_window.record_start_index);
-    sensor_data = rmfield(sensor_data, 'p');
-    if p_window.p_max_from_fit
-        amp = abs(sensor_data.p_complex_fit(:, 1));
-        for f = {'p_max_all', 'p_min_all'}
-            if ~isfield(sensor_data, f{1}); continue; end
-            if numel(sensor_data.(f{1})) ~= numel(amp)
-                error('PRESTUS:pComplexMask', ...
-                    '%s has %d values but the sensor recorded %d points: the complex field needs a whole-grid sensor mask.', ...
-                    f{1}, numel(sensor_data.(f{1})), numel(amp));
-            end
-            sgn = 1 - 2 * strcmp(f{1}, 'p_min_all');
-            % 'like' keeps both the numeric type and gpuArray-ness (class() of a gpuArray is
-            % 'gpuArray', which cast cannot take as a type name).
-            sensor_data.(f{1}) = cast(sgn * reshape(amp, size(sensor_data.(f{1}))), 'like', sensor_data.(f{1}));
-        end
-        fprintf(['[acoustic_simulation] p_complex: fitted over the last quarter period (%d samples, %.1f per period); ' ...
-                 'p_max_all / p_min_all are +/- the fitted amplitude.\n'], p_window.n_samples, p_window.points_per_period);
-    end
-    sensor_data.p_complex_window = p_window;
 end

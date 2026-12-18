@@ -11,10 +11,20 @@ function tgt = targeting_analysis(parameters, options)
 %   Native (T1w NIfTIs, always when the -3 dB mask exists)
 %     focal_centroid_ras_*   centroid of the -3 dB focal volume [RAS mm]
 %     peak_ras_*             intensity peak inside that volume [RAS mm]
-%     planned_focus_ras_*    focus position resolved by placement [RAS mm]
+%     focus_reference        what the centroid is compared with: 'planned
+%                            focus', 'common planned focus' (several
+%                            transducers, one target), 'several targets'
+%                            (errors NaN), or 'none'
+%     n_planned_targets      number of distinct planned foci (2 mm apart)
+%     planned_focus_ras_*    focus position resolved by placement [RAS mm];
+%                            the mean of the transducers' foci for a common
+%                            target, transducer(1)'s for several targets
+%     planned_trans_ras_*    transducer(1) position resolved by placement
 %     focus_error_mm         |centroid - planned focus|
 %     focus_error_axial_mm   component along the beam (transducer -> planned
-%                            focus); > 0 = simulated focus deeper than planned
+%                            focus); > 0 = simulated focus deeper than
+%                            planned. NaN with several transducers (no
+%                            single beam axis)
 %     focus_error_lateral_mm component perpendicular to the beam
 %     peak_error_mm          |peak - planned focus|
 %   MNI (MNI NIfTIs, when io.save_MNI produced them)
@@ -27,8 +37,8 @@ function tgt = targeting_analysis(parameters, options)
 %                            volume inside the ROI, ROI coverage, mean/max
 %                            intensity in the ROI, centroid-to-ROI-centroid
 %
-% With several transducers, the planned focus and beam axis of
-% transducer(1) are used. Missing inputs give NaN, never an error.
+% With several transducers, the focal volume is their combined field (see
+% focus_reference). Missing inputs give NaN, never an error.
 %
 % Use as:
 %   tgt = targeting_analysis(parameters)
@@ -95,20 +105,38 @@ end
     row = put_xyz(row, 'peak_ras', peak);
 
     planned_focus = nan(1, 3); planned_trans = nan(1, 3);
+    foci = zeros(0, 3);
     t1_hdr = header_of(nii('T1w', 'focal_mask_3dB'));
     if ~isempty(t1_hdr) && size(focus_vox, 2) == 3 && ~isempty(focus_vox)
+        foci = grid_to_ras(focus_vox, t1_hdr);
+        foci = foci(all(isfinite(foci), 2), :);
         planned_focus = grid_to_ras(focus_vox(1, :), t1_hdr);
         if size(trans_vox, 2) == 3 && ~isempty(trans_vox)
             planned_trans = grid_to_ras(trans_vox(1, :), t1_hdr);
         end
     end
+    % The focal volume of a run with several transducers is their combined
+    % field: aimed at one target, it is compared with their mean planned focus
+    % (no single beam axis); aimed at several, one centroid has no planned
+    % counterpart and the errors are NaN.
+    [reference, n_targets] = focus_reference(foci);
+    if n_targets > 1
+        err_ref = nan(1, 3);
+    elseif size(foci, 1) > 1
+        planned_focus = mean(foci, 1);
+        err_ref = planned_focus;
+    else
+        err_ref = planned_focus;
+    end
+    row.focus_reference   = string(reference);
+    row.n_planned_targets = n_targets;
     row = put_xyz(row, 'planned_focus_ras', planned_focus);
     row = put_xyz(row, 'planned_trans_ras', planned_trans);
 
-    err = cen - planned_focus;
+    err = cen - err_ref;
     row.focus_error_mm = norm_or_nan(err);
     beam = planned_focus - planned_trans;
-    if all(isfinite(beam)) && norm(beam) > 0 && all(isfinite(err))
+    if size(foci, 1) == 1 && all(isfinite(beam)) && norm(beam) > 0 && all(isfinite(err))
         u = beam / norm(beam);
         row.focus_error_axial_mm   = dot(err, u);
         row.focus_error_lateral_mm = norm(err - dot(err, u) * u);
@@ -116,7 +144,7 @@ end
         row.focus_error_axial_mm   = NaN;
         row.focus_error_lateral_mm = NaN;
     end
-    row.peak_error_mm = norm_or_nan(peak - planned_focus);
+    row.peak_error_mm = norm_or_nan(peak - err_ref);
 
     %% MNI space
     mni_mask = nii('MNI', 'focal_mask_3dB');
@@ -137,13 +165,47 @@ end
     if options.Write
         csv = fullfile(dir_tab, sprintf('sub-%03d_%s%s_targeting.csv', id, medium, affix));
         writetable(tgt, csv);
-        fprintf('Targeting: focus error %.1f mm (axial %+.1f, lateral %.1f); MNI target error %.1f mm -> %s\n', ...
-            row.focus_error_mm, row.focus_error_axial_mm, row.focus_error_lateral_mm, ...
-            row.target_error_mni_mm, csv);
+        if n_targets > 1
+            fprintf(['Targeting: %d transducers aim at %d targets; one focal volume has no single ' ...
+                'planned focus (focus errors NaN); MNI target error %.1f mm -> %s\n'], ...
+                size(foci, 1), n_targets, row.target_error_mni_mm, csv);
+        else
+            fprintf('Targeting: focus error %.1f mm vs %s (axial %+.1f, lateral %.1f); MNI target error %.1f mm -> %s\n', ...
+                row.focus_error_mm, reference, row.focus_error_axial_mm, row.focus_error_lateral_mm, ...
+                row.target_error_mni_mm, csv);
+        end
     end
 end
 
 % =========================================================================
+function [reference, n_targets] = focus_reference(foci)
+% What the focal centroid is compared with, from the planned foci [N×3 RAS mm]:
+%   'planned focus'        one transducer
+%   'common planned focus' several, one target
+%   'several targets'      several targets (n_targets = number of targets)
+%   'none'                 no planned focus
+% Foci within SAME_TARGET_MM of a target's first focus share that target.
+% SAME_TARGET_MM is above T1 voxel rounding (≤ 0.9 mm at 1 mm voxels) and
+% below a focal spot's lateral width (about 3 to 6 mm).
+    SAME_TARGET_MM = 2;
+    n = size(foci, 1);
+    seeds = zeros(0, 3);
+    for k = 1:n
+        if isempty(seeds) || all(vecnorm(seeds - foci(k, :), 2, 2) > SAME_TARGET_MM)
+            seeds(end+1, :) = foci(k, :); %#ok<AGROW>
+        end
+    end
+    n_targets = size(seeds, 1);
+    if n == 0
+        reference = 'none';
+    elseif n == 1
+        reference = 'planned focus';
+    elseif n_targets == 1
+        reference = 'common planned focus';
+    else
+        reference = 'several targets';
+    end
+end
 function [dir_nii, dir_tab] = output_dirs(parameters)
     out = '';
     if isfield(parameters.io, 'dir_output') && ~isempty(parameters.io.dir_output)
