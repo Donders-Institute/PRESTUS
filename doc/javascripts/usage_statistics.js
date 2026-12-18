@@ -245,17 +245,20 @@
     return legacyHash || 'unknown';
   }
 
-  // Valid values of the category charts (track_usage.m, KNOWN_VALUES). Older
-  // clients sent the config value as typed, newer ones send 'other' for a
-  // value outside the set: both are shown as one 'invalid setting' slice.
+  // Valid values of the category charts (track_usage.m, KNOWN_VALUES; pipeline
+  // modes as in doc_telemetry.md). A chart counts only runs with a valid value:
+  // left out are config typos (sent as typed by older clients, as 'other' from
+  // telemetry_schema 4; all such runs failed at the start) and runs from
+  // clients that did not send the field yet (pipeline_mode before 18 May 2026).
   const KNOWN = {
-    sim_platform: ['matlab', 'slurm', 'qsub', 'auto'],
-    code_type:    ['matlab_cpu', 'matlab_gpu', 'cpp_cpu', 'cpp_gpu', 'cpp_mlx'],
+    sim_platform:  ['matlab', 'slurm', 'qsub', 'auto'],
+    code_type:     ['matlab_cpu', 'matlab_gpu', 'cpp_cpu', 'cpp_gpu', 'cpp_mlx'],
+    pipeline_mode: ['single', 'async', 'multi_isppa', 'sequential'],
   };
-  function category(row, field) {
-    const v = row[field];
-    if (v == null || v === '' || v === 'unknown') return '(unknown)';
-    return KNOWN[field].includes(v) ? v : 'invalid setting';
+  function countKnown(rows, field) {
+    const c = countBy(rows.filter(r => KNOWN[field].includes(r[field])), r => r[field]);
+    const keys = KNOWN[field].filter(k => c[k]);       // fixed order across windows
+    return [keys, keys.map(k => c[k])];
   }
 
   function classifyMedium(row) {
@@ -463,21 +466,13 @@
       drawTimeline();
 
       // ── Execution platform ─────────────────────────────────────────
-      const pc = countBy(data, r => category(r, 'sim_platform'));
-      doughnutChart('tc-platform', Object.keys(pc), Object.values(pc));
+      doughnutChart('tc-platform', ...countKnown(data, 'sim_platform'));
 
       // ── Execution backend (code_type) ──────────────────────────────
-      const cc = countBy(data, r => category(r, 'code_type'));
-      const ck = KNOWN.code_type.filter(k => cc[k]);
-      const unknownCC = Object.keys(cc).filter(k => !KNOWN.code_type.includes(k));
-      doughnutChart('tc-codetype',
-        [...ck, ...unknownCC],
-        [...ck.map(k => cc[k]), ...unknownCC.map(k => cc[k])]
-      );
+      doughnutChart('tc-codetype', ...countKnown(data, 'code_type'));
 
       // ── Pipeline mode ──────────────────────────────────────────────
-      const pmc = countBy(data, r => r.pipeline_mode ?? '(unknown)');
-      doughnutChart('tc-pipemode', Object.keys(pmc), Object.values(pmc));
+      doughnutChart('tc-pipemode', ...countKnown(data, 'pipeline_mode'));
 
       // ── Simulation medium (layered+pCT as its own category) ────────
       const mc = countBy(data, classifyMedium);

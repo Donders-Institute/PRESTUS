@@ -525,7 +525,7 @@ Results from v0.6.x change if your runs used any of the following. Fixes to feat
     - `PRESTUS_TELEMETRY` (`off` / `on`) sets the telemetry decision for the current process
     - Fixed: `matlab -batch` and SLURM/PBS sessions no longer prompt for consent; they print the notice and record nothing
     - Category fields copied from the configuration (platform, `code_type`, backends, medium, precision, transducer type and coupling, pseudo-CT mapping names) are sent only as a value PRESTUS accepts; any other value, such as a typo, as `other` (`telemetry_schema` 4)
-    - Usage statistics page: the last three months by default (*Show all-time metrics* for all time); the timeline covers the last 12 months, per month or per week, with empty months and weeks shown; the success-rate chart selects deployment or technical runs (replaces the *Technical pass rate* card); platform and backend values PRESTUS does not accept form one *invalid setting* slice
+    - Usage statistics page: the last three months by default (*Show all-time metrics* for all time); the timeline covers the last 12 months, per month or per week, with empty months and weeks shown; the success-rate chart selects deployment or technical runs (replaces the *Technical pass rate* card); the platform, backend, and pipeline-mode charts count only runs with a valid value (config typos and clients that did not send the field are left out)
 
     **Documentation**
 
