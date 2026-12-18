@@ -245,6 +245,19 @@
     return legacyHash || 'unknown';
   }
 
+  // Valid values of the category charts (track_usage.m, KNOWN_VALUES). Older
+  // clients sent the config value as typed, newer ones send 'other' for a
+  // value outside the set: both are shown as one 'invalid setting' slice.
+  const KNOWN = {
+    sim_platform: ['matlab', 'slurm', 'qsub', 'auto'],
+    code_type:    ['matlab_cpu', 'matlab_gpu', 'cpp_cpu', 'cpp_gpu', 'cpp_mlx'],
+  };
+  function category(row, field) {
+    const v = row[field];
+    if (v == null || v === '' || v === 'unknown') return '(unknown)';
+    return KNOWN[field].includes(v) ? v : 'invalid setting';
+  }
+
   function classifyMedium(row) {
     const med = row.medium || 'unknown';
     if (med === 'layered' && row.pct_enabled) return 'layered + pCT';
@@ -285,9 +298,12 @@
 
     // Monthly totals (public.usage_summary) and the installs lower bound
     // (public.usage_installs); the page never reads individual events.
-    const [{ data: rawData, error: e1 }, { data: inst, error: e2 }] = await Promise.all([
+    // Weekly totals (public.usage_weekly) feed only the timeline's weeks option;
+    // without that view the option is disabled and the rest of the page works.
+    const [{ data: rawData, error: e1 }, { data: inst, error: e2 }, { data: weekData, error: e3 }] = await Promise.all([
       fetchAll(client, 'usage_summary'),
       client.from('usage_installs').select('installs_min'),
+      fetchAll(client, 'usage_weekly'),
     ]);
     const error = e1 || e2;
 
@@ -305,166 +321,244 @@
     // missing value here the same way so old and new rows agree.
     const runType = r => r.run_type ?? 'deployment';
 
-    // All charts/stats below are deployment-only so technical/CI runs
-    // (run_all_tests, tagged 'technical') don't skew real usage stats.
-    const technicalData = rawData.filter(r => runType(r) === 'technical');
-    const data = rawData.filter(r => runType(r) === 'deployment');
+    // Window: the current month and the two before it (UTC; the view holds
+    // monthly totals, so a window starts on the 1st), or all time when the
+    // tickbox is set. Every card and chart redraws on a change.
+    const now       = new Date();
+    const start     = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - 2, 1));
+    const since     = start.toISOString().slice(0, 7);
+    const sinceText = '1 ' + start.toLocaleString('en-GB', { month: 'short', year: 'numeric', timeZone: 'UTC' });
+    const allTimeBox = document.getElementById('telem-alltime');
+    document.getElementById('telem-window').style.display = 'flex';
 
-    // ── Stat cards ─────────────────────────────────────────────────
-    const total     = data.reduce((a, r) => a + r.n, 0);
-    const layeredRuns = data.filter(r => classifyMedium(r).startsWith('layered'));
-    const sumN = rows => rows.reduce((a, r) => a + r.n, 0);
-    const layeredSucc = layeredRuns.filter(r => r.status === 'success');
-    const successPct  = sumN(layeredRuns) ? Math.round(sumN(layeredSucc) / sumN(layeredRuns) * 100) + '%' : '—';
-    const installs  = inst?.[0]?.installs_min ?? '—';
-    const versions  = new Set(data.map(resolveVersion).filter(v => v !== 'unknown')).size;
-    const technicalSucc = technicalData.filter(r => r.status === 'success');
-    const technicalPct  = sumN(technicalData)
-      ? Math.round(sumN(technicalSucc) / sumN(technicalData) * 100) + '%'
-      : '—';
+    // One colour per medium across every selection, so a medium keeps its colour.
+    const srOrder   = ['water', 'phantom', 'layered', 'layered + pCT'];
+    const srAll     = [...new Set(rawData.map(classifyMedium))];
+    const srMedia   = [...srOrder.filter(m => srAll.includes(m)), ...srAll.filter(m => !srOrder.includes(m))];
+    const srColour  = m => PAL[srMedia.indexOf(m) % PAL.length];
 
-    const statsEl = document.getElementById('telem-stats');
-    statsEl.style.display = 'grid';
-    [
-      ['Completed runs', total],
-      ['Success rate (layered)', successPct],
-      ['Versions',       versions],
-      ['Installs (at least)', installs],
-      ['Technical pass rate', technicalPct],
-    ].forEach(([label, val]) => {
-      statsEl.insertAdjacentHTML('beforeend',
-        `<div class="telem-stat"><div class="tv">${val}</div><div class="tl">${label}</div></div>`);
-    });
-
-    document.getElementById('telem-charts').style.display = 'grid';
-
-    // ── Simulations per month, stacked by tag family ───────────────
-    const allVersions = [...new Set(data.map(resolveTagFamily))].filter(v => v !== 'unknown').sort((a, b) => a === 'untagged' ? -1 : b === 'untagged' ? 1 : a.localeCompare(b));
-    const monthSet = new Set(data.map(r => r.month).filter(Boolean));
-    const months   = [...monthSet].sort();
-
-    const mvCount = {};
-    data.forEach(r => {
-      const key = r.month + '|' + resolveTagFamily(r);
-      mvCount[key] = (mvCount[key] || 0) + r.n;
-    });
-
-    new Chart(document.getElementById('tc-timeline'), {
-      type: 'bar',
-      data: {
-        labels: months,
-        datasets: allVersions.map((ver, i) => ({
-          label: ver,
-          data: months.map(m => mvCount[m + '|' + ver] || 0),
-          backgroundColor: PAL[i % PAL.length],
-          borderRadius: 2,
-          borderSkipped: false,
-        }))
-      },
-      options: {
-        plugins: {
-          legend: {
-            position: 'right',
-            maxWidth: 160,
-            labels: {
-              color: fg(), boxWidth: 10, font: { size: 10 },
-              generateLabels: chart => Chart.defaults.plugins.legend.labels.generateLabels(chart)
-                .map(l => ({ ...l, text: l.text.length > 18 ? l.text.slice(0, 18) + '…' : l.text }))
-            }
-          }
+    // ── Timeline: the last 12 months by default (all time with the tickbox),
+    //    in months or weeks; every month or week of the span gets a bar, so
+    //    gaps (no events received) stay visible.
+    const tlUnit  = document.getElementById('tc-tl-unit');
+    const tlStart = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - 11, 1));
+    if (e3) {
+      tlUnit.querySelector('option[value="week"]').disabled = true;
+      tlUnit.title = 'Weekly totals are not available';
+    }
+    const isoDay = d => d.toISOString().slice(0, 10);
+    function monthSpan(first) {
+      const out = [];
+      for (let d = new Date(Date.UTC(+first.slice(0, 4), +first.slice(5, 7) - 1, 1));
+           d <= now; d = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 1))) {
+        out.push(d.toISOString().slice(0, 7));
+      }
+      return out;
+    }
+    function weekSpan(first) {
+      const out = [];
+      for (let d = new Date(first + 'T00:00:00Z'); d <= now; d = new Date(d.getTime() + 7 * 864e5)) {
+        out.push(isoDay(d));
+      }
+      return out;
+    }
+    function drawTimeline() {
+      const allTime = allTimeBox.checked;
+      const weekly  = tlUnit.value === 'week' && !e3;
+      const key     = weekly ? 'week' : 'month';
+      const rows    = (weekly ? weekData : rawData).filter(r => runType(r) === 'deployment' && r[key]);
+      let first;
+      if (allTime) {
+        first = rows.map(r => r[key]).sort()[0] || (weekly ? isoDay(tlStart) : isoDay(tlStart).slice(0, 7));
+      } else if (weekly) {
+        const d = new Date(tlStart.getTime() - ((tlStart.getUTCDay() + 6) % 7) * 864e5);   // its Monday
+        first = isoDay(d);
+      } else {
+        first = isoDay(tlStart).slice(0, 7);
+      }
+      const labels = weekly ? weekSpan(first) : monthSpan(first);
+      const shown  = rows.filter(r => r[key] >= labels[0]);
+      const versions = [...new Set(shown.map(resolveTagFamily))].filter(v => v !== 'unknown')
+        .sort((a, b) => a === 'untagged' ? -1 : b === 'untagged' ? 1 : a.localeCompare(b));
+      const count = {};
+      shown.forEach(r => {
+        const k = r[key] + '|' + resolveTagFamily(r);
+        count[k] = (count[k] || 0) + r.n;
+      });
+      document.getElementById('tc-tl-label').textContent = allTime
+        ? 'All time' : 'Last 12 months (since 1 ' + tlStart.toLocaleString('en-GB', { month: 'short', year: 'numeric', timeZone: 'UTC' }) + ')';
+      const canvas = document.getElementById('tc-timeline');
+      Chart.getChart(canvas)?.destroy();
+      new Chart(canvas, {
+        type: 'bar',
+        data: {
+          labels,
+          datasets: versions.map((ver, i) => ({
+            label: ver,
+            data: labels.map(m => count[m + '|' + ver] || 0),
+            backgroundColor: PAL[i % PAL.length],
+            borderRadius: 2,
+            borderSkipped: false,
+          }))
         },
-        scales: {
-          x: { stacked: true, ticks: { color: fgL(), maxRotation: 45, font: { size: 10 } }, grid: { display: false } },
-          y: { stacked: true, ticks: { color: fgL() }, grid: { color: gridC() }, beginAtZero: true }
+        options: {
+          plugins: {
+            legend: {
+              position: 'right',
+              maxWidth: 160,
+              labels: {
+                color: fg(), boxWidth: 10, font: { size: 10 },
+                generateLabels: chart => Chart.defaults.plugins.legend.labels.generateLabels(chart)
+                  .map(l => ({ ...l, text: l.text.length > 18 ? l.text.slice(0, 18) + '…' : l.text }))
+              }
+            },
+            tooltip: { callbacks: { title: items => (weekly ? 'Week of ' : '') + items[0].label } }
+          },
+          scales: {
+            x: { stacked: true, ticks: { color: fgL(), maxRotation: 45, autoSkip: true, font: { size: 10 } }, grid: { display: false } },
+            y: { stacked: true, ticks: { color: fgL() }, grid: { color: gridC() }, beginAtZero: true }
+          }
         }
-      }
-    });
+      });
+    }
+    tlUnit.addEventListener('change', drawTimeline);
 
-    // ── Execution platform ─────────────────────────────────────────
-    const pc = countBy(data, r => r.sim_platform ?? '(unknown)');
-    doughnutChart('tc-platform', Object.keys(pc), Object.values(pc));
+    function render() {
+      const allTime = allTimeBox.checked;
+      document.getElementById('telem-window-label').textContent = allTime
+        ? 'All time' : `Last three months (since ${sinceText})`;
+      const windowRows = allTime ? rawData : rawData.filter(r => (r.month || '') >= since);
+      document.querySelectorAll('#telem-charts canvas').forEach(c => Chart.getChart(c)?.destroy());
 
-    // ── Execution backend (code_type) ──────────────────────────────
-    const cc = countBy(data, r => r.code_type ?? '(unknown)');
-    const ck = ['matlab_cpu','matlab_gpu','cpp_cpu','cpp_gpu'].filter(k => cc[k]);
-    const unknownCC = Object.keys(cc).filter(k => !['matlab_cpu','matlab_gpu','cpp_cpu','cpp_gpu'].includes(k));
-    doughnutChart('tc-codetype',
-      [...ck, ...unknownCC],
-      [...ck.map(k => cc[k]), ...unknownCC.map(k => cc[k])]
-    );
+      // All charts/stats below are deployment-only so technical/CI runs
+      // (run_all_tests, tagged 'technical') don't skew real usage stats; only
+      // the success-rate chart offers technical runs, through its selector.
+      const data = windowRows.filter(r => runType(r) === 'deployment');
 
-    // ── Pipeline mode ──────────────────────────────────────────────
-    const pmc = countBy(data, r => r.pipeline_mode ?? '(unknown)');
-    doughnutChart('tc-pipemode', Object.keys(pmc), Object.values(pmc));
+      // ── Stat cards ─────────────────────────────────────────────────
+      const total     = data.reduce((a, r) => a + r.n, 0);
+      const layeredRuns = data.filter(r => classifyMedium(r).startsWith('layered'));
+      const sumN = rows => rows.reduce((a, r) => a + r.n, 0);
+      const layeredSucc = layeredRuns.filter(r => r.status === 'success');
+      const successPct  = sumN(layeredRuns) ? Math.round(sumN(layeredSucc) / sumN(layeredRuns) * 100) + '%' : '—';
+      const installs  = inst?.[0]?.installs_min ?? '—';
+      const versions  = new Set(data.map(resolveVersion).filter(v => v !== 'unknown')).size;
 
-    // ── Simulation medium (layered+pCT as its own category) ────────
-    const mc = countBy(data, classifyMedium);
-    doughnutChart('tc-medium', Object.keys(mc), Object.values(mc));
+      const statsEl = document.getElementById('telem-stats');
+      statsEl.innerHTML = '';
+      statsEl.style.display = 'grid';
+      [
+        ['Completed runs', total],
+        ['Success rate (layered)', successPct],
+        ['Versions',       versions],
+        ['Installs (at least, all time)', installs],
+      ].forEach(([label, val]) => {
+        statsEl.insertAdjacentHTML('beforeend',
+          `<div class="telem-stat"><div class="tv">${val}</div><div class="tl">${label}</div></div>`);
+      });
 
-    // ── Mean run duration by medium (runs that report a duration) ─
-    const durByMedium = {};
-    data.filter(r => r.n_duration > 0).forEach(r => {
-      const med = classifyMedium(r);
-      if (!durByMedium[med]) durByMedium[med] = { sum: 0, n: 0 };
-      durByMedium[med].sum += r.duration_s_sum / 60;
-      durByMedium[med].n   += r.n_duration;
-    });
-    const durOrder  = ['water', 'phantom', 'layered', 'layered + pCT'];
-    const durLabels = [...durOrder.filter(m => durByMedium[m]),
-                       ...Object.keys(durByMedium).filter(m => !durOrder.includes(m))];
-    const durMeans  = durLabels.map(m => {
-      return +(durByMedium[m].sum / durByMedium[m].n).toFixed(1);
-    });
-    new Chart(document.getElementById('tc-duration'), {
-      type: 'bar',
-      data: {
-        labels: durLabels,
-        datasets: [{
-          data: durMeans,
-          backgroundColor: durLabels.map((_, i) => PAL[i % PAL.length]),
-          borderRadius: 4,
-          borderSkipped: false,
-        }]
-      },
-      options: {
-        plugins: { legend: { display: false } },
-        scales: {
-          x: { ticks: { color: fgL(), font: { size: 11 } }, grid: { display: false } },
-          y: { ticks: { color: fgL(), callback: v => v + ' min' }, grid: { color: gridC() }, beginAtZero: true }
+      document.getElementById('telem-charts').style.display = 'grid';
+
+      // ── Simulations over time, stacked by tag family ───────────────
+      drawTimeline();
+
+      // ── Execution platform ─────────────────────────────────────────
+      const pc = countBy(data, r => category(r, 'sim_platform'));
+      doughnutChart('tc-platform', Object.keys(pc), Object.values(pc));
+
+      // ── Execution backend (code_type) ──────────────────────────────
+      const cc = countBy(data, r => category(r, 'code_type'));
+      const ck = KNOWN.code_type.filter(k => cc[k]);
+      const unknownCC = Object.keys(cc).filter(k => !KNOWN.code_type.includes(k));
+      doughnutChart('tc-codetype',
+        [...ck, ...unknownCC],
+        [...ck.map(k => cc[k]), ...unknownCC.map(k => cc[k])]
+      );
+
+      // ── Pipeline mode ──────────────────────────────────────────────
+      const pmc = countBy(data, r => r.pipeline_mode ?? '(unknown)');
+      doughnutChart('tc-pipemode', Object.keys(pmc), Object.values(pmc));
+
+      // ── Simulation medium (layered+pCT as its own category) ────────
+      const mc = countBy(data, classifyMedium);
+      doughnutChart('tc-medium', Object.keys(mc), Object.values(mc));
+
+      // ── Mean run duration by medium (runs that report a duration) ─
+      const durByMedium = {};
+      data.filter(r => r.n_duration > 0).forEach(r => {
+        const med = classifyMedium(r);
+        if (!durByMedium[med]) durByMedium[med] = { sum: 0, n: 0 };
+        durByMedium[med].sum += r.duration_s_sum / 60;
+        durByMedium[med].n   += r.n_duration;
+      });
+      const durOrder  = ['water', 'phantom', 'layered', 'layered + pCT'];
+      const durLabels = [...durOrder.filter(m => durByMedium[m]),
+                         ...Object.keys(durByMedium).filter(m => !durOrder.includes(m))];
+      const durMeans  = durLabels.map(m => {
+        return +(durByMedium[m].sum / durByMedium[m].n).toFixed(1);
+      });
+      new Chart(document.getElementById('tc-duration'), {
+        type: 'bar',
+        data: {
+          labels: durLabels,
+          datasets: [{
+            data: durMeans,
+            backgroundColor: durLabels.map((_, i) => PAL[i % PAL.length]),
+            borderRadius: 4,
+            borderSkipped: false,
+          }]
+        },
+        options: {
+          plugins: { legend: { display: false } },
+          scales: {
+            x: { ticks: { color: fgL(), font: { size: 11 } }, grid: { display: false } },
+            y: { ticks: { color: fgL(), callback: v => v + ' min' }, grid: { color: gridC() }, beginAtZero: true }
+          }
         }
-      }
-    });
-    // ── Success rate by medium ─────────────────────────────────────
-    const srByMedium = {};
-    data.forEach(r => {
-      const med = classifyMedium(r);
-      if (!srByMedium[med]) srByMedium[med] = { ok: 0, total: 0 };
-      srByMedium[med].total += r.n;
-      if (r.status === 'success') srByMedium[med].ok += r.n;
-    });
-    const srOrder  = ['water', 'phantom', 'layered', 'layered + pCT'];
-    const srLabels = [...srOrder.filter(m => srByMedium[m]),
-                      ...Object.keys(srByMedium).filter(m => !srOrder.includes(m))];
-    const srValues = srLabels.map(m => +(srByMedium[m].ok / srByMedium[m].total * 100).toFixed(1));
-    new Chart(document.getElementById('tc-success-rate'), {
-      type: 'bar',
-      data: {
-        labels: srLabels,
-        datasets: [{
-          data: srValues,
-          backgroundColor: srLabels.map((_, i) => PAL[i % PAL.length]),
-          borderRadius: 4,
-          borderSkipped: false,
-        }]
-      },
-      options: {
-        plugins: { legend: { display: false } },
-        scales: {
-          x: { ticks: { color: fgL(), font: { size: 11 } }, grid: { display: false } },
-          y: { min: 0, max: 100, ticks: { color: fgL(), callback: v => v + '%' }, grid: { color: gridC() } }
+      });
+      // ── Success rate by medium, per run type and period ────────────
+      // Rows are monthly totals, so "last month" is the previous calendar month
+      // plus the current month to date (UTC); the option label names the start.
+      const srChart = new Chart(document.getElementById('tc-success-rate'), {
+        type: 'bar',
+        data: { labels: [], datasets: [{ data: [], totals: [], backgroundColor: [], borderRadius: 4, borderSkipped: false }] },
+        options: {
+          plugins: {
+            legend: { display: false },
+            tooltip: { callbacks: { label: c => `${c.parsed.y}% of ${c.dataset.totals[c.dataIndex]} runs` } }
+          },
+          scales: {
+            x: { ticks: { color: fgL(), font: { size: 11 } }, grid: { display: false } },
+            y: { min: 0, max: 100, ticks: { color: fgL(), callback: v => v + '%' }, grid: { color: gridC() } }
+          }
         }
+      });
+
+      const srType   = document.getElementById('tc-sr-runtype');
+      function renderSuccessRate() {
+        const rows = windowRows.filter(r => runType(r) === srType.value);
+        const sr = {};
+        rows.forEach(r => {
+          const med = classifyMedium(r);
+          if (!sr[med]) sr[med] = { ok: 0, total: 0 };
+          sr[med].total += r.n;
+          if (r.status === 'success') sr[med].ok += r.n;
+        });
+        const labels = srMedia.filter(m => sr[m]?.total > 0);
+        const ds = srChart.data.datasets[0];
+        srChart.data.labels = labels;
+        ds.data            = labels.map(m => +(sr[m].ok / sr[m].total * 100).toFixed(1));
+        ds.totals          = labels.map(m => sr[m].total);
+        ds.backgroundColor = labels.map(srColour);
+        srChart.update();
+        document.getElementById('tc-sr-empty').style.display = labels.length ? 'none' : 'block';
       }
-    });
+      srType.onchange = renderSuccessRate;   // replaced on each render
+      renderSuccessRate();
+    }
+
+    allTimeBox.addEventListener('change', render);
+    render();
   }
 
   if (typeof Chart !== 'undefined' && typeof supabase !== 'undefined') {
