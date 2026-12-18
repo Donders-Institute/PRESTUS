@@ -624,6 +624,8 @@ class PlacementPage(QWidget):
         rec = placement_record(self.model)
         if rec is None or self.t1 is None or rec.get("mode") != self.model.get("placement.mode"):
             return None, None
+        if rec.get("space", "t1_voxel_1based") != "t1_voxel_1based":
+            return None, None              # water/phantom grid indices: no T1 to place them in
         txs = rec["transducers"]
         if ti >= len(txs) or not isinstance(txs[ti], dict):
             return None, None

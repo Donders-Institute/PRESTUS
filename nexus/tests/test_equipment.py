@@ -3,6 +3,7 @@
 import pytest
 
 from prestus_nexus import checks, equipment
+from prestus_nexus import placement as pl
 from prestus_nexus.equipment import EquipmentLibrary
 from prestus_nexus.model import ConfigModel
 
@@ -104,6 +105,38 @@ def test_lookup_needs_focal_distance(model):
     assert ("error", "transducer.focal_distance_ep") in found
     model.set("transducer.focal_distance_ep", 60)
     assert not [i for i in checks.library_issues(model) if i.level == "error"]
+
+
+@pytest.mark.parametrize("mode, positions, derived", [
+    ("plantus", False, True),      # target depth along the PlanTUS axis
+    ("tus_entry", False, True),
+    ("mni", False, True),          # placement.mni positions
+    ("manual", True, True),        # trans_pos -> focus_pos distance
+    ("manual", False, False),      # nothing to derive it from
+    ("localite", True, False),     # a recorded pose has no target
+    ("heuristic", False, False),   # the search radius needs it
+])
+def test_lookup_depth_set_by_placement(model, mode, positions, derived):
+    """An empty focal_distance_ep is fine when the placement mode sets it before the
+    library lookup (preproc_transducer_placement.m); otherwise the lookup has no depth."""
+    model.set("placement.mode", mode)
+    if positions:
+        model.set("transducer.trans_pos", [100, 100, 5])
+        model.set("transducer.focus_pos", [100, 100, 80])
+    found = {(i.level, i.path) for i in checks.library_issues(model)}
+    assert (("error", "transducer.focal_distance_ep") in found) is not derived
+    assert (("info", "transducer.focal_distance_ep") in found) is derived
+
+
+def test_lookup_takes_a_bowl_distance(model):
+    """focal_distance_bowl alone sets the depth (focal_distance_calculation.m); the check
+    used to ask for focal_distance_ep. The depth range checks use the converted value."""
+    bowl = pl.Bowl.from_transducer(model.effective_transducers()[0])
+    model.set("transducer.focal_distance_bowl", 60 + bowl.offset)
+    assert not [i for i in checks.library_issues(model) if i.level == "error"]
+    model.set("transducer.focal_distance_bowl", 95 + bowl.offset)   # ep 95: above max_foc
+    found = {(i.level, i.path) for i in checks.library_issues(model)}
+    assert ("warning", "transducer.focal_distance_ep") in found
 
 
 def test_depths_mm_reads_the_current_schema(library):

@@ -1081,7 +1081,9 @@ def scaled_source_local_c(source_field, inp, domain):
 LIVE_FILE = os.environ.get('PRESTUS_LIVE_FILE', '')
 LIVE_INTERVAL_S = 5.0
 _progress_last = {'t': 0.0, 'k': -1, 'n': 0}
-_live_state = {'t': 0.0, 'announced': False}
+# announced: [live] line printed (after the first written frame); failed: a failed write
+# reported once (later frames may still succeed and are then announced)
+_live_state = {'t': 0.0, 'announced': False, 'failed': False}
 
 
 def _progress(k, n, detail=''):
@@ -1129,8 +1131,8 @@ def _live_frame(plane, force=False):
             _live_state['announced'] = True
             print(f'[live] acoustic {LIVE_FILE}', flush=True)
     except Exception as e:
-        if not _live_state['announced']:
-            _live_state['announced'] = True
+        if not _live_state['failed']:
+            _live_state['failed'] = True
             print(f'[run_jwave_sim] Live view frame not written: {e}', flush=True)
 
 

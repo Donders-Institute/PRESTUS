@@ -15,7 +15,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from . import fov, simnibs as sn
+from . import fov, placement as pl, simnibs as sn
 from .model import TX, ConfigModel, Issue, is_empty
 from .paths import m2m_dir, resolve_pattern
 from .schema import Node
@@ -534,8 +534,11 @@ def placement_issues(model: ConfigModel) -> list[Issue]:
         script, env = g("placement.plantus.script_path"), g("placement.plantus.env_path")
         if is_empty(script):
             issues.append(Issue("error", "placement.plantus.script_path", "Required for PlanTUS"))
-        elif not (Path(script) / "code" / "PlanTUS.py").is_file():
-            issues.append(Issue("error", "placement.plantus.script_path", "code/PlanTUS.py not found here"))
+        elif Path(script).is_dir():
+            if not (Path(script) / "code" / "PlanTUS.py").is_file():
+                issues.append(Issue("error", "placement.plantus.script_path", "code/PlanTUS.py not found here"))
+        else:
+            _add(issues, _path_issue("placement.plantus.script_path", script, "dir"))
         if is_empty(env):
             # empty: the Python of the SimNIBS install in startup.simnibs_bin_path
             inst = sn.lookup(g("startup.simnibs_bin_path"))
@@ -545,11 +548,12 @@ def placement_issues(model: ConfigModel) -> list[Issue]:
             elif inst is not None and not inst.python:
                 issues.append(Issue("warning", "placement.plantus.env_path",
                                     f"No Python found for the SimNIBS install {inst.bin}: set the environment here"))
-        elif not Path(env).is_dir() and sn.remote_host() is None:
-            issues.append(Issue("error", "placement.plantus.env_path", "Folder not found"))
+        else:
+            _add(issues, _path_issue("placement.plantus.env_path", env, "dir"))
         wb = g("placement.plantus.connectome_wb_path")
-        if not is_empty(wb) and not Path(wb).is_dir():
-            issues.append(Issue("warning", "placement.plantus.connectome_wb_path", "Folder not found"))
+        if not is_empty(wb):
+            _add(issues, _path_issue("placement.plantus.connectome_wb_path", wb, "dir", level="warning",
+                                      host_checked=False))
         fd, flhm = g("placement.plantus.focal_distance_list"), g("placement.plantus.flhm_list")
         if is_empty(fd):
             issues.append(Issue("error", "placement.plantus.focal_distance_list",
@@ -573,19 +577,21 @@ def placement_issues(model: ConfigModel) -> list[Issue]:
         script, env = g("placement.tus_entry.script_path"), g("placement.tus_entry.env_path")
         if is_empty(script):
             issues.append(Issue("error", "placement.tus_entry.script_path", "Required for TUS_entry"))
-        elif not Path(script).is_file():
-            issues.append(Issue("error", "placement.tus_entry.script_path", "File not found"))
+        else:
+            _add(issues, _path_issue("placement.tus_entry.script_path", script, "file"))
         if is_empty(env):
             issues.append(Issue("error", "placement.tus_entry.env_path",
                                 "Required: conda environment with Rscript"))
         elif not Path(env).is_dir():
-            issues.append(Issue("error", "placement.tus_entry.env_path", "Folder not found"))
+            _add(issues, _path_issue("placement.tus_entry.env_path", env, "dir"))
         elif not any((Path(env) / p).is_file() for p in ("bin/Rscript", "Rscript", "bin/Rscript.exe")):
             issues.append(Issue("warning", "placement.tus_entry.env_path", "No Rscript found in this environment"))
         for key in ("scalp_mask", "target_mask", "exclu_mask"):
             v = g(f"placement.tus_entry.{key}")
-            if not is_empty(v) and not Path(str(v)).is_file():
-                issues.append(Issue("error", f"placement.tus_entry.{key}", "File not found"))
+            if not is_empty(v):     # a missing exclusion mask is ignored (warning)
+                _add(issues, _path_issue(f"placement.tus_entry.{key}", v, "file",
+                                         level="warning" if key == "exclu_mask" else "error",
+                                         host_checked=key != "exclu_mask"))
         if is_empty(g("placement.tus_entry.target_mask")) and is_empty(g("placement.tus_entry.mni_target_mm")) \
                 and all(is_empty(t.get("focus_pos")) for t in model.effective_transducers()):
             issues.append(Issue("error", "placement.tus_entry.mni_target_mm",
@@ -708,7 +714,8 @@ def library_issues(model: ConfigModel) -> list[Issue]:
             issues.append(Issue("warning", f"{TX}.combo.ds_serial",
                                 f"'{ds}' is not a listed driving system for {serial} "
                                 f"({', '.join(dev.combos) or 'none listed'})", ti))
-        ep = t.get("focal_distance_ep")
+        # focal_distance_ep, or focal_distance_bowl converted (focal_distance_calculation.m)
+        ep = pl.resolve_focal_distance_ep(t, pl.Bowl.from_transducer(t))
         if _is_num(ep):
             if _is_num(dev.min_foc) and ep < dev.min_foc:
                 issues.append(Issue("warning", f"{TX}.focal_distance_ep",
@@ -722,6 +729,12 @@ def library_issues(model: ConfigModel) -> list[Issue]:
         if not is_empty(ann.get("elem_phase_deg")) and not is_empty(ann.get("elem_p_amp")):
             continue            # fully specified inline: no library lookup
         isppa = t.get("target_isppa_wcm2")
+        derived = None if _is_num(ep) else _ep_from_placement(model, ti)
+        if derived and not is_empty(isppa):
+            issues.append(Issue("info", f"{TX}.focal_distance_ep",
+                                f"Set after placement ({derived}); the library drive is looked up "
+                                "at that depth", ti))
+            continue
         if not _is_num(ep) or is_empty(isppa):
             issues.append(Issue("error", f"{TX}.focal_distance_ep",
                                 "Phases/amplitude come from the calibration library, which needs "
@@ -905,6 +918,48 @@ def uncertainty_issues(model: ConfigModel) -> list[Issue]:
                             "variants no longer bracket the ITRUSST tissue-property bounds; report the "
                             "values you used"))
     return issues
+
+
+def _path_issue(key: str, path, need: str, level: str = "error",
+                host_checked: bool = True) -> Issue | None:
+    """A placement tool's folder ('dir') or file ('file') that is not on this computer.
+    Runs submitted to a cluster over SSH read it there: the submit tests it on the host
+    (remote.host_check_command, host_checked) or not, so here it is only noted or left
+    out. Without a cluster, a missing path is reported at the given level."""
+    p = Path(str(path))
+    if p.is_dir() if need == "dir" else p.is_file():
+        return None
+    noun = "Folder" if need == "dir" else "File"
+    host = sn.remote_host()
+    if host:
+        return Issue("info", key, f"{noun} not on this computer; the submit checks it on {host}") \
+            if host_checked else None
+    return Issue(level, key, f"{noun} not found on this computer: {path}. A path on a cluster? "
+                             "Choose Cluster over SSH under QuickStart › Infrastructure")
+
+
+def _add(issues: list[Issue], issue: Issue | None) -> None:
+    if issue is not None:
+        issues.append(issue)
+
+
+def _ep_from_placement(model: ConfigModel, ti: int) -> str | None:
+    """How PRESTUS sets an empty focal_distance_ep of transducer ti after placement, or
+    None when it cannot (preproc_transducer_placement.m, focal_distance_calculation.m):
+    PlanTUS and TUS_entry from the target depth along the chosen axis; manual and MNI
+    placement from the trans_pos -> focus_pos distance. Localite and heuristic placement
+    need it as input."""
+    mode = str(model.get("placement.mode") or "manual")
+    if mode == "plantus":
+        return "PlanTUS: exit plane to target along the chosen axis"
+    if mode == "tus_entry":
+        return "TUS_entry: exit plane to target"
+    if mode == "mni":
+        return "from the placement.mni trans_pos_mm -> focus_pos_mm distance"
+    if mode == "manual" and all(not is_empty(model.get(f"{TX}.{k}", ti))
+                                for k in ("trans_pos", "focus_pos")):
+        return "from the trans_pos -> focus_pos distance"
+    return None
 
 
 def drive_issues(model: ConfigModel) -> list[Issue]:

@@ -3,6 +3,8 @@ the affix rule (sanitize_output_affix.m) and the placement record (write_placeme
 
 import json
 
+import pytest
+
 from prestus_nexus import checks
 from prestus_nexus.model import ConfigModel
 from prestus_nexus.outputs import placement_record
@@ -68,3 +70,24 @@ def test_placement_record(schema, tmp_path):
         "transducers": [{"index": 1, "trans_pos": [1, 2, 3], "focus_pos": [4, 5, 6]}]}))
     rec = placement_record(m)
     assert rec["mode"] == "heuristic" and rec["transducers"][0]["focus_pos"] == [4, 5, 6]
+
+
+def test_recorded_positions_need_t1_space(schema, monkeypatch):
+    """The viewer places recorded positions in the T1; water and phantom runs record grid
+    indices (write_placement_positions.m, space grid_voxel_1based), which it skips."""
+    pytest.importorskip("PyQt6")
+    from types import SimpleNamespace
+    from prestus_nexus.ui import placement_viewer as pv
+    rec = {"mode": "heuristic", "space": "grid_voxel_1based",
+           "transducers": [{"trans_pos": [1, 2, 3], "focus_pos": [1, 2, 9]}]}
+    monkeypatch.setattr(pv, "placement_record", lambda m: rec)
+    monkeypatch.setattr(pv.pl, "prestus_voxel_to_ras", lambda t1, v: list(v))
+    m = ConfigModel(schema)
+    m.set("placement.mode", "heuristic")
+    page = SimpleNamespace(model=m, t1=object())
+    assert pv.PlacementPage._recorded_positions_for(page, 0) == (None, None)
+    for space in ("t1_voxel_1based", None):            # None: records written before the field
+        rec["space"] = space
+        if space is None:
+            del rec["space"]
+        assert pv.PlacementPage._recorded_positions_for(page, 0) == ([1, 2, 3], [1, 2, 9])

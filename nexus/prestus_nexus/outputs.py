@@ -142,7 +142,8 @@ def placement_record(model: ConfigModel) -> dict | None:
 
 def read_placement_record(path: Path) -> dict | None:
     """The placement stage's positions file (write_placement_positions.m): {'mode', 'created',
-    'transducers': [{'trans_pos', 'focus_pos'}]} with 1-based T1 voxel positions, plus 'path';
+    'space', 'transducers': [{'trans_pos', 'focus_pos'}]} with 1-based voxel positions ('space':
+    't1_voxel_1based', or 'grid_voxel_1based' for water and phantom), plus 'path';
     None when the file is missing or unreadable. Reads only that file."""
     import json
     try:

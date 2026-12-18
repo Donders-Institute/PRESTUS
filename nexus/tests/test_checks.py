@@ -1,3 +1,5 @@
+import pytest
+
 from prestus_nexus import checks
 from prestus_nexus.model import ConfigModel
 from prestus_nexus.paths import matlab_sprintf
@@ -213,7 +215,54 @@ def test_placement_issues(schema, tmp_path):
     m.set("placement.mode", "tus_entry")
     m.set("placement.tus_entry.script_path", str(tmp_path / "missing.R"))
     found = _msgs(checks.placement_issues(m), "error")
-    assert found[("placement.tus_entry.script_path", "error")] == "File not found"
+    assert found[("placement.tus_entry.script_path", "error")].startswith("File not found on this computer")
+
+
+# Every path of a placement tool: (mode, key, folder or file, level without a cluster,
+# tested by the submit's host check)
+_TOOL_PATHS = [
+    ("plantus", "placement.plantus.script_path", "dir", "error", True),
+    ("plantus", "placement.plantus.env_path", "dir", "error", True),
+    ("plantus", "placement.plantus.connectome_wb_path", "dir", "warning", False),
+    ("tus_entry", "placement.tus_entry.script_path", "file", "error", True),
+    ("tus_entry", "placement.tus_entry.env_path", "dir", "error", True),
+    ("tus_entry", "placement.tus_entry.scalp_mask", "file", "error", True),
+    ("tus_entry", "placement.tus_entry.target_mask", "file", "error", True),
+    ("tus_entry", "placement.tus_entry.exclu_mask", "file", "warning", False),
+]
+
+
+@pytest.mark.parametrize("mode, key, need, level, host_checked", _TOOL_PATHS)
+def test_tool_paths_follow_where_runs_go(schema, tmp_path, monkeypatch, mode, key, need, level, host_checked):
+    """A placement tool's path that is not on this computer: without a cluster it is reported
+    with the way out; with one (runs over SSH) the submit tests it there (info), or it is
+    left alone when the host check does not cover it. A path present here is never reported."""
+    from prestus_nexus import remote, simnibs as sn
+    m = _subject(schema, tmp_path, m2m=SEG + ("sub-003.msh",))
+    m.set("placement.mode", mode)
+    m.set(key, "/cluster/only/path")
+    monkeypatch.setattr(sn, "remote_host", lambda: None)
+    issue = _msgs(checks.placement_issues(m)).get((key, level), "")
+    assert "not found on this computer" in issue and "Cluster over SSH" in issue
+    monkeypatch.setattr(sn, "remote_host", lambda: "me@login")
+    found = {i.level: i.message for i in checks.placement_issues(m) if i.path == key}
+    assert set(found) == ({"info"} if host_checked else set())
+    if host_checked:
+        assert "me@login" in found["info"]
+        assert remote._MODE_CHECKS[mode][key] == need          # the submit tests it there
+    here = tmp_path / "here"
+    if need == "dir":
+        here.mkdir()
+        if key == "placement.plantus.script_path":
+            (here / "code").mkdir()
+            (here / "code" / "PlanTUS.py").write_text("")
+        if key == "placement.tus_entry.env_path":
+            (here / "bin").mkdir()
+            (here / "bin" / "Rscript").write_text("")
+    else:
+        here.write_text("")
+    m.set(key, str(here))
+    assert not [i for i in checks.placement_issues(m) if i.path == key and i.level in ("error", "warning")]
 
 
 def test_grid_resolution_issues(schema):

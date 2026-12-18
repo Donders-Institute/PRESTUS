@@ -290,7 +290,9 @@ _MODE_CHECKS = {"localite": {"path.localite_raw": "dir", "path.localite": "dir",
                              "path.localite_t1": "dir", "placement.localite.file": "file"},
                 "plantus": {"placement.plantus.script_path": "dir", "placement.plantus.env_path": "dir"},
                 "tus_entry": {"placement.tus_entry.script_path": "file",
-                              "placement.tus_entry.env_path": "dir"}}
+                              "placement.tus_entry.env_path": "dir",
+                              "placement.tus_entry.scalp_mask": "file",
+                              "placement.tus_entry.target_mask": "file"}}
 
 
 def _base_key(key: str) -> str:

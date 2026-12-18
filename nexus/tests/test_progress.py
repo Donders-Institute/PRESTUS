@@ -420,6 +420,38 @@ def test_jwave_live_frame_is_a_data_frame_announced_once(jw, capsys):
     assert capsys.readouterr().out == ""
 
 
+def test_jwave_live_frame_announced_after_a_failed_write(jw, capsys, monkeypatch):
+    """A failed write is reported once; the first frame written later is still announced
+    (the [live] line tells the Nexus where the frames are). Before 17 Dec the failure set
+    'announced', so the view never appeared."""
+    np = jw.np
+    field = np.ones((4, 5)) * 1e6
+    real = jw._write_data
+    monkeypatch.setattr(jw, "_write_data", lambda *a: (_ for _ in ()).throw(OSError("disk full")))
+    jw._live_frame(field, force=True)
+    jw._live_frame(field, force=True)
+    out = capsys.readouterr().out
+    assert out.count("Live view frame not written") == 1 and "[live]" not in out
+    monkeypatch.setattr(jw, "_write_data", real)
+    jw._live_frame(field, force=True)
+    assert capsys.readouterr().out.count("[live] acoustic ") == 1
+
+
+def test_bb_live_frame_announced_after_a_failed_write(bbp, tmp_path, capsys, monkeypatch):
+    """Same rule for the BabelBrain sampler's frames."""
+    np = pytest.importorskip("numpy")
+    s = bbp._Sampler("acoustic", str(tmp_path / "live" / "acoustic_sub-001.json"))
+    real = np.ascontiguousarray
+    monkeypatch.setattr(np, "ascontiguousarray", lambda a: (_ for _ in ()).throw(MemoryError("gpu")))
+    s._save(np.ones((4, 5)), {"quantity": "pressure"})
+    s._save(np.ones((4, 5)), {"quantity": "pressure"})
+    out = capsys.readouterr().out
+    assert out.count("Live view frame not written") == 1 and "[live]" not in out
+    monkeypatch.setattr(np, "ascontiguousarray", real)
+    s._save(np.ones((4, 5)), {"quantity": "pressure"})
+    assert capsys.readouterr().out.count("[live] acoustic ") == 1
+
+
 def test_jobs_view_live_frames_in_the_live_view_tab(page, tmp_path):
     from PyQt6.QtGui import QColor, QImage
     frame = tmp_path / "thermal_sub-001.png"

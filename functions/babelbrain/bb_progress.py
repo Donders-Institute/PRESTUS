@@ -97,7 +97,8 @@ class _Sampler:
         self.live_file = live_file
         self.last = None             # last (k, n) printed
         self.run_ids: list[int] = []  # FDTD runs seen (forward, back-propagation, refocused)
-        self.announced = False
+        self.announced = False       # [live] line printed (after the first written frame)
+        self.failure_reported = False  # a failed write reported once; later frames may still succeed
 
     def run(self) -> None:
         while True:
@@ -191,8 +192,8 @@ class _Sampler:
                 self.announced = True
                 print(f"[live] {self.stage} {self.live_file}", flush=True)
         except Exception as e:
-            if not self.announced:
-                self.announced = True              # report once, then stay quiet
+            if not self.failure_reported:
+                self.failure_reported = True       # report once, then stay quiet
                 print(f"[bb_progress] Live view frame not written: {e}", flush=True)
 
 
