@@ -27,6 +27,12 @@ function tgt = targeting_analysis(parameters, options)
 %                            single beam axis)
 %     focus_error_lateral_mm component perpendicular to the beam
 %     peak_error_mm          |peak - planned focus|
+%     focal_vol_6dB_T1w_mm3, focal_centroid_6dB_ras_*, focus_error_6dB_mm,
+%     focus_error_6dB_axial_mm, focus_error_6dB_lateral_mm
+%                            the same for the -6 dB volume (I >= peak/4,
+%                            half the peak pressure; ITRUSST); compare with
+%                            the planned focus for devices whose focal depth
+%                            setting marks the -6 dB FLHM centre
 %   MNI (MNI NIfTIs, when io.save_MNI produced them)
 %     focal_centroid_mni_*, peak_mni_*
 %     target_mni_*           analysis.target_mni_mm, else the MNI target of the
@@ -145,6 +151,24 @@ end
         row.focus_error_lateral_mm = NaN;
     end
     row.peak_error_mm = norm_or_nan(peak - err_ref);
+
+    % The ITRUSST -6 dB volume (I >= peak/4, i.e. half the peak pressure), also
+    % against the planned focus: with a long focal zone its centroid sits deeper
+    % than the -3 dB one, near the -6 dB FLHM centre that Imasonic/IGT focal
+    % depth settings mark (doc_calibration.md, focal depth convention).
+    [cen6, ~, vol6_mm3] = focal_summary(nii('T1w', 'focal_mask_6dB'), {});
+    row.focal_vol_6dB_T1w_mm3 = vol6_mm3;
+    row = put_xyz(row, 'focal_centroid_6dB_ras', cen6);
+    err6 = cen6 - err_ref;
+    row.focus_error_6dB_mm = norm_or_nan(err6);
+    if size(foci, 1) == 1 && all(isfinite(beam)) && norm(beam) > 0 && all(isfinite(err6))
+        u6 = beam / norm(beam);
+        row.focus_error_6dB_axial_mm   = dot(err6, u6);
+        row.focus_error_6dB_lateral_mm = norm(err6 - dot(err6, u6) * u6);
+    else
+        row.focus_error_6dB_axial_mm   = NaN;
+        row.focus_error_6dB_lateral_mm = NaN;
+    end
 
     %% MNI space
     mni_mask = nii('MNI', 'focal_mask_3dB');

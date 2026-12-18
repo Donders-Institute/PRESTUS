@@ -462,7 +462,7 @@ Results from v0.6.x change if your runs used any of the following. Fixes to feat
     **Study setup & group analysis**
 
     - Study manifest (`study.manifest`, `study.name`): one row per run with subject, condition, and any config key as a column; `prestus_study_start` runs or submits every row and builds a study report
-    - Targeting accuracy (`modules.run_targeting_analysis`, `analysis.target_mni_mm`, `analysis.target_roi_mni`): focal centroid and peak against the planned focus, an MNI target and an ROI
+    - Targeting accuracy (`modules.run_targeting_analysis`, `analysis.target_mni_mm`, `analysis.target_roi_mni`): focal centroid and peak against the planned focus (−3 dB and, per ITRUSST, −6 dB focal volume), an MNI target and an ROI
     - Group MNI maps (`create_group_maps`): per-condition focal-volume overlap, mean intensity, and heating
     - Group report per run (subject × condition), with condition comparison, targeting, group maps, and outliers sections
     - ⚠️ **Fixed:** `analysis.mni_warp_method: native` placed MNI outputs one subject voxel off along each axis; rerun MNI exports made with it
