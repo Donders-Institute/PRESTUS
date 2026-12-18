@@ -256,6 +256,70 @@ classdef (SharedTestFixtures = {prestus_paths}, TestTags = {'unit'}) test_hpc_su
             end
         end
 
+        function test_gpu_request_follows_the_stage(tc)
+            % Pipeline stages that run no solver (async preproc and combine set
+            % source setup, acoustic sims, post-hoc water and heating to 0) ask
+            % for no GPU on a GPU config; every stage that runs a solver does,
+            % for every acoustic backend. Heuristic placement needs a GPU even
+            % on a CPU config. The 'no GPU' rows fail on the rule before 17 Dec.
+            stages = { ...
+                % name,       source, acoustic, posthoc water, heating, GPU on a GPU config?
+                'preproc',    0, 0, 0, 0, false; ...
+                'combine',    0, 0, 0, 0, false; ...
+                'acoustic',   1, 1, 0, 0, true; ...
+                'thermal',    0, 0, 0, 1, true; ...
+                'water',      1, 1, 0, 0, true; ...
+                'source only', 1, 0, 0, 0, true; ...   % free-water baseline / coherent drive
+                'posthoc',    0, 0, 1, 0, true};
+            backends = {'kwave', 'kwave_elastic', 'jwave', 'babelbrain'};
+            for b = 1:numel(backends)
+                for k = 1:size(stages, 1)
+                    p = hpc_params();
+                    p.acoustic_backend = backends{b};
+                    p.thermal_backend = 'kwave';
+                    p.modules = struct('run_source_setup', stages{k, 2}, ...
+                        'run_acoustic_sims', stages{k, 3}, 'run_posthoc_water_sims', stages{k, 4}, ...
+                        'run_heating_sims', stages{k, 5}, 'run_transducer_placement', 1);
+                    p.time_reversal.enabled = true;   % runs only with an acoustic stage
+                    tc.verifyEqual(requests_gpu(tc, p), stages{k, 6}, ...
+                        sprintf('%s stage, acoustic %s', stages{k, 1}, backends{b}));
+                end
+            end
+
+            % Heuristic placement: gpuArray throughout, so a GPU on any config,
+            % and only while the placement module runs
+            p = hpc_params();
+            p.simulation.code_type = 'cpp_cpu';
+            p.modules = struct('run_transducer_placement', 1, 'run_source_setup', 0, ...
+                'run_acoustic_sims', 0, 'run_posthoc_water_sims', 0, 'run_heating_sims', 0);
+            p.placement.mode = 'heuristic';
+            tc.verifyTrue(requests_gpu(tc, p), 'heuristic placement on a CPU config');
+            p.placement.mode = 'manual';
+            tc.verifyFalse(requests_gpu(tc, p), 'manual placement, no solver');
+            p.placement.mode = 'heuristic';
+            p.modules.run_transducer_placement = 0;
+            tc.verifyFalse(requests_gpu(tc, p), 'heuristic mode, placement module off');
+
+            % Module values as written in YAML: 'auto' and null count as on
+            p = hpc_params();
+            p.acoustic_backend = 'kwave';
+            p.modules = struct('run_source_setup', 'auto', 'run_acoustic_sims', 0, ...
+                'run_posthoc_water_sims', 0, 'run_heating_sims', 0);
+            tc.verifyTrue(requests_gpu(tc, p), 'run_source_setup ''auto''');
+            p.modules.run_source_setup = yaml.Null;
+            tc.verifyTrue(requests_gpu(tc, p), 'run_source_setup ~');
+
+            % hpc.gpu sets the type for GPU jobs only
+            p = hpc_params();
+            p.acoustic_backend = 'kwave';
+            p.hpc.gpu = 'nvidia_a100:1';
+            p.modules = struct('run_source_setup', 0, 'run_acoustic_sims', 0, ...
+                'run_posthoc_water_sims', 0, 'run_heating_sims', 0);
+            tc.verifyFalse(contains(slurm_text(tc, p), '--gres='), 'hpc.gpu on a preproc stage');
+            p.modules.run_acoustic_sims = 1;
+            tc.verifySubstring(slurm_text(tc, p), '--gres=nvidia_a100:1');
+        end
+
     end
 
 
@@ -333,6 +397,22 @@ function p = hpc_params()
         'timelimit', '04:00:00', 'memorylimit', 20, 'job_prefix', 'PS');
     p.simulation.code_type = 'matlab_gpu';
     p.io.output_affix = '';
+end
+
+function txt = slurm_text(tc, p)
+% Write the SLURM script for p (sbatch is absent or fails; the script stays).
+    tmp = tc.applyFixture(matlab.unittest.fixtures.TemporaryFolderFixture).Folder;
+    try %#ok<TRYNC>
+        hpc_submit_job('slurm', 'job_m', p, tmp);
+    end
+    txt = fileread(only_file(tc, tmp, 'temp_slurm_*.sh'));
+end
+
+function tf = requests_gpu(tc, p)
+% Whether the SLURM script for p asks for a GPU partition and a GPU.
+    txt = slurm_text(tc, p);
+    tf = contains(txt, '--partition=gpu');
+    tc.verifyEqual(contains(txt, '--gres=gpu:1'), tf, 'partition and gres disagree');
 end
 
 function f = only_file(tc, folder, pattern)

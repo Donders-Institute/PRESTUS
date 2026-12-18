@@ -95,9 +95,11 @@ function write_slurm_script(temp_slurm_path, parameters, temp_m_file, log_dir)
         fprintf(fid, '#SBATCH --partition=gpu\n');
     end
 
+    % hpc.gpu sets the GPU type of jobs that need one; a stage without a GPU
+    % solver (async preproc, combine) holds no GPU
     if strcmp(parameters.hpc.name, 'snellius')
 		fprintf(fid, '#SBATCH --gpus=%i\n', parameters.hpc.n_gpu);
-    elseif isfield(parameters.hpc, 'gpu') && ~isempty(strtrim(char(parameters.hpc.gpu)))
+    elseif needs_gpu && isfield(parameters.hpc, 'gpu') && ~isempty(strtrim(char(parameters.hpc.gpu)))
         fprintf(fid, '#SBATCH --gres=%s\n', strtrim(char(parameters.hpc.gpu)));
     elseif needs_gpu
         fprintf(fid, '#SBATCH --gres=gpu:1\n');
@@ -261,27 +263,49 @@ function tf = job_needs_gpu(parameters)
 %     reversal) with simulation.code_type 'matlab_gpu' or 'cpp_gpu';
 %   jwave (acoustic) unless jwave.use_gpu is false (empty = auto-detect);
 %   BabelBrain (acoustic or thermal) unless babelbrain.computing_backend is
-%     'cpu' / 4 (its thermal engine has no CPU backend).
+%     'cpu' / 4 (its thermal engine has no CPU backend);
+%   heuristic placement (gpuArray throughout, no CPU path).
+% An acoustic solver (and time reversal) runs only when the job sets up a
+% source, simulates, or runs the post-hoc water simulation; a stage that turns
+% all three off (async preproc and combine) needs no GPU for it. A missing
+% module key counts as on, as in PRESTUS_PIPELINE.
     acoustic = lower(char(field_or(parameters, {'acoustic_backend'}, 'kwave')));
     thermal = lower(char(field_or(parameters, {'thermal_backend'}, 'kwave')));
     heating = logical(field_or(parameters, {'modules', 'run_heating_sims'}, 0));
     reverse = logical(field_or(parameters, {'time_reversal', 'enabled'}, false));
+    acoustic_runs = module_on(parameters, 'run_source_setup') || ...
+        module_on(parameters, 'run_acoustic_sims') || ...
+        module_on(parameters, 'run_posthoc_water_sims');
 
-    kwave_runs = any(strcmp(acoustic, {'kwave', 'kwave_elastic'})) || ...
-        (strcmp(thermal, 'kwave') && heating) || reverse;
+    kwave_runs = (acoustic_runs && (any(strcmp(acoustic, {'kwave', 'kwave_elastic'})) || reverse)) || ...
+        (strcmp(thermal, 'kwave') && heating);
     code_type = char(field_or(parameters, {'simulation', 'code_type'}, ''));
     tf = kwave_runs && any(strcmp(code_type, {'matlab_gpu', 'cpp_gpu'}));
 
-    if strcmp(acoustic, 'jwave')
+    if acoustic_runs && strcmp(acoustic, 'jwave')
         use_gpu = field_or(parameters, {'jwave', 'use_gpu'}, []);
         tf = tf || isempty(use_gpu) || logical(use_gpu);
     end
 
-    if strcmp(acoustic, 'babelbrain') || (strcmp(thermal, 'babelbrain') && heating)
+    placement = lower(char(field_or(parameters, {'placement', 'mode'}, 'manual')));
+    tf = tf || (module_on(parameters, 'run_transducer_placement') && strcmp(placement, 'heuristic'));
+
+    if (acoustic_runs && strcmp(acoustic, 'babelbrain')) || (strcmp(thermal, 'babelbrain') && heating)
         backend = field_or(parameters, {'babelbrain', 'computing_backend'}, 'auto');
         on_cpu = (isnumeric(backend) && isequal(backend, 4)) || ...
             ((ischar(backend) || isstring(backend)) && strcmpi(backend, 'cpu'));
         tf = tf || ~on_cpu;
+    end
+end
+
+function tf = module_on(parameters, name)
+% modules.<name> is on: absent, empty, or YAML null count as on (the pipeline
+% default); a string such as 'auto' counts as on.
+    v = field_or(parameters, {'modules', name}, true);
+    if ischar(v) || isstring(v)
+        tf = ~any(strcmpi(strtrim(char(v)), {'0', 'false', 'off', 'no'}));
+    else
+        tf = logical(v(1));
     end
 end
 

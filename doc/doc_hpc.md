@@ -91,9 +91,12 @@ TUS simulations are accelerated by GPUs, but requesting GPUs can lead to longer 
 A job requests a GPU when a solver it runs computes on one:
 - k-Wave with `simulation.code_type` `matlab_gpu` or `cpp_gpu`, for the acoustic stage, k-Wave heating, or time reversal;
 - jwave, unless `jwave.use_gpu` is `false`;
-- BabelBrain, unless `babelbrain.computing_backend` is `cpu`.
+- BabelBrain, unless `babelbrain.computing_backend` is `cpu`;
+- heuristic placement (`placement.mode: 'heuristic'`), on any `simulation.code_type`.
 
-`hpc.partition` and `hpc.gpu` override the partition and GPU type.
+An acoustic solver runs only in a job that sets up the source, simulates, or runs the post-hoc free-water simulation (`modules.run_source_setup`, `run_acoustic_sims`, `run_posthoc_water_sims`). Jobs that do none of these, such as the preprocessing and combine jobs of a multi-transducer run, request no GPU.
+
+`hpc.partition` overrides the partition of every job. `hpc.gpu` sets the GPU type of the jobs that request a GPU.
 
 PRESTUS is a MATLAB toolbox and only supports *Nvidia GPUs*. On the Donders cluster (Nvidia driver 580), MATLAB R2024a and R2024b cannot open partitioned (MIG) GPUs (`gpuDevice` fails with an NVML error; a MathWorks bug, fixed in R2025a), and R2026b cannot use any GPU because it needs a newer driver. R2021a to R2023b and R2025a to R2026a work on partitioned GPUs. Submitted SLURM jobs therefore load `matlab/R2023b`, whichever MATLAB version submits them (`MATLAB/2024b` with `hpc.name: 'snellius'`). PBS jobs load `matlab/R2022b`, because the PBS nodes support CUDA 11.2 only.
 

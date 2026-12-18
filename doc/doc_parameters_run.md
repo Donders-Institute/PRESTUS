@@ -166,7 +166,7 @@ See [k-Wave](doc_kwave.md) and [HPC](doc_hpc.md).
 
 | **Parameter** | **Description** | **Default** | **Comments** |
 |---|---|---|---|
-| `gpu` | Request a specific GPU. | `''` | e.g. `"nvidia_a100-sxm4-40gb:1"`; usually not needed. `scontrol show nodes \| egrep -o gres/gpu:.*=[0-9] \| egrep -o 'nvidia_.*=' \| sort \| uniq \| sed 's/=//'` lists the available types. See [GPU support](doc_hpc.md#gpu-support). |
+| `gpu` | GPU type for the jobs that need a GPU. | `''` | e.g. `"nvidia_a100-sxm4-40gb:1"`; usually not needed. `scontrol show nodes \| egrep -o gres/gpu:.*=[0-9] \| egrep -o 'nvidia_.*=' \| sort \| uniq \| sed 's/=//'` lists the available types. See [GPU support](doc_hpc.md#gpu-support). |
 | `partition` | Request a dedicated queue partition. | `''` | |
 | `reservation` | Request a reserved queue. | `''` | |
 | `name` | Cluster presets. | `'default'` | `'snellius'` selects the [Snellius](https://www.surf.nl/en/services/compute/snellius-the-national-supercomputer) partition presets (`snellius.*`, below). |
