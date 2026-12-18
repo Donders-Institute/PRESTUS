@@ -296,7 +296,7 @@ classdef (SharedTestFixtures = {prestus_paths}, TestTags = {'unit'}) test_teleme
             tc.verifyEqual(payload.event, 'run_end');
             tc.verifyEqual(payload.run_type, 'technical');
             tc.verifyEqual(payload.status, 'success');
-            tc.verifyEqual(payload.telemetry_schema, 3, 'event format version');
+            tc.verifyEqual(payload.telemetry_schema, 4, 'event format version');
             tc.verifyEqual(payload.consent_levels(:)', {'basic', 'performance', 'outcomes'});
             for f = {'toolboxes', 'timestamp_utc', 'hpc_gpu', 'transducer_name', 'os_version', ...
                      'use_gpu', 'hpc_name', 'layers', 'n_cpu_cores'}
@@ -330,6 +330,45 @@ classdef (SharedTestFixtures = {prestus_paths}, TestTags = {'unit'}) test_teleme
                 for typed = cases(k, [2 3 4])
                     if ~isempty(typed{1}) && ~any(strcmp(typed{1}, cases(k, 5:7)))   % class values may appear
                         tc.verifyFalse(contains(lines{2}, typed{1}), ['payload contains "' typed{1} '"']);
+                    end
+                end
+            end
+        end
+
+        function test_track_usage_category_fields_known_or_other(tc)
+            % Every category field taken from the config: a valid value is
+            % sent in its set's spelling, an invalid one as 'other' and never
+            % as typed; the 'unknown' default and empty values pass unchanged.
+            tc.install_webwrite_stub();
+            telemetry_set_consent_quiet(true);
+            fields = { ...  % payload field, config path, valid (typed), sent, invalid
+                'sim_platform',        {'platform'},                       'SLURM',      'slurm',      'auto-gpu'; ...
+                'code_type',           {'simulation', 'code_type'},        'cpp_gpu',    'cpp_gpu',    'cuda'; ...
+                'acoustic_backend',    {'acoustic_backend'},               'jwave',      'jwave',      'kwave-gpu'; ...
+                'thermal_backend',     {'thermal_backend'},                'babelbrain', 'babelbrain', 'pennes'; ...
+                'medium',              {'simulation', 'medium'},           'Water',      'water',      'skull only'; ...
+                'precision',           {'simulation', 'precision'},        'double',     'double',     'half'; ...
+                'transducer_type',     {'transducer', 'type'},             'matrix',     'matrix',     'Smith array'; ...
+                'transducer_coupling', {'simulation', 'transducer_coupling'}, 'async',   'async',      'incoherent'; ...
+                'pct_density',         {'pct', 'mapping_density'},         'marsac',     'marsac',     'my-fit-2026'; ...
+                'pct_speed',           {'pct', 'mapping_soundspeed'},      'webb',       'webb',       'lab_curve'; ...
+                'pct_atten',           {'pct', 'mapping_attenuation'},     'mueller',    'mueller',    'custom_att'};
+            for k = 1:size(fields, 1)
+                for c = 1:3   % 1 valid, 2 invalid, 3 the 'unknown' default
+                    if isfile(tc.WebLog), delete(tc.WebLog); end
+                    p = track_params();
+                    value = fields{k, 3 + 2 * (c == 2)};
+                    if c == 3, value = 'unknown'; end
+                    p = setfield(p, fields{k, 2}{:}, value); %#ok<SFLD>
+                    track_usage('run_start', p, struct('run_id', 'abc'));
+                    lines = strsplit(strtrim(fileread(tc.WebLog)), newline);
+                    payload = jsondecode(lines{2});
+                    expected = {fields{k, 4}, 'other', 'unknown'};
+                    tc.verifyEqual(payload.(fields{k, 1}), expected{c}, ...
+                        sprintf('%s, case %d (%s)', fields{k, 1}, c, value));
+                    if c == 2
+                        tc.verifyFalse(contains(lines{2}, value), ...
+                            sprintf('payload contains the typed "%s"', value));
                     end
                 end
             end

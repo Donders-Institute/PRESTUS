@@ -11,9 +11,11 @@ classdef (SharedTestFixtures = {prestus_paths}, TestTags = {'telemetry_live'}) t
 %
 % Needs network access; each run adds 4 rows to the real events table: three
 % with run type 'technical' and one 'development' (the run type the server
-% once rejected), both of which usage statistics leave out. No 'deployment'
-% event is sent, as that would count as real usage. Run it weekly and before
-% a release, not on every push:
+% once rejected). No 'deployment' event is sent, as that would count as real
+% usage. All four carry the probe install ID (PROBE_ID), which the usage
+% views leave out (analysis.probe_installs in telemetry_migration.sql), so
+% the probe's run_error never counts as a failed technical run. Run it weekly
+% and before a release, not on every push:
 %
 %   run_all_tests('telemetry_live')
 %
@@ -61,6 +63,10 @@ classdef (SharedTestFixtures = {prestus_paths}, TestTags = {'telemetry_live'}) t
             tc.assertEqual(which('webwrite'), fullfile(d, 'webwrite.m'), ...
                 'webwrite stub is not first on the path');
             evalc('telemetry_set_consent(true)');    % current notice: skull medians included
+            % the probe install ID instead of a fresh random one (see PROBE_ID)
+            fid = fopen(fullfile(prefdir_prestus(), 'uuid.txt'), 'w');
+            fprintf(fid, '%s\n', probe_id());
+            fclose(fid);
         end
     end
 
@@ -92,6 +98,9 @@ classdef (SharedTestFixtures = {prestus_paths}, TestTags = {'telemetry_live'}) t
             tc.verifyEqual(events, {'run_start', 'run_end', 'run_error', 'run_end'});
             tc.verifyEqual(run_types, {'technical', 'technical', 'technical', 'development'});
             tc.verifyTrue(isfield(sent{2}.sim_stats, 'skull_c_median'), 'skull medians not in the payload');
+            uuids = cellfun(@(s) s.uuid, sent, 'UniformOutput', false);
+            tc.assertEqual(uuids, repmat({probe_id()}, 1, 4), ...
+                'an event without the probe ID would count in the usage statistics');
             for k = 1:numel(req)
                 [ok, detail] = post_json(req{k}.url, req{k}.body);
                 tc.verifyTrue(ok, sprintf('server rejected %s (%s): %s', ...
@@ -104,6 +113,13 @@ classdef (SharedTestFixtures = {prestus_paths}, TestTags = {'telemetry_live'}) t
 end
 
 % =========================================================================
+
+function id = probe_id()
+% PROBE_ID  Install ID of this test's events. A valid version-4 UUID that no
+% install draws in practice; telemetry_migration.sql (PRESTUS_dev/tmp_supabase)
+% excludes it from the usage views. Change both together.
+    id = '00000000-0000-4000-8000-000000000001';
+end
 
 function req = recorded_requests(weblog)
 % {struct(url, body)} from the stub's log (alternating URL and body lines).

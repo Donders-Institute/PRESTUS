@@ -88,7 +88,7 @@ Each pipeline run emits a `run_start` record and then `run_end` (on clean exit) 
     | Field | Description |
     |---|---|
     | `event` | Event type: `run_start`, `run_end`, or `run_error` |
-    | `telemetry_schema` | Version of the record format (currently `3`) |
+    | `telemetry_schema` | Version of the record format (currently `4`) |
     | `consent_levels`, `consent_notice` | The shared levels, and the version of the notice the choice was made under |
     | `run_type` | `technical` (test/CI run), `development`, or `deployment` (default). See [Technical, Development, and Deployment Runs](#technical-development-and-deployment-runs). |
     | `uuid` | Random UUID generated locally on first send; stored in `~/.prestus/uuid.txt`. Not linked to your identity or machine. |
@@ -104,17 +104,19 @@ Each pipeline run emits a `run_start` record and then `run_end` (on clean exit) 
     | `prestus_branch` | Branch class of the PRESTUS checkout: `main`, `development`, `other`, or `unknown` (never the branch name) |
     | `prestus_dirty` | `yes` when tracked PRESTUS files differ from the commit, else `no` or `unknown` |
     | `matlab_ver`, `platform`, `kwave_ver` | MATLAB release (e.g. `R2024a`), CPU architecture from `computer('arch')`, and the [k-Wave](https://github.com/ucl-bug/k-wave) version from `getComputerInfo` |
-    | `sim_platform` | Execution platform: `matlab`, `slurm`, `qsub`, etc. |
-    | `code_type`, `acoustic_backend`, `thermal_backend` | k-Wave code variant (`matlab_cpu`, `matlab_gpu`, `cpp_cpu`, `cpp_gpu`), acoustic solver (`kwave`, `kwave_elastic`, `jwave`, or `babelbrain`), and thermal solver |
+    | `sim_platform` | Execution platform as configured: `auto`, `matlab`, `slurm`, or `qsub` |
+    | `code_type`, `acoustic_backend`, `thermal_backend` | k-Wave code variant (`matlab_cpu`, `matlab_gpu`, `cpp_cpu`, `cpp_gpu`, or `cpp_mlx`), acoustic solver (`kwave`, `kwave_elastic`, `jwave`, or `babelbrain`), and thermal solver (`kwave` or `babelbrain`) |
     | `medium`, `pct_enabled` | Medium type (`water`, `layered`, or `phantom`) and whether pseudo-CT is enabled |
-    | `pct_density`, `pct_speed`, `pct_atten` | Names of the pseudo-CT mappings (names, not values) |
+    | `pct_density`, `pct_speed`, `pct_atten` | Names of the pseudo-CT mappings (e.g. `k-plan`; names, not values) |
     | `modules_enabled`, `pipeline_mode` | Names of the `modules.*` flags set to 1, and the pipeline mode: `single`, `async`, `multi_isppa`, or `sequential` |
     | `acoustic_fov`, `headmodel_reuse` | Booleans: a limited acoustic field of view is set; `headmodel.reuse_across_placements` |
-    | `transducer_type`, `freq_hz`, `n_transducer_elements` | Geometry type (e.g. `focused_bowl`), nominal frequency [Hz], and element count of the first transducer |
+    | `transducer_type`, `freq_hz`, `n_transducer_elements` | Geometry type (`annular` or `matrix`), nominal frequency [Hz], and element count of the first transducer |
     | `transducer_model` | Equipment model of the first transducer when its `serial` or `name` matches a shipped entry (e.g. `CTX_500`); `custom` otherwise. Never the name or serial. |
-    | `n_transducers`, `transducer_coupling` | Number of transducers and how they are combined (`simulation.transducer_coupling`) |
+    | `n_transducers`, `transducer_coupling` | Number of transducers and how they are combined (`coherent` or `async`) |
     | `duration_s` | Total pipeline wall-clock time in seconds |
     | `error_id`, `failed_stage` | MATLAB error identifier (e.g. `MATLAB:badsubscript`; **no message text**) and the stage the run was in when it failed (e.g. `acoustic`) |
+
+    Category fields copied from the configuration (`sim_platform`, `code_type`, the backends, `medium`, `precision`, the pseudo-CT mapping names, `transducer_type`, and `transducer_coupling`) are sent only as one of the values PRESTUS accepts. Any other value, such as a typo, is sent as `other`, never as typed.
 
 ### Performance (`performance`)
 

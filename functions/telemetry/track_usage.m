@@ -60,7 +60,8 @@ function payload = build_payload(event, parameters, options, pipe_options, level
     % event format version; raise it when a field's meaning or generation
     % changes. 2: run_id and uuid drawn independently of MATLAB's rand.
     % 3: fields grouped by consent level; outcomes added.
-    p.telemetry_schema = 3;
+    % 4: category fields outside their valid set sent as 'other' (KNOWN_VALUE).
+    p.telemetry_schema = 4;
     p.consent_levels   = levels;
     p.consent_notice   = notice;
     p.run_type         = telemetry_run_type();
@@ -86,27 +87,29 @@ function payload = build_payload(event, parameters, options, pipe_options, level
             p.kwave_ver = 'unknown';
         end
     end
-    p.sim_platform     = safe_get(parameters, {'platform'}, 'unknown');
-    p.code_type        = safe_get(parameters, {'simulation', 'code_type'}, 'unknown');
-    p.acoustic_backend = safe_get(parameters, {'acoustic_backend'}, 'kwave');
-    p.thermal_backend  = safe_get(parameters, {'thermal_backend'}, 'kwave');
-    p.medium           = safe_get(parameters, {'simulation', 'medium'}, 'unknown');
+    % category fields: config values are typed text, so each is sent only as
+    % a value of its valid set, otherwise as 'other' (KNOWN_VALUE)
+    p.sim_platform     = known_value(safe_get(parameters, {'platform'}, 'unknown'), 'platform');
+    p.code_type        = known_value(safe_get(parameters, {'simulation', 'code_type'}, 'unknown'), 'code_type');
+    p.acoustic_backend = known_value(safe_get(parameters, {'acoustic_backend'}, 'kwave'), 'acoustic_backend');
+    p.thermal_backend  = known_value(safe_get(parameters, {'thermal_backend'}, 'kwave'), 'thermal_backend');
+    p.medium           = known_value(safe_get(parameters, {'simulation', 'medium'}, 'unknown'), 'medium');
     p.pct_enabled      = logical(safe_get(parameters, {'pct', 'enabled'}, false));
-    p.pct_density      = safe_get(parameters, {'pct', 'mapping_density'}, '');
-    p.pct_speed        = safe_get(parameters, {'pct', 'mapping_soundspeed'}, '');
-    p.pct_atten        = safe_get(parameters, {'pct', 'mapping_attenuation'}, '');
+    p.pct_density      = known_value(safe_get(parameters, {'pct', 'mapping_density'}, ''), 'pct_density');
+    p.pct_speed        = known_value(safe_get(parameters, {'pct', 'mapping_soundspeed'}, ''), 'pct_speed');
+    p.pct_atten        = known_value(safe_get(parameters, {'pct', 'mapping_attenuation'}, ''), 'pct_atten');
     p.pipeline_mode    = detect_pipeline_mode(parameters, pipe_options);
     p.modules_enabled  = modules_on(parameters);
     p.acoustic_fov     = ~isempty(safe_get(parameters, {'grid', 'acoustic_fov_diameter_mm'}, [])) || ...
                          ~isempty(safe_get(parameters, {'grid', 'acoustic_fov_length_mm'}, []));
     p.headmodel_reuse  = logical(safe_get(parameters, {'headmodel', 'reuse_across_placements'}, false));
     % transducer: model and type only, no geometry
-    p.transducer_type       = safe_get(parameters, {'transducer', 'type'}, 'unknown');
+    p.transducer_type       = known_value(safe_get(parameters, {'transducer', 'type'}, 'unknown'), 'transducer_type');
     p.transducer_model      = transducer_model(parameters);
     p.freq_hz               = safe_get(parameters, {'transducer', 'freq_hz'}, NaN);
     p.n_transducer_elements = get_elem_n(parameters);
     p.n_transducers         = numel(safe_get(parameters, {'transducer'}, struct([])));
-    p.transducer_coupling   = char(safe_get(parameters, {'simulation', 'transducer_coupling'}, ''));
+    p.transducer_coupling   = known_value(char(safe_get(parameters, {'simulation', 'transducer_coupling'}, '')), 'transducer_coupling');
     if isfield(options, 'duration_s'),   p.duration_s   = options.duration_s;   end
     if isfield(options, 'error_id'),     p.error_id     = options.error_id;     end
     if isfield(options, 'failed_stage'), p.failed_stage = options.failed_stage; end
@@ -117,7 +120,7 @@ function payload = build_payload(event, parameters, options, pipe_options, level
         p.ram_gb    = get_ram_gb();
         p.gpu_model = get_gpu_model();
     end
-    p.precision             = safe_get(parameters, {'simulation', 'precision'}, 'unknown');
+    p.precision             = known_value(safe_get(parameters, {'simulation', 'precision'}, 'unknown'), 'precision');
     p.hpc_timelimit_h       = timelimit_hours(safe_get(parameters, {'hpc', 'timelimit'}, ''));
     p.hpc_memory_gb         = safe_get(parameters, {'hpc', 'memorylimit'}, NaN);
     % partition class only: a partition name can identify the institution
@@ -155,6 +158,48 @@ function payload = build_payload(event, parameters, options, pipe_options, level
             payload.(fn{k}) = p.(fn{k});
         end
     end
+end
+
+% -------------------------------------------------------------------------
+function v = known_value(v, field)
+% A category field as sent: the value if it is in the field's valid set
+% (KNOWN_VALUES, case ignored, sent in the set's spelling), otherwise 'other'.
+% Config values are typed by the user and the consent notice promises no free
+% text, so an invalid value (a typo such as 'cuda') is never sent as typed.
+% Empty values and the 'unknown' default pass unchanged.
+    if isempty(v) || ((ischar(v) || isstring(v)) && strcmp(char(v), 'unknown'))
+        return
+    end
+    allowed = known_values().(field);
+    if ischar(v) || (isstring(v) && isscalar(v))
+        hit = find(strcmpi(char(v), allowed), 1);
+        if ~isempty(hit)
+            v = allowed{hit};
+            return
+        end
+    end
+    v = 'other';
+end
+
+% -------------------------------------------------------------------------
+function k = known_values()
+% Valid values of each category field, as PRESTUS accepts them. Keep in step
+% with: platform (config_default.yaml, hpc_submit_job), code_type
+% (acoustic_simulation), acoustic/thermal backend (load_parameters), medium,
+% precision, transducer type and coupling (config_default.yaml), and the pCT
+% mappings (medium_pct_density, medium_pct_soundspeed, medium_pct_attenuation).
+% A value added there and not here is sent as 'other'.
+    k.platform            = {'auto', 'slurm', 'qsub', 'matlab'};
+    k.code_type           = {'matlab_cpu', 'matlab_gpu', 'cpp_cpu', 'cpp_gpu', 'cpp_mlx'};
+    k.acoustic_backend    = {'kwave', 'kwave_elastic', 'babelbrain', 'jwave'};
+    k.thermal_backend     = {'kwave', 'babelbrain'};
+    k.medium              = {'water', 'layered', 'phantom'};
+    k.precision           = {'single', 'double'};
+    k.transducer_type     = {'annular', 'matrix'};
+    k.transducer_coupling = {'coherent', 'async'};
+    k.pct_density         = {'k-plan', 'k-wave', 'marsac', 'marsac-babelbrain', 'aubry', 'air-tissue', 'none'};
+    k.pct_speed           = {'k-plan', 'marsac', 'aubry', 'webb', 'pichardo', 'mcdannold', 'none'};
+    k.pct_atten           = {'k-plan', 'mueller', 'aubry', 'webb', 'pichardo', 'mcdannold', 'none'};
 end
 
 % -------------------------------------------------------------------------
