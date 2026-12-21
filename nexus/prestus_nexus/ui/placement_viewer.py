@@ -699,14 +699,15 @@ class PlacementPage(QWidget):
         """Never leave the transducer inside the head: when a click, typed position, import,
         or focus move puts head tissue behind the exit plane, move the transducer outward
         along the beam to the scalp gap (part of the same undo step). PRESTUS stops such a
-        run (placement.max_head_overlap_mm)."""
+        run (placement.max_head_overlap_mm). The outer ear does not count as head (_head),
+        as in PRESTUS's check: the transducer is never pushed out onto the ear."""
         self.snap_note = ""
         trans, focus = self.positions()
         bowl = self._bowl()
         if self.seg is None or trans is None or focus is None or bowl is None \
                 or np.linalg.norm(focus - trans) == 0:
             return
-        res = pl.keep_outside(self.seg, trans, focus, bowl, self.gap.value())
+        res = pl.keep_outside(self._head(), trans, focus, bowl, self.gap.value())
         if res is None:
             return
         apex, moved = res
@@ -715,6 +716,42 @@ class PlacementPage(QWidget):
                           f"outward along the beam, to {max(self.gap.value(), 0):g} mm off the scalp "
                           "(Scalp gap under More). 'Set focal depth to target' moves the focus back "
                           "onto the target.")
+
+    def _head_entry(self):
+        """(head volume, note, per-ear info) for the loaded segmentation, cached."""
+        opts = {k: self.model.get(f"placement.ears.{k}") for k in pl.EAR_DEFAULTS}
+        on = opts.pop("ignore_in_clearance")
+        if on is not None and not is_empty(on) and not bool(on):
+            return self.seg, "counted as head (ignore_in_clearance off)", []
+        key = (id(self.seg), repr(sorted(opts.items())))
+        cache = self.__dict__.setdefault("_head_cache", {})
+        if key not in cache or cache[key][0] is not self.seg:     # the entry pins its seg (id reuse)
+            cache.clear()
+            try:
+                entry = pl.head_without_ears(self.seg, None, **opts)
+            except Exception as exc:  # reported: the readout says the ear is counted, and why
+                log_current(f"placement viewer: outer-ear mask failed for {self.seg.path}")
+                entry = (self.seg, f"counted as head: the ear mask failed ({exc})", [])
+            cache[key] = (self.seg, *entry)
+        return cache[key][1:]
+
+    def _head(self) -> pl.Volume | None:
+        """The head that clearance, scalp snapping and the exit-plane gap use: the
+        segmentation without the outer ear (placement.ears.ignore_in_clearance, default on),
+        as PRESTUS's head-clearance check, so no snap lands on or is pushed out by the ear."""
+        if self.seg is None:
+            return None
+        return self._head_entry()[0]
+
+    def _ear_note(self) -> str:
+        """Readout text: whether the outer ear is left out of the head, and its volumes."""
+        if self.seg is None:
+            return ""
+        _head, note, info = self._head_entry()
+        if note:
+            return note[0].upper() + note[1:] if note.startswith("counted") else f"Counted as head: {note}"
+        sides = [f"{side} {e['volume_ml']:.1f}" for side, e in zip(("L", "R"), info) if not e["skipped"]]
+        return "Not counted as head, as in PRESTUS" + (f" · {', '.join(sides)} ml" if sides else "")
 
     # ── undo / redo ─────────────────────────────────────────────────────
     def _record(self, label: str = "Placement change") -> None:
@@ -1168,11 +1205,14 @@ class PlacementPage(QWidget):
                 target.append(("Steering range", f"{dev.min_foc:g}–{dev.max_foc:g} mm · "
                                + status("inside" if ok else "outside", "ok" if ok else "bad")))
             if self.seg is not None and dist > 0:
-                scalp = pl.scalp_exit(self.seg, focus, trans - focus)
+                scalp = pl.scalp_exit(self._head(), focus, trans - focus)
                 if scalp is not None:
                     gap = float(np.dot(trans + axis / dist * bowl.offset - scalp, (trans - focus) / dist))
                     contact.append(("Exit plane → scalp", _mm_status(gap)
                                     + muted(" on the axis (outside)" if gap >= 0 else " (inside the head)")))
+                ear = self._ear_note()
+                if ear:
+                    contact.append(("Outer ear", muted(ear)))
                 rows = self._beam_qc_rows(trans, focus, bowl)
                 contact += rows["contact"]
                 skull = rows["skull"]
@@ -1210,14 +1250,15 @@ class PlacementPage(QWidget):
 
     def _beam_qc(self, trans, focus, bowl: pl.Bowl) -> dict[str, float]:
         """placement.beam_qc, cached per placement (and shared with qc_issues)."""
+        head = self._head()
         key = (tuple(np.round(trans, 2)), tuple(np.round(focus, 2)),
-               (bowl.curv_radius, bowl.aperture, bowl.dist_geom_ep), str(self.seg.path))
+               (bowl.curv_radius, bowl.aperture, bowl.dist_geom_ep), str(self.seg.path), id(head))
         cache = self.__dict__.setdefault("_qc_cache", {})
-        if key not in cache:
+        if key not in cache or cache[key][0] is not head:     # the entry pins its head (id reuse)
             if len(cache) > 16:
                 cache.clear()
-            cache[key] = pl.beam_qc(self.seg, trans, focus, bowl)
-        return cache[key]
+            cache[key] = (head, pl.beam_qc(head, trans, focus, bowl))
+        return cache[key][1]
 
     def qc_issues(self) -> list[Issue]:
         """The viewer's red flags as Issues-panel warnings, for every transducer: the target
@@ -1257,7 +1298,7 @@ class PlacementPage(QWidget):
                 # the exit plane's centre on the axis ('Exit plane vs scalp') and its rim
                 # (beam QC): on a curved head either can be the one inside
                 gaps = [q["rim_gap_min_mm"]]
-                scalp = pl.scalp_exit(self.seg, focus, trans - focus)
+                scalp = pl.scalp_exit(self._head(), focus, trans - focus)
                 if scalp is not None:
                     gaps.append(float(np.dot(trans + (focus - trans) / dist * bowl.offset - scalp,
                                              (trans - focus) / dist)))
@@ -1513,7 +1554,7 @@ class PlacementPage(QWidget):
             QMessageBox.information(self, "Placement", "Needs the segmentation, a beam direction, "
                                     "and the transducer geometry.")
             return
-        apex = pl.snap_to_scalp(self.seg, self.positions()[1], d, bowl, self.gap.value())
+        apex = pl.snap_to_scalp(self._head(), self.positions()[1], d, bowl, self.gap.value())
         if apex is None:
             QMessageBox.warning(self, "Placement", "No scalp found along the beam axis.")
             return

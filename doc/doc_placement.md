@@ -20,7 +20,7 @@ PRESTUS works with the transducer (`transducer.trans_pos`) and the target (`tran
 
 Whatever the mode, a run stops after the grid stage if head tissue lies more than `placement.max_head_overlap_mm` (default 1 mm) behind the exit plane within the transducer's aperture. The error gives the outward shift and the corrected apex.
 
-The outer ear does not count towards this limit (`placement.ears.ignore_in_clearance`, default on): the pinna folds under a transducer, so a bowl whose rim rests on the ear is not inside the head. When the check would fail, PRESTUS marks the outer ear and measures again without it. The log gives both gaps and the ear volume. The ear stays in the simulated medium.
+The outer ear does not count towards this limit (`placement.ears.ignore_in_clearance`, default on): the pinna folds under a transducer, so a bowl whose rim rests on the ear is not inside the head. When the check would fail, PRESTUS marks the outer ear and measures again without it. The log gives both gaps and the ear volume. The ear stays in the simulated medium. The Nexus placement viewer uses the same rule when it snaps the transducer to the scalp or moves it out of the head.
 
 ??? note "How the outer ear is found"
     PRESTUS marks the outer ear automatically on the simulation grid, from the segmentation alone:

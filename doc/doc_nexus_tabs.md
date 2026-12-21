@@ -134,6 +134,7 @@ The viewer sets positions for manual placement and shows the result of the other
 - *Snap to scalp* keeps the beam axis and puts the exit plane a chosen gap outside the scalp.
 - *View ▾ ▸ Acoustic FOV* chooses *Whole head* or *Partial FOV*, the same choice as on *Solver ▸ Simulation grid* ([Partial Acoustic FOV](doc_partial-fov.md)); a size left at *auto* is sized from the device and focus. The boxes show only for a partial FOV.
 - A click, typed position, or import that puts the exit plane inside the head moves the transducer outward along the beam to that gap (*Scalp gap* under *More*), with a note in the banner. PRESTUS stops runs whose transducer lies inside the head.
+- The outer ear does not count as head, as in PRESTUS's check (`placement.ears.ignore_in_clearance`, default on; see [Transducer Placement](doc_placement.md)): *Snap to scalp* puts the exit plane on the scalp behind the ear, a bowl resting on the ear is not moved out, and the exit-plane gap is measured without it. The *Outer ear* row says whether it was left out, with the volume found per ear. Without SimNIBS fiducials the whole head counts.
 - Trajectories import from Brainsight, 3D Slicer, and k-Plan; see [Importing a Trajectory](doc_placement.md#importing-a-trajectory).
 - Other modes show the positions the last run's placement stage resolved (`sub-XXX_placement<affix>.json`). To get them without simulating, run once with only `modules.run_transducer_placement` enabled.
 

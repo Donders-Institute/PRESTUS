@@ -417,3 +417,51 @@ def test_images_load_in_the_background_and_grid_z_shows_with_two_transducers(
     page.grid_z_action.setChecked(False)             # the user's choice sticks
     page.refresh()
     assert not page.grid_z_action.isChecked()
+
+
+@pytest.fixture
+def eared_subject(tmp_path):
+    """The sphere head of `subject` (scalp to r = 50 mm) with a thin scalp plate (pinna)
+    sticking out 15 mm at the right ear, and SimNIBS fiducials (RPA 15 mm anterior of it)."""
+    shape = (151, 121, 121)
+    affine = np.eye(4)
+    affine[:3, 3] = [-60, -60, -60]
+    g = np.indices(shape).reshape(3, -1).T + affine[:3, 3]
+    r = np.linalg.norm(g, axis=1)
+    seg = np.where(r <= 40, 2, np.where(r <= 45, 4, np.where(r <= 50, 5, 0))).astype(np.uint8)
+    pinna = (g[:, 0] >= 48) & (g[:, 0] <= 65) & (np.abs(g[:, 1]) <= 2) & (np.abs(g[:, 2]) <= 20)
+    seg[pinna & (seg == 0)] = 5
+    anat = tmp_path / "anat"
+    m2m = anat / "m2m_sub-004"
+    (m2m / "eeg_positions").mkdir(parents=True)
+    t1 = ((r <= 50) | pinna).astype(np.float32) * 100
+    nib.save(nib.Nifti1Image(t1.reshape(shape), affine), str(anat / "sub-004_T1w.nii.gz"))
+    nib.save(nib.Nifti1Image(seg.reshape(shape), affine), str(m2m / "final_tissues.nii.gz"))
+    (m2m / "eeg_positions" / "Fiducials.csv").write_text(
+        "Fiducial,-50.0,15.0,0.0,LPA\nFiducial,50.0,15.0,0.0,RPA\n")
+    return anat
+
+
+def test_snap_and_guard_ignore_the_outer_ear(app, schema, prestus_root, eared_subject):
+    """As PRESTUS's head-clearance check (placement.ears.ignore_in_clearance, default on): the
+    snap puts the exit plane on the scalp behind the ear, a pose with only the ear behind
+    the exit plane stays, and the readout says the ear is left out. Negative control: with
+    the option off the ear counts as head again."""
+    m, page = _page(app, schema, prestus_root, eared_subject, "ras")
+    bowl = page._bowl()
+    page._write("focus_pos", np.array([0.0, 0.0, 0.0]))
+    page.direction = np.array([1.0, 0.0, 0.0])
+    page._snap()
+    trans, _ = page.positions()
+    assert trans[0] - bowl.offset == pytest.approx(55, abs=1.1)      # 5 mm off the scalp (x = 50)
+    page._write("trans_pos", np.array([53.0 + bowl.offset, 0.0, 0.0]))   # ear behind the exit plane
+    assert page.positions()[0][0] == pytest.approx(53 + bowl.offset, abs=0.1) and page.snap_note == ""
+    page.refresh()
+    text = page.info.text()
+    assert "Outer ear" in text and "Not counted as head" in text
+    # negative control: ear counted as head
+    m.set("placement.ears.ignore_in_clearance", 0)
+    page._snap()
+    assert page.positions()[0][0] - bowl.offset == pytest.approx(70, abs=1.1)   # off the ear's edge (x = 65)
+    page.refresh()
+    assert "Counted as head (ignore_in_clearance off)" in page.info.text()

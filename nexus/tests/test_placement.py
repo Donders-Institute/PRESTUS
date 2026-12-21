@@ -404,3 +404,92 @@ def test_mni_to_subject_refuses_affine_transforms(tmp_path, affine):
     # negative control: 'nonl' passes that check and fails on the missing install instead
     with pytest.raises(pl.SimnibsCoordError, match="not found"):
         pl.mni_to_subject([0, 0, 0], tmp_path, str(tmp_path / "no_simnibs"), None, "nonl")
+
+
+# ── Outer ear (PRESTUS ear_mask parity) ──────────────────────────────────
+
+def _eared_head(tmp_path, pinna=True, fiducials=True):
+    """1 mm charm-labelled sphere head (brain 2, CSF 3, bone 4, scalp 5 to r = 60 mm) with a
+    5-voxel thin scalp plate (the pinna) at the right ear: x 58-75, y -2..2, z -25..25.
+    The m2m folder holds final_tissues and eeg_positions/Fiducials.csv; RPA sits 15 mm
+    anterior of the plate, as SimNIBS's preauricular point."""
+    shape = (171, 141, 141)
+    affine = np.eye(4)
+    affine[:3, 3] = [-80, -70, -70]
+    g = np.indices(shape).reshape(3, -1).T + affine[:3, 3]
+    r = np.linalg.norm(g, axis=1)
+    lab = np.select([r <= 45, r <= 48, r <= 54, r <= 60], [2, 3, 4, 5], 0).astype(np.uint8)
+    if pinna:
+        thin = (g[:, 0] >= 58) & (g[:, 0] <= 75) & (np.abs(g[:, 1]) <= 2) & (np.abs(g[:, 2]) <= 25)
+        lab[thin & (lab == 0)] = 5                      # 5 voxels thick, 17 mm out of the head
+    m2m = tmp_path / "m2m_sub-001"
+    (m2m / "eeg_positions").mkdir(parents=True)
+    nib.save(nib.Nifti1Image(lab.reshape(shape), affine), str(m2m / "final_tissues.nii.gz"))
+    if fiducials:
+        (m2m / "eeg_positions" / "Fiducials.csv").write_text(
+            "Fiducial,-60.0,15.0,0.0,LPA\nFiducial,60.0,15.0,0.0,RPA\nFiducial,0.0,85.0,0.0,Nz\n")
+    return pl.Volume(m2m / "final_tissues.nii.gz")
+
+
+def _pinna_voxels(seg):
+    g = np.indices(seg.shape).reshape(3, -1).T + seg.affine[:3, 3]
+    out = (np.linalg.norm(g, axis=1) > 60.5).reshape(seg.shape)
+    return out & (seg.data == 5)
+
+
+def test_ear_points_from_fiducials(tmp_path):
+    seg = _eared_head(tmp_path)
+    ras, note = pl.ear_points_ras(seg.path.parent, 15)
+    assert note == ""
+    np.testing.assert_allclose(ras, [[-60, 0, 0], [60, 0, 0]])     # LPA, RPA moved 15 mm posterior
+    ras, note = pl.ear_points_ras(tmp_path / "nowhere")
+    assert ras.shape == (0, 3) and "not found" in note
+
+
+def test_ear_mask_takes_the_pinna_not_the_scalp(tmp_path):
+    seg = _eared_head(tmp_path)
+    head, note, info = pl.head_without_ears(seg)
+    assert note == ""
+    pinna = _pinna_voxels(seg)
+    removed = (seg.data == 5) & (head.data == 0)
+    assert removed[pinna].mean() > 0.9                              # most of the plate
+    g = np.indices(seg.shape).reshape(3, -1).T + seg.affine[:3, 3]
+    scalp = (np.linalg.norm(g, axis=1) <= 58).reshape(seg.shape)
+    assert not removed[scalp].any()                                 # the head's own scalp stays
+    assert np.array_equal(head.data[seg.data != 5], seg.data[seg.data != 5])   # only skin changes
+    left, right = info
+    assert right["volume_ml"] > 10 * max(left["volume_ml"], 0.1)   # left ear: no pinna there
+    # negative control: the same head without a pinna loses next to nothing
+    seg0 = _eared_head(tmp_path / "nopinna", pinna=False)
+    head0, _, info0 = pl.head_without_ears(seg0)
+    assert max(e["volume_ml"] for e in info0) < 0.1 * right["volume_ml"]
+
+
+def test_without_fiducials_the_whole_head_counts(tmp_path):
+    seg = _eared_head(tmp_path, fiducials=False)
+    head, note, info = pl.head_without_ears(seg)
+    assert head is seg and info == [] and "not found" in note
+
+
+def test_clearance_and_keep_outside_ignore_the_pinna(tmp_path):
+    seg = _eared_head(tmp_path)
+    head, _, _ = pl.head_without_ears(seg)
+    bowl = pl.Bowl(63.2, 64, 52.38)
+    focus = [0, 0, 0]
+    trans = [65 + bowl.offset, 0, 0]          # exit plane 5 mm off the scalp, pinna behind it
+    assert pl.head_clearance(head, trans, focus, bowl) == pytest.approx(5, abs=1)
+    assert pl.keep_outside(head, trans, focus, bowl, gap_mm=5) is None
+    # negative control: with the pinna counted the transducer is 'inside' and gets pushed out
+    assert pl.head_clearance(seg, trans, focus, bowl) < 0
+    assert pl.keep_outside(seg, trans, focus, bowl, gap_mm=5) is not None
+
+
+def test_snap_lands_on_the_scalp_not_the_ear(tmp_path):
+    seg = _eared_head(tmp_path)
+    head, _, _ = pl.head_without_ears(seg)
+    bowl = pl.Bowl(63.2, 64, 52.38)
+    apex = pl.snap_to_scalp(head, [0, 0, 0], [1, 0, 0], bowl, gap_mm=5)
+    assert apex[0] == pytest.approx(60 + 5 + bowl.offset, abs=0.6)
+    # negative control: on the full segmentation the snap lands on the pinna's edge
+    apex_ear = pl.snap_to_scalp(seg, [0, 0, 0], [1, 0, 0], bowl, gap_mm=5)
+    assert apex_ear[0] == pytest.approx(75 + 5 + bowl.offset, abs=0.6)

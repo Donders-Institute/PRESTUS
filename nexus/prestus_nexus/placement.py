@@ -104,6 +104,14 @@ class Volume:
         ras = np.atleast_2d(np.asarray(ras, dtype=float))
         return (self.canon_inv @ np.c_[ras, np.ones(len(ras))].T).T[:, :3]
 
+    def with_data(self, data: np.ndarray) -> "Volume":
+        """The same grid and header with other voxels (e.g. a label map with the ear removed)."""
+        import copy
+        vol = copy.copy(self)
+        vol._data = np.asarray(data)
+        vol._canon = None
+        return vol
+
     def sample(self, ras) -> np.ndarray:
         """Nearest-neighbour values at RAS points (0 outside the volume)."""
         idx = np.rint(self.to_voxel(ras)).astype(int)
@@ -428,6 +436,134 @@ def keep_outside(seg: Volume, trans, focus, bowl: Bowl, gap_mm: float) -> tuple[
         else:
             moved += target - gap
     return trans + out * moved, moved
+
+
+# ── Outer ear (as PRESTUS ear_points_ras / ear_mask) ─────────────────────
+# PRESTUS leaves the pinna out of its head-clearance check (placement.ears.
+# ignore_in_clearance, default on): it folds under a transducer. The Nexus measures
+# clearance, snaps, and reports the exit-plane gap on the same head.
+
+CHARM_SKIN = 5                 # SimNIBS charm: scalp
+CHARM_BRAIN = (1, 2)           # white and grey matter
+EAR_DEFAULTS = {"ignore_in_clearance": True, "posterior_shift_mm": 15.0,
+                "search_radius_mm": 40.0, "opening_radius_mm": 8.0}
+
+
+def ear_points_ras(m2m: str | Path, posterior_shift_mm: float = 15.0) -> tuple[np.ndarray, str]:
+    """Ear points [n x 3] (subject RAS mm, LPA then RPA): the SimNIBS preauricular fiducials of
+    <m2m>/eeg_positions/Fiducials.csv moved posterior_shift_mm towards posterior, as PRESTUS's
+    ear_points_ras and PlanTUS. Empty with a note when the fiducials are missing."""
+    f = Path(m2m) / "eeg_positions" / "Fiducials.csv"
+    if not f.is_file():
+        return np.zeros((0, 3)), f"SimNIBS fiducials not found ({f})"
+    found: dict[str, np.ndarray] = {}
+    with open(f, newline="") as fh:
+        for row in csv.reader(fh):
+            if len(row) >= 5 and row[4].strip().upper() in ("LPA", "RPA"):
+                try:
+                    xyz = np.array([float(v) for v in row[1:4]])
+                except ValueError:  # best-effort: a malformed row is skipped, as ear_points_ras.m drops non-finite ones
+                    continue
+                if np.all(np.isfinite(xyz)):
+                    found.setdefault(row[4].strip().upper(), xyz)
+    pts = [found[n] for n in ("LPA", "RPA") if n in found]
+    if not pts:
+        return np.zeros((0, 3)), f"no LPA/RPA in {f}"
+    ras = np.array(pts)
+    ras[:, 1] -= posterior_shift_mm
+    return ras, ""
+
+
+def _dist_to(mask: np.ndarray, sampling) -> np.ndarray:
+    """Distance [mm] from every voxel to the nearest True voxel of mask (MATLAB bwdist);
+    inf everywhere when mask has none."""
+    from scipy import ndimage
+    if not mask.any():
+        return np.full(mask.shape, np.inf)
+    return ndimage.distance_transform_edt(~mask, sampling=sampling)
+
+
+def ear_mask(labels: np.ndarray, voxel_mm, ear_points_vox, search_radius_mm: float = 40.0,
+             opening_radius_mm: float = 8.0, skin=CHARM_SKIN, brain=CHARM_BRAIN,
+             water=(0,)) -> tuple[np.ndarray, list[dict]]:
+    """Outer-ear (pinna) voxels of a label map, as PRESTUS's ear_mask: around each ear point
+    (0-based voxels), the skin that a morphological opening with a ball of
+    opening_radius_mm removes from the solid head (everything but the outside water, with
+    water nearer brain than skin counted as head), largest 6-connected part per ear.
+
+    The opening is computed with distance transforms (erosion keeps voxels whose nearest
+    non-head voxel lies farther than the radius; dilation adds voxels within the radius of
+    the eroded set): the same set as a ball-shaped structuring element, and as MATLAB's
+    imerode, voxels beyond the block edge count as head.
+    Returns the mask and per ear: point, volume_ml, n_voxels, skipped."""
+    from scipy import ndimage
+    shape = np.array(labels.shape)
+    vox = np.broadcast_to(np.asarray(voxel_mm, float), (3,))
+    mask = np.zeros(labels.shape, bool)
+    info: list[dict] = []
+    half = np.ceil((search_radius_mm + opening_radius_mm) / vox).astype(int)
+    six = ndimage.generate_binary_structure(3, 1)
+    for p in np.atleast_2d(np.asarray(ear_points_vox, float)):
+        lo = np.maximum(0, np.floor(p).astype(int) - half)
+        hi = np.minimum(shape - 1, np.ceil(p).astype(int) + half)
+        if np.any(lo > hi):
+            info.append({"point": p, "volume_ml": 0.0, "n_voxels": 0, "skipped": True})
+            continue
+        blk = tuple(slice(a, b + 1) for a, b in zip(lo, hi))
+        ms = labels[blk]
+        wat = np.isin(ms, water)
+        is_brain = np.isin(ms, brain)
+        csf = np.zeros(ms.shape, bool)
+        if is_brain.any():
+            csf = wat & (_dist_to(is_brain, vox) < _dist_to(ms == skin, vox))
+        solid = ~wat | csf
+        free = wat & ~csf
+        if free.any():                       # the outside water: the part deepest in water
+            depth = ndimage.distance_transform_edt(free, sampling=vox)
+            comp, _ = ndimage.label(free, structure=six)
+            seed = np.unravel_index(np.argmax(depth), free.shape)
+            solid = comp != comp[seed]
+        # opening: erosion (block edge counts as head), then dilation
+        eroded = (ndimage.distance_transform_edt(solid, sampling=vox) > opening_radius_mm
+                  if (~solid).any() else solid.copy())
+        opened = _dist_to(eroded, vox) <= opening_radius_mm
+        grid = np.indices(ms.shape).reshape(3, -1).T + lo
+        near = (((grid - p) * vox) ** 2).sum(axis=1).reshape(ms.shape) <= search_radius_mm ** 2
+        thin = solid & ~opened & near & (ms == skin)
+        comp, n_comp = ndimage.label(thin, structure=six)
+        n = 0
+        if n_comp:
+            sizes = np.bincount(comp.ravel())[1:]
+            # ties as MATLAB's bwconncomp + max: the component met first in column-major order
+            flat = comp.ravel(order="F")
+            first = np.full(n_comp + 1, flat.size)
+            nz = np.nonzero(flat)[0]
+            np.minimum.at(first, flat[nz], nz)
+            tied = np.nonzero(sizes == sizes.max())[0] + 1
+            best = int(tied[np.argmin(first[tied])])
+            n = int(sizes[best - 1])
+            sub = mask[blk]
+            sub[comp == best] = True
+        info.append({"point": p, "volume_ml": n * float(np.prod(vox)) / 1000.0,
+                     "n_voxels": n, "skipped": False})
+    return mask, info
+
+
+def head_without_ears(seg: Volume, m2m: str | Path | None = None, **opts) -> tuple[Volume, str, list[dict]]:
+    """seg with the outer ear set to 0 (outside), for clearance, snapping and the exit-plane
+    gap; with a note (empty when the ear was found) and the per-ear info. Without the
+    SimNIBS fiducials seg comes back unchanged, as PRESTUS then checks the whole head.
+    opts: posterior_shift_mm, search_radius_mm, opening_radius_mm (EAR_DEFAULTS)."""
+    o = {**EAR_DEFAULTS, **{k: v for k, v in opts.items() if v is not None}}
+    pts, note = ear_points_ras(m2m if m2m is not None else Path(seg.path).parent,
+                               float(o["posterior_shift_mm"]))
+    if not len(pts):
+        return seg, note, []
+    mask, info = ear_mask(seg.data, seg.voxel_size, seg.to_voxel(pts),
+                          float(o["search_radius_mm"]), float(o["opening_radius_mm"]))
+    data = seg.data.copy()
+    data[mask] = 0
+    return seg.with_data(data), "", info
 
 
 # ── Beam QC (same measures as the placement comparison) ──────────────────
