@@ -445,7 +445,18 @@ if isstruct(sensor_data) && isfield(sensor_data, 'p_async_source_tx') && ...
     src_opts = {'SourceTx', double(sensor_data.p_async_source_tx(:)'), ...
                 'SourceFreq', double(sensor_data.p_async_freqs_hz(:)')};
 end
-sched = thermal_schedule(parameters, n_src, src_opts{:});
+% Diffusion step limit dt_max = CFL * dx^2 / max diffusivity (CFL 0.1, as
+% k-Plan's thermal solver); thermal.pulse_model 'auto' compares the step counts
+% of both pulse models under it (THERMAL_SCHEDULE).
+D = kwave_medium.thermal_conductivity ./ (kwave_medium.density .* kwave_medium.specific_heat);
+spacing = [kgrid.dx, kgrid.dy, kgrid.dz];
+dx = min(spacing(1:kgrid.dim));
+dt_max = 0.1 * dx^2 / double(gather(max(D(:))));
+clear D;
+sched = thermal_schedule(parameters, n_src, src_opts{:}, 'DtMax', dt_max);
+if isfield(sched, 'auto')
+    fprintf('[thermal_simulation]   pulse model    : auto -> %s (%s)\n', sched.pulse_model, sched.auto.reason);
+end
 
 % Ramped pulses (timing.pulse_ramp_dur > 0): each source's heat times its ramp
 % factor, from the pd of the transducer whose windows it follows (THERMAL_RAMP_FACTORS)
@@ -601,14 +612,9 @@ for j = 1:size(patterns, 1)
 end
 clear Q_src Q_cross;
 
-% Step limit inside pulse trains: the diffusion time step
-% dt_max = CFL * dx^2 / max diffusivity (CFL 0.1, as k-Plan's thermal solver).
-% Train-averaged trains are stepped at dt_max; pulse-resolved pulses and gaps
-% get at least ceil(dur / dt_max) steps (THERMAL_STEP_LIMIT).
-D = kwave_medium.thermal_conductivity ./ (kwave_medium.density .* kwave_medium.specific_heat);
-spacing = [kgrid.dx, kgrid.dy, kgrid.dz];
-dx = min(spacing(1:kgrid.dim));
-dt_max = 0.1 * dx^2 / double(gather(max(D(:))));
+% Step limit inside pulse trains (dt_max, above): train-averaged trains are
+% stepped at dt_max; pulse-resolved pulses and gaps get at least
+% ceil(dur / dt_max) steps (THERMAL_STEP_LIMIT).
 n_before = sched.total_steps;
 sched = thermal_step_limit(sched, dt_max);
 total_thermal_steps = sched.total_steps;

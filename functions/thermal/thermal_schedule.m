@@ -51,6 +51,7 @@ function sched = thermal_schedule(parameters, n_sources, opts)
 %   sched = thermal_schedule(parameters)              % one source
 %   sched = thermal_schedule(parameters, n_sources)
 %   sched = thermal_schedule(parameters, n_sources, SourceTx=tx, SourceFreq=f)
+%   sched = thermal_schedule(..., DtMax=dt_max)   % resolves thermal.pulse_model 'auto'
 %
 % Input:
 %   parameters - PRESTUS config; uses timing.*, timing.async_schedule,
@@ -72,8 +73,11 @@ function sched = thermal_schedule(parameters, n_sources, opts)
 %     active       [S x n_sources] logical, source on during the segment
 %     weight       [S x n_sources] heat-source weight: 1 when on ('pulse_resolved'),
 %                  PD/PRI through each pulse train ('train_averaged')
-%     pulse_model  'train_averaged' (default) | 'pulse_resolved'; interleaved async
-%                  schedules always use 'pulse_resolved'
+%     pulse_model  'train_averaged' | 'pulse_resolved' (the model used); interleaved
+%                  async schedules always use 'pulse_resolved'
+%     auto         (thermal.pulse_model 'auto' only) struct: steps_averaged,
+%                  steps_resolved (after THERMAL_STEP_LIMIT; NaN without DtMax),
+%                  ratio, max_ratio, reason
 %     fine         [S x 1] logical, segment inside a pulse train
 %     t_sonication end of the last pulse train (>= ptrd); with 'custom', also
 %                  >= offset_s + ptrd of every source [s]
@@ -92,6 +96,7 @@ arguments
     n_sources  (1,1) double {mustBeInteger, mustBePositive} = 1
     opts.SourceTx   (1,:) double = []
     opts.SourceFreq (1,:) double = []
+    opts.DtMax      (1,1) double = NaN
 end
 
 timing = parameters.timing;
@@ -231,18 +236,25 @@ for i = 1:n
 end
 
 %% Pulse model: each pulse resolved, or each pulse train as one window
+% 'auto' (default) builds both schedules and keeps the pulse-resolved one when
+% it takes at most AUTO_MAX_RATIO times the diffusion steps (AUTO_SCHEDULE).
 % 'train_averaged' heats through the whole train with the source weighted by
 % PD/PRI (same energy), as k-Plan's thermal solver does; the diffusion steps
-% are then set by THERMAL_SIMULATION. Pulses (0.1-1 s cycles) are short
-% against tissue thermal time constants, so peak and end temperatures agree.
-pulse_model = 'train_averaged';
+% are then set by THERMAL_SIMULATION. Short pulses (0.1-1 s cycles) are short
+% against tissue thermal time constants, so peak and end temperatures agree;
+% for pulses of a second or longer averaging lowers the skull peak.
+pulse_model = 'auto';
 if isfield(parameters, 'thermal') && isfield(parameters.thermal, 'pulse_model') && ...
         ~isempty(parameters.thermal.pulse_model)
     pulse_model = lower(char(parameters.thermal.pulse_model));
 end
-if ~ismember(pulse_model, {'pulse_resolved', 'train_averaged'})
+if ~ismember(pulse_model, {'auto', 'pulse_resolved', 'train_averaged'})
     error('thermal_schedule:pulseModel', ...
-        'thermal.pulse_model must be ''train_averaged'' or ''pulse_resolved'', got ''%s''.', pulse_model);
+        'thermal.pulse_model must be ''auto'', ''train_averaged'' or ''pulse_resolved'', got ''%s''.', pulse_model);
+end
+if strcmp(pulse_model, 'auto')
+    sched = auto_schedule(parameters, n, opts, mode);
+    return
 end
 if strcmp(pulse_model, 'train_averaged') && ~ismember(mode, {'single', 'simultaneous'})
     % interleaved transducers fire in turn within a train: resolve the pulses
@@ -387,6 +399,59 @@ if ramp_dur > 0 && isfield(timing, 'pd') && timing.pd > 0
 end
 sched.overlap      = thermal_overlap_terms(sched, source_freq, source_tx, overlap_phase, ...
     RampDur=ramp_dur, RampShape=ramp_shape, IpaScale=ipa_scale);
+end
+
+function sched = auto_schedule(parameters, n, opts, mode)
+% thermal.pulse_model 'auto': 'pulse_resolved' when its schedule, after the
+% diffusion step limit (THERMAL_STEP_LIMIT), takes at most AUTO_MAX_RATIO times
+% the steps of 'train_averaged'; else 'train_averaged'. Pulse-resolved heating
+% was never less accurate in the benchmark; train-averaging lowers the skull peak by about
+% (PRI - PD) / (2 tau) (tau: cooling time of the skull hot spot). Benchmark
+% (sub-602, 0.5 mm grid, duty cycle 0.3; PRESTUS_dev figures/thermal_pulse_model):
+% steps relative to train-averaging 1.57x at PD 60 ms (averaging error -0.3 %),
+% 1.14x at PD 0.3 s (skull -1.5 %), 1.0 to 1.11x at PD 1.5 to 6 s (skull -7 to
+% -23 %); pulse-resolved stayed within 0.25 % of 20 ms steps throughout.
+AUTO_MAX_RATIO = 1.25;
+args = {'SourceTx', opts.SourceTx, 'SourceFreq', opts.SourceFreq};
+p = parameters;
+p.thermal.pulse_model = 'pulse_resolved';
+s_pr = thermal_schedule(p, n, args{:});
+p.thermal.pulse_model = 'train_averaged';
+info = struct('steps_averaged', NaN, 'steps_resolved', NaN, 'ratio', NaN, ...
+    'max_ratio', AUTO_MAX_RATIO, 'reason', '');
+s_ta = [];
+if ~ismember(mode, {'single', 'simultaneous'})
+    info.reason = sprintf('async schedule ''%s'' fires sources in turn, which needs the pulses resolved', mode);
+else
+    try
+        s_ta = thermal_schedule(p, n, args{:});
+    catch ME
+        if ~strcmp(ME.identifier, 'thermal_overlap_terms:trainAveraged'), rethrow(ME); end
+        info.reason = 'partly overlapping pulses need the pulses resolved';
+    end
+end
+if isempty(s_ta)
+    sched = s_pr;
+elseif ~isfinite(opts.DtMax)
+    % No grid yet (planning, protocol plots): averaged as a placeholder; the
+    % thermal stage decides with the step limit of its grid
+    sched = s_ta;
+    info.reason = 'no step limit given (decided in the thermal stage)';
+else
+    info.steps_averaged = thermal_step_limit(s_ta, opts.DtMax).total_steps;
+    info.steps_resolved = thermal_step_limit(s_pr, opts.DtMax).total_steps;
+    info.ratio = info.steps_resolved / info.steps_averaged;
+    if info.ratio <= AUTO_MAX_RATIO + 1e-9
+        sched = s_pr;
+        info.reason = sprintf('pulse-resolved takes %.2fx the steps of train-averaging (at most %.2fx)', ...
+            info.ratio, AUTO_MAX_RATIO);
+    else
+        sched = s_ta;
+        info.reason = sprintf('pulse-resolved would take %.2fx the steps of train-averaging (more than %.2fx)', ...
+            info.ratio, AUTO_MAX_RATIO);
+    end
+end
+sched.auto = info;
 end
 
 function tf = inside(x, w)

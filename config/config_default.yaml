@@ -751,9 +751,10 @@ thermal:
     skin: 37
     skull_trabecular: 37
     skull_cortical: 37
-  pulse_model: 'train_averaged' # 'train_averaged': each pulse train heats as one segment with the source weighted by PD/PRI
-                            #   (as k-Plan; far fewer steps) | 'pulse_resolved': every pulse and gap is a segment. Interleaved
-                            #   async schedules always resolve the pulses
+  pulse_model: 'auto'       # 'auto': 'pulse_resolved' when it takes at most 1.25x the diffusion steps of 'train_averaged' (pulses of
+                            #   about 0.3 s or longer), else 'train_averaged' | 'train_averaged': each pulse train heats as one segment with
+                            #   the source weighted by PD/PRI (as k-Plan; fewer steps for short pulses; lowers the skull peak for long
+                            #   pulses) | 'pulse_resolved': every pulse and gap is a segment. Interleaved async schedules always resolve the pulses
   log_thermal_updates: 0    # show verbose k-Wave thermal output for every time step; if 0, only the first step is shown in full and subsequent steps are silent
   max_focal_plane_gb: 2     # [GB] (advanced) memory for the focal-plane time courses and heating video; above it every k-th recorded step is kept; 0 = keep all. Changes no reported value
   record_pos: []            # extra points whose temperature is recorded at every step, besides each transducer's focus:
