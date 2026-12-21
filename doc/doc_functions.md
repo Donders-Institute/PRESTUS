@@ -587,6 +587,10 @@ On this page:
 | `generate_uncertainty_report`           | Generate an uncertainty-range HTML simulation report |
 | `get_risk_limits`                       | Return ITRUSST consensus non-significant risk limits |
 | `html_utils`                            | Static HTML utility methods for PRESTUS report generation |
+| `medium_label`                          | Readable name of the simulation medium for report headers. |
+| `nsr_crit_boxes`                        | Tick boxes that show or hide report groups. |
+| `nsr_criteria`                          | ITRUSST non-significant-risk criteria applied in the reports. |
+| `nsr_status`                            | Whether one ITRUSST criterion is met, with a short HTML text. |
 | `preview_report_styles`                 | Re-render an existing simulation report in several |
 | `read_metrics_table`                    | Read a per-run metrics CSV with current column names |
 | `report_hidden_columns`                 | Metrics-CSV columns that the HTML reports never show |
@@ -594,6 +598,9 @@ On this page:
 | `report_scripts`                        | Shared inline JavaScript for PRESTUS HTML reports. |
 | `report_styles`                         | Alternative visual skins for the PRESTUS HTML reports |
 | `risk_color`                            | Return a colour string based on a value relative to an ITRUSST risk limit |
+| `risk_floor`                            | Value at which an NSR meter starts: the baseline for absolute temperatures, else 0 |
+| `risk_fraction`                         | Meter fill of an NSR card [%]: share of the way from the floor to the limit |
+| `risk_label_html`                       | NSR metric label as HTML: escaped, with subscripts for MItc and ISPPA. |
 | `table2html`                            | Convert a MATLAB table to an HTML table element |
 | `tic_nsr_levels`                        | ITRUSST thermal-index levels and exposure times (Table 1) |
 

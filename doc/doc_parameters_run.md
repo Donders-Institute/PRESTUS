@@ -140,7 +140,7 @@ All flags: `1 = yes`, `0 = no`.
 ---
 ## Report (`report`)
 
-Whether the simulation report is written is set by `modules.generate_report`; `style` and `style_switcher` change only how the reports look.
+Whether the simulation report is written is set by `modules.generate_report`; `style` and `style_switcher` change only how the reports look. `nsr_mechanical` and `nsr_thermal` choose the ITRUSST criteria for the report's verdict.
 
 | **Parameter** | **Description** | **Default** | **Comments** |
 |---|---|---|---|
@@ -148,6 +148,10 @@ Whether the simulation report is written is set by `modules.generate_report`; `s
 | `style_switcher` | Embed all skins plus a dropdown to switch between them in the report. | `0` | |
 | `segmentation` | Write the [segmentation report](doc_head-model.md#segmentation-report) `sub-XXX_layered_segmentation_report<affix>.html`. | `1` | Layered media. Shows each step from the SimNIBS segmentation to the simulation medium. |
 | `debug` | Write the [debug report](doc_outputs.md#debug-outputs) `sub-XXX_<medium>_debug_report<affix>.html`. | `1` | Only with `simulation.debug: 1`. Also written when the run fails. |
+| `nsr_mechanical` | ITRUSST mechanical criterion for the report's [NSR verdict](doc_results.md#3-itrusst-non-significant-risk-assessment): `MI_tc` (transcranial MI over intracranial tissue) or `MI` (free water). | `'MI_tc'` | ITRUSST accepts either; MItc suits most TUS set-ups. Free-water runs always use `MI`. |
+| `nsr_thermal` | ITRUSST thermal criterion for the NSR verdict: `CEM43` (thermal dose), `riseT` (rise above `thermal.temp_0`), `maxT` (39 °C assuming a 37 °C baseline, shown as the rise above 37 °C), or `TI` (TIC within the level for the exposure time). | `'CEM43'` | The criteria are alternatives; choose one before the run. The others can be ticked on in the report for inspection. |
+| `nsr_uncertainty_basis` | [Uncertainty report](doc_uncertainty.md): base the NSR verdict and card colours on the whole investigated range (`range`: the worst of the default run and its bound pair) or on the default run only (`default`). | `'range'` | With `default`, the bounds are still shown on each card but not judged. |
+| `other_metrics` | Groups of *Other exposure metrics* shown when the report opens: `mechanical` (MI definitions not applied, MI in brain), `intensity` (I<sub>SPPA</sub>). | `['mechanical', 'intensity']` | Hidden groups can be ticked on in the report. |
 
 ---
 ## Study Setup (`study`)

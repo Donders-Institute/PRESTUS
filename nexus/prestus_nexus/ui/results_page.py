@@ -194,12 +194,12 @@ class OverviewPanel(QWidget):
         from .readout import status
         r = self.report
         if r.verdict == "within":
-            head = status("Within ITRUSST non-significant-risk limits", "ok")
+            head = status("Within the configured ITRUSST non-significant-risk levels", "ok")
         elif r.verdict == "review":
-            head = status(f"{plural(len(r.above), 'metric')} above their ITRUSST NSR reference level: "
+            head = status(f"Above the applied ITRUSST NSR level: "
                           f"{escape(', '.join(r.above))}. Inspect NSR adherence.", "bad")
         else:
-            head = status("No ITRUSST-limited metric in this run's outputs", "muted")
+            head = status("No metric of the configured ITRUSST criteria in this run's outputs", "muted")
         self.summary.setText(f"<b>{escape(r.run_label)}</b> ({escape(r.medium)})<br>{head}")   # verdict on its own line
         self.view.setHtml(self.html(r))
 

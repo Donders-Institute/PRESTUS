@@ -159,11 +159,93 @@ classdef (SharedTestFixtures = {prestus_paths}, TestTags = {'unit'}) test_report
                      'Cranial TI (TIC)', 'exit-plane-ref.', 'config-dump', 'theme-btn'}
                 tc.verifyTrue(~isempty(strfind(txt, m{1})), sprintf('missing %s', m{1})); %#ok<STREMP>
             end
-            % Structural split: an MI tile sits in the Safety section, TIC in Other.
+            % Structural split: MItc (applied) in the NSR section; TIC in the TI criterion
+            % group there (hidden: not applied); ISPPA in Other.
             iSafety = strfind(txt, 'id="safety"'); iOther = strfind(txt, 'id="other"');
-            iMI = strfind(txt, 'MI (transcranial)'); iTIC = strfind(txt, 'Cranial TI (TIC)');
-            tc.verifyTrue(iMI(1) > iSafety(1) && iMI(1) < iOther(1), 'MI should be in the Safety section');
-            tc.verifyTrue(iTIC(1) > iOther(1), 'TIC should be in the Other section');
+            iMI = strfind(txt, 'MI<sub>tc</sub>'); iTIC = strfind(txt, 'Cranial TI (TIC)');
+            iTI = strfind(txt, 'data-group="th-TI"');
+            % the verdict banner above also names MItc: look for any hit inside the section
+            tc.verifyTrue(any(iMI > iSafety(1) & iMI < iOther(1)), 'MItc should be in the NSR section');
+            tc.verifyTrue(~isempty(iTI) && iTIC(1) > iTI(1) && iTIC(1) < iOther(1), 'TIC should be in the TI criterion group');
+            tc.verifyTrue(contains(txt, 'data-group="th-TI" hidden'), 'an unapplied criterion starts hidden');
+            % Default criteria: CEM43 applied and ticked; all four thermal tick boxes; other groups shown
+            tc.verifyTrue(contains(txt, 'data-show="th-CEM43" checked'), 'CEM43 should be the applied, ticked criterion');
+            for k = {'riseT', 'maxT', 'CEM43', 'TI'}
+                tc.verifyTrue(contains(txt, ['data-show="th-' k{1} '"']), sprintf('tick box %s missing', k{1}));
+            end
+            tc.verifyTrue(contains(txt, 'data-show="o-intensity" checked') && contains(txt, 'data-show="o-mechanical" checked'), ...
+                'other-metric groups should be ticked by default');
+            tc.verifyFalse(contains(txt, 'Max temp ('), 'temperatures are shown as rises, not absolute values');
+            tc.verifyTrue(contains(txt, '<div class="l">Mechanical</div>') && contains(txt, '<div class="l">Thermal</div>'), ...
+                'the verdict tally should give one result per category');
+            % Title first, before the verdict banner; NSR heading; no tick glyph
+            iTitle = strfind(txt, 'PRESTUS Simulation Report</h1>'); iVerdict = strfind(txt, 'class="verdict');
+            tc.verifyTrue(~isempty(iTitle) && iTitle(1) < iVerdict(1), 'the report title should come before the verdict');
+            tc.verifyTrue(contains(txt, '<h2>ITRUSST Non-Significant Risk Assessment</h2>'), 'NSR assessment heading missing');
+            tc.verifyFalse(contains(txt, '<h2>Safety'), 'the section is no longer called Safety');
+            tc.verifyFalse(contains(txt, 'm5 13 4 4L19 7'), 'the pass tick glyph should be gone');
+            tc.verifyTrue(contains(txt, '<th>Medium</th><td>Layered (realistic head)</td>'), 'medium shown once, as plain text');
+        end
+
+        function test_nsr_criteria_config(tc)
+            % Defaults, config choice, unknown keys, and free water (nsr_criteria.m)
+            c = nsr_criteria(struct(), true);
+            tc.verifyEqual(c.mechanical.applied, 'MI_tc');
+            tc.verifyEqual(c.thermal.applied, 'CEM43');
+            tc.verifyEqual(c.other.shown, {'mechanical', 'intensity'});
+            p = struct('report', struct('nsr_mechanical', 'mi', 'nsr_thermal', 'riseT', 'other_metrics', {{'intensity'}}));
+            c = nsr_criteria(p, true);
+            tc.verifyEqual({c.mechanical.applied, c.thermal.applied}, {'MI', 'riseT'});
+            tc.verifyEqual(c.other.shown, {'intensity'});
+            tc.verifyTrue(any(strcmp(c.other.groups(1).metrics, 'MI_tc')), 'the unapplied MI goes to Other');
+            p.report.nsr_thermal = 'bogus';
+            c = tc.verifyWarning(@() nsr_criteria(p, true), 'PRESTUS:report:unknownNsrCriterion');
+            tc.verifyEqual(c.thermal.applied, 'CEM43');
+            c = nsr_criteria(struct('report', struct('nsr_mechanical', 'MI_tc')), false);
+            tc.verifyEqual(c.mechanical.applied, 'MI', 'free water has no MItc');
+        end
+
+        function test_verdict_follows_configured_criterion(tc)
+            % riseT_skull 2.3 > 2 while CEM43 is within: the default (CEM43) verdict is
+            % pass; with report.nsr_thermal riseT it is review, naming the met CEM43
+            % criterion. Negative control for the old card-count verdict.
+            p = local_make_subject_params(tc.tmp);
+            writetable(local_csv_row(601, 2.3), p.io.filename_table);
+            txt = fileread(generate_simulation_report(p));
+            tc.verifyTrue(contains(txt, 'class="verdict pass'), 'CEM43 within: verdict should pass');
+            tc.verifyTrue(contains(txt, 'Within ITRUSST non-significant-risk levels'));
+            p.report = struct('nsr_thermal', 'riseT');
+            txt = fileread(generate_simulation_report(p));
+            tc.verifyTrue(contains(txt, 'class="verdict review'), 'riseT above: verdict should be review');
+            tc.verifyTrue(contains(txt, 'Other ITRUSST thermal criteria met: thermal dose (CEM43)'), ...
+                'the banner should name the met alternative');
+            tc.verifyTrue(contains(txt, 'data-show="th-riseT" checked'));
+        end
+
+        function test_uncertainty_report_nsr_basis(tc)
+            % Uncertainty report: configured criteria over the variants. Temp-H has
+            % riseT_skull 2.5 > 2, the default 1.9. CEM43 (default criterion) is within
+            % in every variant: pass. With riseT: review on the whole range
+            % (report.nsr_uncertainty_basis: range), pass on the default run only.
+            names = {'', '_desc-temphigh', '_desc-templow', '_desc-transhigh', '_desc-translow'};
+            rises = [1.9, 2.5, 1.2, 1.9, 1.9];
+            for v = 1:numel(names)
+                writetable(local_csv_row(601, rises(v)), fullfile(tc.tmp, sprintf('sub-601_layered%s.csv', names{v})));
+            end
+            p = struct('subject_id', 601, 'simulation', struct('medium', 'layered'), ...
+                'io', struct('dir_output', tc.tmp, 'output_affix', ''), 'modules', struct('run_heating_sims', 1));
+            txt = fileread(generate_uncertainty_report(p));
+            tc.verifyTrue(contains(txt, 'class="verdict pass'), 'CEM43 within in all variants: pass');
+            tc.verifyTrue(contains(txt, 'data-show="th-CEM43" checked') && contains(txt, 'class="bullet-row"'));
+            tc.verifyTrue(contains(txt, 'MI<sub>tc</sub>'));
+            p.report = struct('nsr_thermal', 'riseT');
+            txt = fileread(generate_uncertainty_report(p));
+            tc.verifyTrue(contains(txt, 'class="verdict review'), 'riseT above in Temp-H: review on the range');
+            tc.verifyTrue(contains(txt, 'above in Temp-H'), 'the banner should name the variant above');
+            p.report.nsr_uncertainty_basis = 'default';
+            txt = fileread(generate_uncertainty_report(p));
+            tc.verifyTrue(contains(txt, 'class="verdict pass'), 'default run within: pass on the default basis');
+            tc.verifyTrue(contains(txt, 'in the default run'));
         end
 
         function test_tic_limit_moves_tic_to_safety(tc)
@@ -179,7 +261,7 @@ classdef (SharedTestFixtures = {prestus_paths}, TestTags = {'unit'}) test_report
             iSafety = strfind(txt, 'id="safety"'); iOther = strfind(txt, 'id="other"');
             iTIC = strfind(txt, 'Cranial TI (TIC)');
             tc.verifyTrue(iTIC(1) > iSafety(1) && iTIC(1) < iOther(1), 'TIC should be in the Safety section');
-            tc.verifyTrue(contains(txt, 'NSR limit: 4 '), 'TIC tile should show its limit');
+            tc.verifyTrue(contains(txt, 'level 4 '), 'TIC tile should show its level');
         end
 
         function test_freefield_rows_without_library_calibration(tc)
@@ -309,13 +391,23 @@ classdef (SharedTestFixtures = {prestus_paths}, TestTags = {'unit'}) test_report
             tc.verifyEqual(numel(strfind(txt, 'Section failed')), 0, 'a section builder errored');
             tc.verifyTrue(~isempty(strfind(txt, 'Data Analysis')), 'analysis section missing'); %#ok<STREMP>
             tc.verifyTrue(~isempty(strfind(txt, 'PRESTUS_SUBJECTS')), 'analysis payload missing'); %#ok<STREMP>
-            tc.verifyEqual(numel(strfind(txt, 'class="exceed"')), 1, 'exactly one subject should be flagged');
-            % Structural split: Safety dashboard vs Other-metrics section.
+            % Default criteria (MItc, CEM43): CEM43 within for all runs, so none is
+            % flagged although sub-998 has riseT_skull 2.3 > 2 (negative control)
+            tc.verifyEqual(numel(strfind(txt, 'class="exceed"')), 0, 'CEM43 within: no run should be flagged');
+            tc.verifyTrue(contains(txt, 'within the configured ITRUSST NSR levels'));
+            % Structural split: NSR section (MItc, TIC in the TI criterion group) vs Other.
             tc.verifyTrue(~isempty(strfind(txt, 'id="other-group"')), 'Other metrics section missing'); %#ok<STREMP>
             iDash = strfind(txt, 'id="dashboard"'); iOther = strfind(txt, 'id="other-group"');
-            iMI = strfind(txt, 'MI (transcranial)'); iTIC = strfind(txt, 'Cranial TI (TIC)');
-            tc.verifyTrue(iMI(1) > iDash(1) && iMI(1) < iOther(1), 'MI should be in the Safety dashboard');
-            tc.verifyTrue(iTIC(1) > iOther(1), 'TIC should be in the Other section');
+            iMI = strfind(txt, 'MI<sub>tc</sub>'); iTIC = strfind(txt, 'Cranial TI (TIC)');
+            % the banner and roster above also name MItc: look for any hit inside the section
+            tc.verifyTrue(any(iMI > iDash(1) & iMI < iOther(1)), 'MItc should be in the NSR section');
+            tc.verifyTrue(iTIC(1) > iDash(1) && iTIC(1) < iOther(1), 'TIC should be in the TI criterion group');
+            tc.verifyTrue(contains(txt, 'data-group="th-TI" hidden'), 'unapplied criteria start hidden');
+            % Temperature rise as the criterion: exactly sub-998 is flagged
+            p.report = struct('nsr_thermal', 'riseT');
+            txt = fileread(generate_group_report(p, ids));
+            tc.verifyEqual(numel(strfind(txt, 'class="exceed"')), 1, 'exactly one run should be flagged');
+            tc.verifyTrue(contains(txt, '1 of 3'), 'the banner should count the flagged run');
         end
 
         function test_read_metrics_table_renames_apex_column(tc)
@@ -357,6 +449,33 @@ classdef (SharedTestFixtures = {prestus_paths}, TestTags = {'unit'}) test_report
             tc.verifyEqual(risk_color(1, 2), 'amber');
             tc.verifyEqual(risk_color(2, 2), 'amber');      % at the limit
             tc.verifyEqual(risk_color(0.5, 2), 'green');
+        end
+
+        function test_risk_floor_absolute_temperature(tc)
+            % Absolute temperatures fill and colour from the tissue baseline,
+            % not from 0 °C: 37 °C against 39 °C is 0 %, green (was 95 %, amber)
+            L = get_risk_limits(true);
+            names = fieldnames(L);
+            for k = 1:numel(names)
+                if startsWith(names{k}, 'maxT')
+                    tc.verifyEqual(risk_floor(L.(names{k})), 37, names{k});
+                else
+                    tc.verifyEqual(risk_floor(L.(names{k})), 0, names{k});   % negative control
+                end
+            end
+            tc.verifyEqual(risk_fraction(37, L.maxT_brain), 0);
+            tc.verifyEqual(risk_fraction(38, L.maxT_brain), 50, 'AbsTol', 1e-12);
+            tc.verifyEqual(risk_fraction(40, L.maxT_brain), 100);
+            tc.verifyEqual(risk_fraction(1, L.riseT_brain), 50, 'AbsTol', 1e-12);   % floor 0
+            tc.verifyEqual(risk_color(37, 39, 37), 'green');
+            tc.verifyEqual(risk_color(37.9, 39, 37), 'green');
+            tc.verifyEqual(risk_color(38, 39, 37), 'amber');
+            tc.verifyEqual(risk_color(39.5, 39, 37), 'red');
+            tc.verifyEqual(risk_color(37, 39), 'amber', 'without a floor the old rule holds');
+            % per-tissue baseline from thermal.temp_0
+            L2 = get_risk_limits(true, table(), struct('skin', 33, 'brain', 37));
+            tc.verifyEqual(risk_floor(L2.maxT_skin), 33);
+            tc.verifyEqual(risk_floor(L2.maxT_skull), 37, 'missing tissue: 37 °C');
         end
 
         function test_css_tokens_are_defined(tc)

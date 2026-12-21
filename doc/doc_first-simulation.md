@@ -64,7 +64,7 @@ prestus_pipeline_start(parameters);
 The run takes a few minutes on a CPU. When it finishes, `out/sub-001/` holds the results:
 
 - `sub-001_water.csv`: the metrics table (I<sub>SPPA</sub>, focal distance, focal volume, …);
-- `sub-001_water_report.html`: the HTML report with the safety dashboard and figures;
+- `sub-001_water_report.html`: the HTML report with the ITRUSST non-significant-risk assessment and figures;
 - `nii/`, `img/`, `log/`, and `cache/`: maps, figures, the run log, and intermediate files.
 
 [Reading your results](doc_results.md) explains what to check first; [Outputs](doc_outputs.md) lists every file and column.

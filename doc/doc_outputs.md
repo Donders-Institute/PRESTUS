@@ -148,7 +148,9 @@ PRESTUS saves PNG overlays of intensity and temperature on the segmentation. The
 
 | Section | Content |
 |---|---|
-| **Safety dashboard** | colour-coded cards for all ITRUSST-limited metrics (green / amber / red); thermal cards use the formulation selected by `parameters.thermal.cem43_iso` |
+| **Header** | report title, run identifiers, and the NSR verdict banner (one result per category for the configured criteria, `report.nsr_mechanical` and `report.nsr_thermal`) |
+| **ITRUSST Non-Significant Risk Assessment** | cards with a status border (green / amber / red) for the configured mechanical and thermal criteria, with tick boxes for the other ITRUSST thermal criteria; temperatures shown as rises; thermal cards use the formulation selected by `parameters.thermal.cem43_iso` |
+| **Other exposure metrics** | MI definitions not applied, MI in brain, and I<sub>SPPA</sub> per tissue as bar rows, in groups with tick boxes (`report.other_metrics`); not part of the verdict |
 | **Simulation summary** | key acoustic and thermal values |
 | **Methods** | ITRUSST-aligned methods text ([CC0](https://creativecommons.org/publicdomain/zero/1.0/)) with reference list: software, transducer, grid, tissue properties, pulse timing, thermal model, exposure values. *Copy methods text* / *Copy text + references* copy it as formatted text with a plain-text fallback. Check it against your study before use |
 | **Configuration summary** | parameters used for the run |
@@ -159,7 +161,7 @@ PRESTUS saves PNG overlays of intensity and temperature on the segmentation. The
 | **Diagnostics** | links to the segmentation report and the debug report |
 | **Log** | full pipeline execution log |
 
-![Simulation report: safety dashboard with MI, temperature rise, CEM43, and I<sub>SPPA</sub> per tissue against their limits, followed by the run header and summary](https://github.com/jkosciessa/PRESTUS_bin/raw/main/img/html_report.png)
+![Simulation report: run header, then the ITRUSST non-significant-risk assessment with MI, temperature rise, CEM43, and I<sub>SPPA</sub> per tissue against their limits](https://github.com/jkosciessa/PRESTUS_bin/raw/main/img/html_report.png)
 
 Example report on a phantom: [Download example HTML](https://raw.githubusercontent.com/jkosciessa/PRESTUS_bin/main/examples/example_report.html)
 

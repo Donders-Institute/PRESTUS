@@ -45,26 +45,33 @@ For many runs, the targeting analysis (`sub-XXX_<medium><affix>_targeting.csv`) 
 - `transducer.target_isppa_wcm2` is the **free-water** intensity (30 W/cm² by default). The intensity **in the brain** (`Isppa_brain`, `Ipa_target`) is lower, mostly because the skull reflects and absorbs ultrasound. How much lower depends on the person, the skull thickness, and the angle of incidence.
 - If the run log shows `prestus:isppa:largeScale`, the field was scaled by more than 4× (or less than 0.25×) from the simulated drive. The result is then an extrapolation; check that it is still realistic for your device.
 
-### 3. Safety Reference Levels
+### 3. ITRUSST Non-Significant Risk Assessment
 
-The top of the report shows a **safety verdict** and one card per metric. Each card is coloured by how close the value is to its [ITRUSST](https://itrusst.org/) non-significant-risk (NSR) reference level ([Aubry et al., 2025](https://doi.org/10.1016/j.brs.2025.10.007)):
+The [ITRUSST](https://itrusst.org/) consensus ([Aubry et al., 2025](https://doi.org/10.1016/j.brs.2025.10.007), Table 1) lists alternative criteria for non-significant risk (NSR): mechanically, MI **or** MItc at most 1.9; thermally, **any one** of temperature rise, absolute temperature, thermal dose, or thermal index for the exposure time. A study chooses one criterion per category before the run, in `report.nsr_mechanical` (default `MI_tc`) and `report.nsr_thermal` (default `CEM43`) ([Report parameters](doc_parameters_run.md#report-report)). Choosing after seeing the values would be like choosing the analysis after seeing the data.
 
-| Colour | Meaning |
+The **verdict banner** below the report header gives one result per category (*Met*, *Above*, or *N/A*), using the configured criteria only. The **ITRUSST Non-Significant Risk Assessment** section shows the cards of these criteria. Tick boxes reveal the other thermal criteria, marked *inspection only*; ticking them does not change the verdict. If the configured thermal criterion is above its level while another criterion is met, the banner says so.
+
+| Criterion | Key | Cards | Level |
+|---|---|---|---|
+| MI, transcranial (default) | `MI_tc` | `MI_tc` (intracranial tissue) | 1.9 |
+| MI in free water | `MI` | `MI` | 1.9 |
+| Temperature rise | `riseT` | `riseT_*` (above `thermal.temp_0`) | 2 °C |
+| Absolute temperature | `maxT` | `riseT37_*` (rise above 37 °C) | 2 °C, i.e. 39 °C assuming a 37 °C baseline |
+| Thermal dose (default) | `CEM43` | `CEM43_*` | brain 2, skull 16, skin 21 min |
+| Thermal index × exposure time | `TI` | `TIC` | highest TIC allowed for the exposure time |
+
+All temperatures are shown as rises. Each card's border shows how close the value is to its level; *near level* and *above level* are also written on the card:
+
+| Border | Meaning |
 |---|---|
-| Green | below 50 % of the reference level |
-| Amber | 50–100 % of the reference level |
-| Red | above the reference level |
+| Green | below 50 % of the level |
+| Amber | 50–100 % of the level (*near level*) |
+| Red | above the level (*above level*) |
 | Grey | not computed for this run (e.g. no thermal simulation, or a metric that does not apply to this medium) |
 
-| Metric | Reference level |
-|---|---|
-| Mechanical index, transcranial (`MI_tc`) or in free water (`MI`) | 1.9 |
-| Temperature rise (`riseT_*`) | 2 °C |
-| Temperature rise above a fixed 37 °C start (`riseT37_*`) | 2 °C |
-| Maximum temperature (`maxT_*`) | 39 °C |
-| Thermal dose (`CEM43_*`) | brain 2, skull 16, skin 21 min |
+*Above* does **not** by itself mean the protocol is unsafe: the verdict then says *inspect* rather than *fail*, and the consensus states that its levels are not safety limits per se. PRESTUS reports the comparison; it makes no safety recommendation of its own.
 
-A red card does **not** by itself mean the protocol is unsafe, and the verdict then says *inspect* rather than *fail*. The ITRUSST thermal criteria are alternatives: an exposure qualifies as non-significant risk through the temperature rise, the maximum temperature **or** the thermal dose. Check the flagged values against the criteria that apply to your protocol, and read the original consensus for details. PRESTUS reports the comparison; it makes no safety recommendation of its own.
+**Other exposure metrics** (MI definitions not applied, MI in brain, I<sub>SPPA</sub> per tissue) follow as bar rows in groups with tick boxes; `report.other_metrics` sets which groups are shown when the report opens. A bar runs against the metric's ITRUSST level (tick mark) where it has one, else against the highest value in its group. They never enter the verdict.
 
 Thermal metrics only appear when a thermal simulation ran (`modules.run_heating_sims: 1`, with a sonication protocol in `timing.*`). The report shows the [CEM43](doc_glossary.md#cem43) form selected by `thermal.cem43_iso` ([Thermal](doc_simulations-thermal.md#thermal-dose-cem43-calculation)).
 

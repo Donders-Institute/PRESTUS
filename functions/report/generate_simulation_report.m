@@ -2,7 +2,7 @@ function report_path = generate_simulation_report(parameters)
 % GENERATE_SIMULATION_REPORT  Generate a self-contained HTML simulation report
 %
 % Consolidates all PRESTUS simulation outputs (CSV data, images, logs)
-% into a single portable HTML file with a safety dashboard showing
+% into a single portable HTML file with an ITRUSST non-significant risk assessment showing
 % colour-coded metrics against ITRUSST consensus limits.
 %
 % Use as:
@@ -80,18 +80,25 @@ try
         html_parts{end+1} = html_utils.section_error('Table of Contents', ME);
     end
 
+    % Header with the report title (always open, no toggle): first, at the top
+    try
+        html_parts{end+1} = build_header(subject_id, medium, affix, parameters, is_layered);
+    catch ME
+        html_parts{end+1} = html_utils.section_error('Header', ME);
+    end
+
     % Verdict banner: overall pass/fail against ITRUSST NSR limits
     try
         html_parts{end+1} = build_safety_banner(csv_table, parameters, is_layered);
     catch ME
-        html_parts{end+1} = html_utils.section_error('Safety verdict', ME);
+        html_parts{end+1} = html_utils.section_error('Non-significant risk verdict', ME);
     end
 
-    % Safety dashboard (ITRUSST-limited metrics only)
+    % ITRUSST Non-Significant Risk Assessment (ITRUSST-limited metrics only)
     try
         html_parts{end+1} = build_safety_dashboard(csv_table, parameters, is_layered);
     catch ME
-        html_parts{end+1} = html_utils.section_error('Safety dashboard', ME);
+        html_parts{end+1} = html_utils.section_error('ITRUSST Non-Significant Risk Assessment', ME);
     end
 
     % Other (informational) exposure metrics
@@ -99,13 +106,6 @@ try
         html_parts{end+1} = build_other_metrics(csv_table, parameters, is_layered);
     catch ME
         html_parts{end+1} = html_utils.section_error('Other exposure metrics', ME);
-    end
-
-    % Header (always open, no toggle)
-    try
-        html_parts{end+1} = build_header(subject_id, medium, affix, parameters, is_layered);
-    catch ME
-        html_parts{end+1} = html_utils.section_error('Header', ME);
     end
 
     % Methods Boilerplate (collapsed by default)
@@ -253,70 +253,162 @@ end
 %  ========================================================================
 
 function html = build_safety_dashboard(csv_table, parameters, is_layered)
-% ITRUSST safety section: only metrics with a finite NSR limit, split into a
-% Mechanical (MI family) and a Thermal (temperature / dose) subgroup. The
-% informational metrics live in build_other_metrics.
-    limits = get_risk_limits(is_layered, csv_table);
-    metric_names = fieldnames(limits);
-    [use_cem43_iso, cem43_iso_map] = local_cem43_iso(parameters);
+% ITRUSST Non-Significant Risk Assessment: the configured mechanical criterion
+% (report.nsr_mechanical) and thermal criterion (report.nsr_thermal). The other
+% ITRUSST thermal criteria are alternatives (Aubry et al., 2025, Table 1); tick
+% boxes show them for inspection. The verdict (build_safety_banner) uses the
+% configured criteria only. Informational metrics live in build_other_metrics.
+    limits = get_risk_limits(is_layered, csv_table, report_temp_0(parameters));
+    [use_iso, iso_map] = local_cem43_iso(parameters);
+    crit = nsr_criteria(parameters, is_layered);
 
     html = '<section class="report-section" id="safety">';
-    html = [html '<h2>Safety &mdash; ITRUSST exposure</h2>'];
-
+    html = [html '<h2>ITRUSST Non-Significant Risk Assessment</h2>'];
     if ~is_layered
         html = [html '<div class="medium-banner medium-water">' ...
-            '<strong>Water / Free-field</strong> &mdash; tissue-specific non-significant risk limits not applicable. ' ...
-            'See <a href="#other">Other exposure metrics</a> below.</div>'];
+            '<strong>Water / Free-field</strong> &mdash; tissue-specific levels do not apply; ' ...
+            'the mechanical criterion uses MI in free water (MI<sub>tc</sub> needs intracranial tissue).</div>'];
     end
 
-    % Keep only ITRUSST-limited metrics, split into Mechanical (MI) / Thermal.
-    mech_keys = {}; therm_keys = {};
-    for i = 1:numel(metric_names)
-        switch metric_group(metric_names{i}, limits.(metric_names{i}))
-            case 'mechanical', mech_keys{end+1} = metric_names{i}; %#ok<AGROW>
-            case 'thermal',    therm_keys{end+1} = metric_names{i}; %#ok<AGROW>
+    m = criterion_option(crit.mechanical);
+    html = [html sprintf(['<div class="dash-group-label mech"><span class="dot"></span><span class="t">Mechanical</span>' ...
+        '<span class="s">applied: %s (<code>report.nsr_mechanical</code>)</span></div>'], m.label)];
+    html = [html render_dash_group(present_metrics(m.metrics, limits), 'mech', '', '', ...
+        limits, csv_table, use_iso, iso_map)];
+
+    t = criterion_option(crit.thermal);
+    html = [html sprintf(['<div class="dash-group-label th"><span class="dot"></span><span class="t">Thermal</span>' ...
+        '<span class="s">applied: %s (<code>report.nsr_thermal</code>)</span></div>'], t.label)];
+    html = [html '<p class="crit-note">The ITRUSST thermal criteria are alternatives: one met criterion suffices. ' ...
+        'The verdict uses the configured criterion only. Tick the others to inspect them; this does not change the verdict.</p>'];
+    opts = crit.thermal.options;
+    html = [html nsr_crit_boxes(opts, {t.key}, t.key, 'th-')];
+    for i = 1:numel(opts)
+        o = opts(i);
+        is_applied = strcmp(o.key, t.key);
+        if is_applied
+            tag = '<span class="crit-tag">applied</span>'; hid = '';
+        else
+            tag = '<span class="crit-tag off">inspection only</span>'; hid = ' hidden';
         end
+        html = [html sprintf(['<div class="crit-group" data-group="th-%s"%s>' ...
+            '<div class="crit-head"><b>%s</b> <span>%s</span> %s</div>'], o.key, hid, o.label, o.rule, tag)]; %#ok<AGROW>
+        keys = present_metrics(o.metrics, limits);
+        if isempty(keys)
+            html = [html '<p class="placeholder">Not available for this medium.</p>']; %#ok<AGROW>
+        else
+            html = [html render_dash_group(keys, 'th', '', '', limits, csv_table, use_iso, iso_map)]; %#ok<AGROW>
+        end
+        html = [html '</div>']; %#ok<AGROW>
     end
-    html = [html render_dash_group(mech_keys, 'mech', 'Mechanical', 'mechanical index (MI)', ...
-        limits, csv_table, use_cem43_iso, cem43_iso_map)];
-    html = [html render_dash_group(therm_keys, 'th', 'Thermal', 'temperature &amp; dose', ...
-        limits, csv_table, use_cem43_iso, cem43_iso_map)];
-    if isempty(mech_keys) && isempty(therm_keys)
-        html = [html '<p class="placeholder">No tissue-specific ITRUSST-limited metrics for this medium &mdash; see Other exposure metrics below.</p>'];
-    end
-    html = [html '<p class="safety-footnote">NSR limits per ITRUSST consensus ' ...
-            '(Aubry et al., 2025; ' ...
+    html = [html '<p class="safety-footnote">NSR levels per ITRUSST consensus ' ...
+            '(Aubry et al., 2025, Table 1; ' ...
             '<a href="https://doi.org/10.1016/j.brs.2025.10.007">DOI: 10.1016/j.brs.2025.10.007</a>). ' ...
-            'For thermal metrics, NSR may be indicated by either of multiple indices (temperature rise, absolute temperature, CEM43, or exposure duration). ' ...
-            'A red tile for any individual metric does therefore not indicate that NSR cannot be assumed. ' ...
+            'The levels are not safety limits per se. ' ...
             'Always refer to current community guidelines when interpreting values and allow for uncertainty about simulated outcomes. ' ...
-            'Green: &lt; 50% of limit. ' ...
-            'Amber: 50&ndash;100% of limit. Red: exceeds limit.</p>'];
+            'Green: &lt; 50% of the level. Amber: 50&ndash;100%. Red: above the level. ' ...
+            'Temperatures are shown as rises in &deg;C.</p>'];
     html = [html '</section>'];
 end
 
 function html = build_other_metrics(csv_table, parameters, is_layered)
-% Informational exposure metrics (no ITRUSST NSR limit): TIC, ISPPA (global /
-% per tissue). Rendered as a flat grid in its own section.
-    limits = get_risk_limits(is_layered, csv_table);
-    metric_names = fieldnames(limits);
+% Exposure metrics outside the NSR verdict, in groups with tick boxes; the
+% groups in report.other_metrics are shown when the report opens.
+    limits = get_risk_limits(is_layered, csv_table, report_temp_0(parameters));
     [use_iso, iso_map] = local_cem43_iso(parameters);
-    other_keys = {};
-    for i = 1:numel(metric_names)
-        if strcmp(metric_group(metric_names{i}, limits.(metric_names{i})), 'other')
-            other_keys{end+1} = metric_names{i}; %#ok<AGROW>
-        end
-    end
+    crit = nsr_criteria(parameters, is_layered);
+    groups = crit.other.groups;
+    keep = arrayfun(@(g) ~isempty(present_metrics(g.metrics, limits)), groups);
+    groups = groups(keep);
+
     html = '<section class="report-section" id="other">';
     html = [html '<h2>Other exposure metrics</h2>'];
-    if isempty(other_keys)
+    if isempty(groups)
         html = [html '<p class="placeholder">No additional metrics.</p></section>'];
         return
     end
-    html = [html render_dash_group(other_keys, 'other', '', '', limits, csv_table, use_iso, iso_map)];
-    html = [html '<p class="safety-footnote">These intensity and output-display indices have ' ...
-            'no ITRUSST non-significant-risk limit and are shown for reference only.</p>'];
+    html = [html '<p class="crit-note">Shown for reference; not used for the NSR verdict. ' ...
+        'Groups shown at opening: <code>report.other_metrics</code>.</p>'];
+    html = [html nsr_crit_boxes(groups, crit.other.shown, '', 'o-')];
+    for i = 1:numel(groups)
+        g = groups(i);
+        keys = present_metrics(g.metrics, limits);
+        info_limits = limits;
+        for k = 1:numel(keys)
+            % not the applied criterion here: informational, ITRUSST level kept for the tooltip
+            if isfinite(info_limits.(keys{k}).limit)
+                info_limits.(keys{k}).nsr_level = info_limits.(keys{k}).limit;
+                info_limits.(keys{k}).limit = Inf;
+            end
+        end
+        hid = '';
+        if ~any(strcmp(g.key, crit.other.shown)); hid = ' hidden'; end
+        scale_note = '';
+        if ~any(cellfun(@(k) isfield(info_limits.(k), 'nsr_level'), keys))
+            scale_note = ' <span>bars: share of the highest value in this group</span>';
+        end
+        html = [html sprintf('<div class="crit-group" data-group="o-%s"%s><div class="crit-head"><b>%s</b>%s</div>', ...
+            g.key, hid, g.label, scale_note)]; %#ok<AGROW>
+        html = [html render_bullet_rows(keys, info_limits, csv_table, use_iso, iso_map) '</div>']; %#ok<AGROW>
+    end
     html = [html '</section>'];
+end
+
+function o = criterion_option(c)
+% The option struct of the applied criterion of one category.
+    o = c.options(strcmp({c.options.key}, c.applied));
+end
+
+function keys = present_metrics(metrics, limits)
+% Metric names that exist in the limits of this medium.
+    keys = metrics(isfield(limits, metrics));
+end
+
+function s = metric_label_html(name, info)
+% Card / banner label as HTML (risk_label_html); name kept for metric-specific labels.
+    s = risk_label_html(info.label);   % MItc -> MI<sub>tc</sub>
+end
+
+function html = render_bullet_rows(keys, limits, csv_table, use_iso, iso_map)
+% Bullet rows for Other exposure metrics: the bar runs against the ITRUSST level
+% (tick) when the metric has one (info.nsr_level), else against the highest
+% value in the group. Values in ink; no status colour (not part of the verdict).
+    vals = nan(1, numel(keys));
+    for i = 1:numel(keys)
+        col = keys{i};
+        if use_iso && isfield(iso_map, col); col = iso_map.(col); end
+        if ~isempty(csv_table) && ismember(col, csv_table.Properties.VariableNames)
+            v = csv_table.(col);
+            if isnumeric(v) && ~isempty(v); vals(i) = double(v(end)); end
+        end
+    end
+    gmax = max(vals(isfinite(vals)));
+    html = '<div class="bullet-rows">';
+    for i = 1:numel(keys)
+        info = limits.(keys{i}); v = vals(i);
+        has_level = isfield(info, 'nsr_level') && isfinite(info.nsr_level);
+        if ~isfinite(v)
+            track = '<span class="bullet-track none"></span>';
+            val = '&mdash;'; note = 'no data';
+        else
+            if has_level
+                scale = max(info.nsr_level, v);
+                tick = sprintf('<span class="bullet-level" style="left:%.1f%%"></span>', 100 * info.nsr_level / scale);
+                note = sprintf('ITRUSST level %.3g %s (not applied)', info.nsr_level, html_utils.escape(info.unit));
+            else
+                scale = gmax; tick = ''; note = '';   % group heading explains the scale
+            end
+            w = 0;
+            if scale > 0; w = max(0.5, 100 * v / scale); end
+            track = sprintf('<span class="bullet-track"><span class="bullet-fill" style="width:%.1f%%"></span>%s</span>', w, tick);
+            val = sprintf('%.3g <span class="u">%s</span>', v, html_utils.escape(info.unit));
+        end
+        html = [html sprintf(['<div class="bullet-row tip"><span class="bullet-label">%s</span>%s' ...
+            '<span class="bullet-value">%s</span><span class="bullet-note">%s</span>' ...
+            '<div class="tip-pop">%s</div></div>'], metric_label_html(keys{i}, info), track, val, note, ...
+            metric_tooltip(keys{i}, info))]; %#ok<AGROW>
+    end
+    html = [html '</div>'];
 end
 
 function html = render_dash_group(keys, dom_class, title, subtitle, limits, csv_table, use_iso, iso_map)
@@ -343,15 +435,16 @@ function html = render_dash_group(keys, dom_class, title, subtitle, limits, csv_
                 value = val(end);
             end
         end
-        color = risk_color(value, info.limit);
-        flagcls = ''; flagbadge = '';
-        if strcmp(color, 'red')
-            flagcls = ' flagged';
-            flagbadge = '<span class="safety-flag">over</span>';
+        color = risk_color(value, info.limit, risk_floor(info));
+        % status: border colour; near/above also in words (not colour alone)
+        switch color
+            case 'amber', status_txt = ' &middot; <span class="risk-status">near level</span>';
+            case 'red',   status_txt = ' &middot; <span class="risk-status">above level</span>';
+            otherwise,    status_txt = '';
         end
-        html = [html sprintf('<div class="safety-card safety-%s tip%s">', color, flagcls)]; %#ok<AGROW>
-        html = [html sprintf('<div class="safety-label"><span>%s%s</span><span class="safety-q">?</span></div>', ...
-            html_utils.escape(info.label), flagbadge)]; %#ok<AGROW>
+        html = [html sprintf('<div class="safety-card safety-%s tip">', color)]; %#ok<AGROW>
+        html = [html sprintf('<div class="safety-label"><span>%s</span><span class="safety-q">?</span></div>', ...
+            metric_label_html(name, info))]; %#ok<AGROW>
         if isnan(value)
             html = [html '<div class="safety-value">N/A</div><div class="risk-limit">No data</div>']; %#ok<AGROW>
         else
@@ -359,8 +452,9 @@ function html = render_dash_group(keys, dom_class, title, subtitle, limits, csv_
             if isinf(info.limit)
                 html = [html sprintf('<div class="risk-limit">%s informational</div>', html_utils.escape(display_unit))]; %#ok<AGROW>
             else
-                html = [html sprintf('<div class="risk-limit">NSR limit: %.3g %s</div>', info.limit, html_utils.escape(display_unit))]; %#ok<AGROW>
-                pct = min(100, max(0, (value / info.limit) * 100));
+                html = [html sprintf('<div class="risk-limit">level %.3g %s%s</div>', info.limit, ...
+                    html_utils.escape(display_unit), status_txt)]; %#ok<AGROW>
+                pct = risk_fraction(value, info);
                 html = [html sprintf(['<div class="safety-bar-track">' ...
                     '<div class="safety-bar" data-pct="%.0f" style="width:%.0f%%"></div>' ...
                     '<span class="safety-bar-limit" style="left:100%%"></span></div>'], pct, pct)]; %#ok<AGROW>
@@ -370,20 +464,6 @@ function html = render_dash_group(keys, dom_class, title, subtitle, limits, csv_
         html = [html '</div>']; %#ok<AGROW>
     end
     html = [html '</div>'];
-end
-
-function g = metric_group(name, info)
-% Classify a metric for the dashboard split:
-%   'other'      — informational (no finite ITRUSST limit; e.g. TIC, ISPPA)
-%   'mechanical' — MI family (transcranial / per-tissue mechanical index)
-%   'thermal'    — temperature / dose ITRUSST metrics (riseT, riseT37, maxT, CEM43)
-    if isinf(info.limit)
-        g = 'other';
-    elseif startsWith(name, 'MI')
-        g = 'mechanical';
-    else
-        g = 'thermal';
-    end
 end
 
 function [use_iso, iso_map] = local_cem43_iso(parameters)
@@ -401,7 +481,7 @@ end
 function s = metric_tooltip(name, info)
 % Short definition shown on hover for each safety tile.
     switch name
-        case 'MI_tc',    d = '<b>MI (transcranial)</b> &mdash; peak mechanical index over intracranial voxels (p<sub>neg</sub>/&radic;f).';
+        case 'MI_tc',    d = '<b>MI<sub>tc</sub></b> &mdash; transcranial mechanical index: peak over intracranial voxels (p<sub>neg</sub>/&radic;f).';
         case 'MI_brain', d = '<b>MI (brain)</b> &mdash; mechanical index within brain tissue.';
         case 'MI_skull', d = '<b>MI (skull)</b> &mdash; mechanical index within bone.';
         case 'MI_skin',  d = '<b>MI (skin)</b> &mdash; mechanical index within skin/scalp.';
@@ -418,15 +498,18 @@ function s = metric_tooltip(name, info)
         case 'riseT_brain', d = '<b>&Delta;T (brain)</b> &mdash; rise above the per-tissue baseline (temp<sub>0</sub>).';
         case 'riseT_skull', d = '<b>&Delta;T (skull)</b> &mdash; rise above the per-tissue baseline (temp<sub>0</sub>).';
         case 'riseT_skin',  d = '<b>&Delta;T (skin)</b> &mdash; rise above the per-tissue baseline (temp<sub>0</sub>).';
-        case 'riseT37_brain', d = '<b>&Delta;T from 37&deg;C (brain)</b> &mdash; absolute rise assuming a fixed 37&deg;C start (T<sub>max</sub>&minus;37).';
-        case 'riseT37_skull', d = '<b>&Delta;T from 37&deg;C (skull)</b> &mdash; absolute rise assuming a fixed 37&deg;C start (T<sub>max</sub>&minus;37).';
-        case 'riseT37_skin',  d = '<b>&Delta;T from 37&deg;C (skin)</b> &mdash; absolute rise assuming a fixed 37&deg;C start (T<sub>max</sub>&minus;37).';
+        case 'riseT37_brain', d = '<b>&Delta;T vs 37&deg;C (brain)</b> &mdash; rise above a fixed 37&deg;C start (T<sub>max</sub>&minus;37); the ITRUSST 39&deg;C criterion as a rise.';
+        case 'riseT37_skull', d = '<b>&Delta;T vs 37&deg;C (skull)</b> &mdash; rise above a fixed 37&deg;C start (T<sub>max</sub>&minus;37); the ITRUSST 39&deg;C criterion as a rise.';
+        case 'riseT37_skin',  d = '<b>&Delta;T vs 37&deg;C (skin)</b> &mdash; rise above a fixed 37&deg;C start (T<sub>max</sub>&minus;37); the ITRUSST 39&deg;C criterion as a rise.';
         case 'CEM43_brain', d = '<b>CEM43 (brain)</b> &mdash; cumulative equivalent minutes at 43&deg;C.';
         case 'CEM43_skull', d = '<b>CEM43 (skull)</b> &mdash; cumulative thermal dose in bone.';
         case 'CEM43_skin',  d = '<b>CEM43 (skin)</b> &mdash; cumulative thermal dose in skin.';
         otherwise, d = sprintf('<b>%s</b>', html_utils.escape(info.label));
     end
-    if isinf(info.limit)
+    if isinf(info.limit) && isfield(info, 'nsr_level')
+        s = sprintf('%s<span class="lh">ITRUSST level %.3g %s; not the applied criterion (report.nsr_mechanical)</span>', ...
+            d, info.nsr_level, html_utils.escape(info.unit));
+    elseif isinf(info.limit)
         s = [d '<span class="lh">informational &mdash; no hard ITRUSST limit</span>'];
     else
         s = sprintf('%s<span class="lh">ITRUSST limit: %.3g %s</span>', d, info.limit, html_utils.escape(info.unit));
@@ -434,56 +517,79 @@ function s = metric_tooltip(name, info)
 end
 
 function html = build_safety_banner(csv_table, parameters, is_layered)
-% Overall verdict against the finite ITRUSST NSR reference levels, with tallies.
-% Metrics above a reference level trigger a 'review' state (inspect adherence to
-% the applicable NSR criteria), not a hard fail.
-    limits = get_risk_limits(is_layered, csv_table);
+% Verdict against the configured ITRUSST criteria (report.nsr_mechanical,
+% report.nsr_thermal): one result per category. A criterion above its level
+% means 'inspect NSR adherence', not a failed safety check.
+    limits = get_risk_limits(is_layered, csv_table, report_temp_0(parameters));
     [use_iso, iso_map] = local_cem43_iso(parameters);
-    names = fieldnames(limits);
-    nGreen = 0; nAmber = 0; nRed = 0; over_labels = {};
-    for i = 1:numel(names)
-        name = names{i}; info = limits.(name);
-        if isinf(info.limit); continue; end   % informational metrics excluded from verdict
-        csv_name = name;
-        if use_iso && isfield(iso_map, name); csv_name = iso_map.(name); end
-        if ~isempty(csv_table) && ismember(csv_name, csv_table.Properties.VariableNames)
-            v = csv_table.(csv_name);
-            if isnumeric(v) && ~isempty(v)
-                switch risk_color(v(end), info.limit)
-                    case 'red',   nRed = nRed + 1; over_labels{end+1} = info.label; %#ok<AGROW>
-                    case 'amber', nAmber = nAmber + 1;
-                    case 'green', nGreen = nGreen + 1;
-                end
-            end
-        end
-    end
-    if nRed == 0
-        cls = 'pass';
-        glyph = '<svg viewBox="0 0 24 24" fill="none"><path d="m5 13 4 4L19 7" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>';
-        title = 'Within ITRUSST non-significant-risk limits';
-        sub = 'All evaluated exposure metrics are at or below their NSR limits.';
-    else
+    crit = nsr_criteria(parameters, is_layered);
+    m = criterion_option(crit.mechanical);
+    t = criterion_option(crit.thermal);
+    getval = @(k) nsr_csv_value(csv_table, k, use_iso, iso_map);
+    [ms, mtxt] = nsr_status(m, limits, getval);
+    [ts, ttxt] = nsr_status(t, limits, getval);
+    sub = sprintf('Mechanical: %s. Thermal: %s.', mtxt, ttxt);
+
+    if any(strcmp({ms, ts}, 'notmet'))
         cls = 'review';
         glyph = '<svg viewBox="0 0 24 24" fill="none"><circle cx="10.5" cy="10.5" r="6.5" stroke="currentColor" stroke-width="2.2"/><path d="m15.5 15.5 5 5" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/><path d="M10.5 7.5v3.5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><circle cx="10.5" cy="13.4" r="1.1" fill="currentColor"/></svg>';
-        if nRed == 1
-            title = '1 metric above its ITRUSST NSR reference level: inspect NSR adherence';
-        else
-            title = sprintf('%d metrics above their ITRUSST NSR reference levels: inspect NSR adherence', nRed);
+        title = 'Above the applied ITRUSST NSR level: inspect NSR adherence';
+        if strcmp(ts, 'notmet')
+            met = {};
+            for i = 1:numel(crit.thermal.options)
+                o = crit.thermal.options(i);
+                if strcmp(o.key, t.key); continue; end
+                if strcmp(nsr_status(o, limits, getval), 'met')
+                    met{end+1} = lower_first(o.label); %#ok<AGROW>
+                end
+            end
+            if ~isempty(met)
+                sub = [sub sprintf([' Other ITRUSST thermal criteria met: %s. The consensus accepts any one ' ...
+                    'criterion; this verdict follows the configured one (<code>report.nsr_thermal</code>).'], strjoin(met, ', '))];
+            end
         end
-        sub = ['Above reference: ' html_utils.escape(strjoin(over_labels, ', ')) '. ' ...
-            'This is not by itself a failed safety check. Some ITRUSST criteria are alternatives ' ...
-            '(e.g. a thermal exposure can qualify via temperature rise or thermal dose), and ' ...
-            'study-specific NSR criteria may apply. Inspect the flagged tiles against the criteria ' ...
-            'that govern your protocol.'];
+        sub = [sub ' This is not by itself a failed safety check; the levels are not safety limits per se.'];
+    elseif all(strcmp({ms, ts}, 'na'))
+        cls = 'review'; glyph = '';
+        title = 'NSR status not determined';
+    elseif any(strcmp({ms, ts}, 'na'))
+        cls = 'pass'; glyph = '';
+        title = 'Within the evaluated ITRUSST non-significant-risk levels';
+    else
+        cls = 'pass'; glyph = '';   % no tick: the green banner and the tally carry the verdict
+        title = 'Within ITRUSST non-significant-risk levels';
     end
-    html = sprintf('<div class="verdict %s">', cls);
-    html = [html sprintf('<div class="glyph">%s</div>', glyph)];
+    no_glyph = '';
+    if isempty(glyph), no_glyph = ' no-glyph'; end
+    html = sprintf('<div class="verdict %s%s">', cls, no_glyph);
+    if ~isempty(glyph)
+        html = [html sprintf('<div class="glyph">%s</div>', glyph)];
+    end
     html = [html sprintf('<div><h2>%s</h2><p>%s</p></div>', html_utils.escape(title), sub)];
-    html = [html '<div class="tally">'];
-    html = [html sprintf('<div class="t g"><div class="n">%d</div><div class="l">Within</div></div>', nGreen)];
-    html = [html sprintf('<div class="t a"><div class="n">%d</div><div class="l">Near</div></div>', nAmber)];
-    html = [html sprintf('<div class="t r"><div class="n">%d</div><div class="l">Above</div></div>', nRed)];
-    html = [html '</div></div>'];
+    html = [html '<div class="tally">' tally_box(ms, 'Mechanical') tally_box(ts, 'Thermal') '</div></div>'];
+end
+
+function v = nsr_csv_value(csv_table, name, use_iso, iso_map)
+% Last value of a metric column (ISO CEM43 column when selected), NaN if absent.
+    v = NaN;
+    if use_iso && isfield(iso_map, name); name = iso_map.(name); end
+    if ~isempty(csv_table) && ismember(name, csv_table.Properties.VariableNames)
+        c = csv_table.(name);
+        if isnumeric(c) && ~isempty(c); v = double(c(end)); end
+    end
+end
+
+function s = tally_box(status, label)
+    switch status
+        case 'met',    s = sprintf('<div class="t g crit"><div class="n">Met</div><div class="l">%s</div></div>', label);
+        case 'notmet', s = sprintf('<div class="t r crit"><div class="n">Above</div><div class="l">%s</div></div>', label);
+        otherwise,     s = sprintf('<div class="t na crit"><div class="n">N/A</div><div class="l">%s</div></div>', label);
+    end
+end
+
+function s = lower_first(s)
+% Lower-case the first letter unless the word is an acronym (MI, TIC, CEM43).
+    if numel(s) > 1 && ~isstrprop(s(2), 'upper'); s(1) = lower(s(1)); end
 end
 
 %% ========================================================================
@@ -499,13 +605,8 @@ function html = build_header(subject_id, medium, affix, parameters, is_layered)
     end
     html = [html '<table class="info-table">'];
     html = [html sprintf('<tr><th>Subject</th><td>sub-%03d</td></tr>', subject_id)];
-    if is_layered && pct_skull_mapped(parameters)
-        html = [html sprintf('<tr><th>Medium</th><td>%s <span class="badge badge-amber">Layered (Realistic Head)</span> <span class="badge badge-gray">pseudo-CT (Continuous Skull)</span></td></tr>', html_utils.escape(medium))];
-    elseif is_layered
-        html = [html sprintf('<tr><th>Medium</th><td>%s <span class="badge badge-amber">Layered (Realistic Head)</span></td></tr>', html_utils.escape(medium))];
-    else
-        html = [html sprintf('<tr><th>Medium</th><td>%s <span class="badge badge-blue">Water / Free-field</span></td></tr>', html_utils.escape(medium))];
-    end
+    html = [html sprintf('<tr><th>Medium</th><td>%s</td></tr>', ...
+        html_utils.escape(medium_label(medium, is_layered && pct_skull_mapped(parameters))))];
     if ~isempty(affix)
         html = [html sprintf('<tr><th>Affix</th><td>%s</td></tr>', html_utils.escape(affix))];
     end
@@ -2080,7 +2181,7 @@ function html = build_acoustic_section(csv_table, parameters, subject_id, medium
     % CSV table with color coding
     if ~isempty(csv_table)
         if is_layered
-            limits = get_risk_limits(is_layered, csv_table);
+            limits = get_risk_limits(is_layered, csv_table, report_temp_0(parameters));
             acoustic_cols = get_acoustic_columns();
             html = [html table2html(csv_table, limits, acoustic_cols)];
             html = [html build_aircav_box(csv_table)];
@@ -2272,7 +2373,7 @@ function html = build_thermal_section(csv_table, parameters, subject_id, medium,
     % CSV thermal columns with color coding
     if ~isempty(csv_table)
         if is_layered
-            limits = get_risk_limits(is_layered, csv_table);
+            limits = get_risk_limits(is_layered, csv_table, report_temp_0(parameters));
             thermal_cols = get_thermal_columns();
         else
             thermal_cols = get_thermal_columns_water();
@@ -2612,7 +2713,7 @@ function html = build_toc(parameters, is_layered, extra_html)
     try
         if isfield(parameters.io, 'filename_table') && isfile(parameters.io.filename_table)
             csv_table = read_metrics_table(parameters.io.filename_table);
-            limits = get_risk_limits(is_layered, csv_table);   % global-only limits for water runs
+            limits = get_risk_limits(is_layered, csv_table, report_temp_0(parameters));   % global-only limits for water runs
             worst = 'green';
             metric_names = fieldnames(limits);
             for i = 1:length(metric_names)
@@ -2621,7 +2722,7 @@ function html = build_toc(parameters, is_layered, extra_html)
                 if ~isempty(csv_table) && ismember(name, csv_table.Properties.VariableNames)
                     val = csv_table.(name);
                     if isnumeric(val) && ~isempty(val)
-                        c = risk_color(val(end), info.limit);
+                        c = risk_color(val(end), info.limit, risk_floor(info));
                         if strcmp(c, 'red')
                             worst = 'red';
                         elseif strcmp(c, 'amber') && ~strcmp(worst, 'red')
@@ -2634,7 +2735,7 @@ function html = build_toc(parameters, is_layered, extra_html)
     catch ME
         % The report is still written; the dot says the status is unknown.
         worst = 'unknown';
-        warn('PRESTUS:report:statusUnknown', 'Safety status not determined: %s', ME.message);
+        warn('PRESTUS:report:statusUnknown', 'NSR status not determined: %s', ME.message);
     end
     dot_colour = worst;
     if strcmp(worst, 'unknown'), dot_colour = 'ink-4'; end
@@ -2642,9 +2743,9 @@ function html = build_toc(parameters, is_layered, extra_html)
 
     % Always-present links
     links = {
-        'safety',      'Safety';
-        'other',       'Other';
         'header',      'Header';
+        'safety',      'NSR Assessment';
+        'other',       'Other';
         'methods',     'Methods';
         'summary',     'Summary';
         'config',      'Config';
@@ -2722,5 +2823,13 @@ function cal = tx_calibration_fields(cal)
     end
     if ~isfield(cal, 'amp_kwave_nearest_depth_mm') && isfield(cal, 'amp_kwave_ref_depth_mm')
         cal.amp_kwave_nearest_depth_mm = cal.amp_kwave_ref_depth_mm;
+    end
+end
+
+function t0 = report_temp_0(parameters)
+% Baseline tissue temperatures (thermal.temp_0) for the maxT_* meters; struct() when unset
+    t0 = struct();
+    if isfield(parameters, 'thermal') && isfield(parameters.thermal, 'temp_0') && isstruct(parameters.thermal.temp_0)
+        t0 = parameters.thermal.temp_0;
     end
 end

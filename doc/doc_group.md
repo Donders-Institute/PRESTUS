@@ -92,13 +92,13 @@ prestus_group_report_start(cfg, [], 'Maps', false);                 % report onl
 
 With `modules.generate_group_report: 1`, `prestus_pipeline` rebuilds the subject-mode report after each subject (best-effort, without group maps). Runs started by `prestus_study_start` skip this and build one study report at the end.
 
-The report reads each run's `sub-XXX_<medium><affix>.csv` (last row) and, when present, the targeting sidecar and the per-subject PNGs. Runs without a CSV are listed as missing. It opens with a safety banner for runs above any [ITRUSST](https://itrusst.org/) non-significant-risk reference level, a group safety dashboard, and a per-run filter; condition comparison and targeting sections appear when the study has conditions or targeting sidecars.
+The report reads each run's `sub-XXX_<medium><affix>.csv` (last row) and, when present, the targeting sidecar and the per-subject PNGs. Runs without a CSV are listed as missing. It opens with a banner for runs above the configured [ITRUSST](https://itrusst.org/) non-significant-risk criteria, the group NSR assessment, and a per-run filter; condition comparison and targeting sections appear when the study has conditions or targeting sidecars.
 
 ??? note "Report sections"
     - **Header**: study, manifest, runs, subjects, conditions, missing runs, medium, and a link to the one-row-per-run CSV.
-    - **Safety banner**: runs above any ITRUSST non-significant-risk reference level, with links to their rows.
+    - **NSR banner**: runs above the level of a configured ITRUSST criterion (`report.nsr_mechanical`, `report.nsr_thermal`), with links to their rows. The roster flags the same runs.
     - **Filter**: checkboxes per run and per-condition buttons. The dashboard, roster, and cards update live; box plots and figures show the full set.
-    - **Group safety dashboard and other metrics**: mean ± SD, range, and N per ITRUSST metric, coloured by the worst run against the NSR limit. The Mechanical sub-grid shows both MI (free water) and MItc tiles; the tile that does not apply to the medium is greyed out.
+    - **Group NSR assessment and other metrics**: mean ± SD, range, and N for the metrics of the configured criteria, with the border set by the worst run; tick boxes show the other thermal criteria. Other exposure metrics (MI definitions not applied, MI in brain, I<sub>SPPA</sub>) follow in groups with tick boxes (`report.other_metrics`); they stay cards because the run filter recomputes them.
     - **Study design** (study, or more than one condition): runs per condition, the manifest keys and how many values each takes, and each run's placement mode, target, transducer, planned depth, target intensity, and manifest settings.
     - **Condition comparison** (more than one condition): mean ± SD (n) of the key metrics per condition, plus box plots. It is descriptive only: runs of one subject under several conditions are not independent.
     - **Targeting accuracy** (targeting sidecars present): focus and MNI-target errors, ROI measures per condition and per run, and a figure of the MNI centroids and the axial/lateral error.

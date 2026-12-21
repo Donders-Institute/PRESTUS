@@ -44,7 +44,7 @@ end
             % Color coding for safety-relevant columns
             cell_class = '';
             if ismember(col_name, color_columns) && isfield(limits, col_name) && isnumeric(val) && isscalar(val)
-                color = risk_color(val, limits.(col_name).limit);
+                color = risk_color(val, limits.(col_name).limit, risk_floor(limits.(col_name)));
                 if ~strcmp(color, 'info')
                     cell_class = sprintf(' class="cell-%s"', color);
                 end

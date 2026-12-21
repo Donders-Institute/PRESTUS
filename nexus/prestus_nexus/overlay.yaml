@@ -172,6 +172,9 @@ fields:
   report.style: {kind: str, choices: [instrument, classic, compact, paper]}
   report.segmentation: {kind: flag, visible_if: {key: simulation.medium, in: [layered]}}
   report.debug: {kind: flag, visible_if: {key: simulation.debug, in: [1, true]}}
+  report.nsr_mechanical: {kind: str, choices: [MI_tc, MI]}
+  report.nsr_thermal: {kind: str, choices: [CEM43, riseT, maxT, TI]}
+  report.nsr_uncertainty_basis: {kind: str, choices: [range, default], visible_if: [{key: simulation.uncertainty, in: [true]}]}
 
   # ── HPC ──────────────────────────────────────────────────────────────
   hpc.name: {choices: [default, snellius]}
@@ -1092,6 +1095,10 @@ display:
   report.style_switcher: {label: Embed report style switcher}
   report.segmentation: {label: Segmentation report}
   report.debug: {label: Debug report}
+  report.nsr_mechanical: {label: NSR mechanical criterion}
+  report.nsr_thermal: {label: NSR thermal criterion}
+  report.nsr_uncertainty_basis: {label: NSR basis in uncertainty mode}
+  report.other_metrics: {label: Other exposure metrics shown, advanced: true}
   modules.generate_group_report: {label: Update group report after each subject, advanced: false}
   modules.segmentation_only: {label: Stop after segmentation}
 
@@ -1480,6 +1487,9 @@ choice_labels:
   io.cache_signature_check: {error: Stop on mismatch, warn: Warn and reuse, 'off': Do not check}
   modules.run_water_baseline: {auto: Auto, 1: Always, 0: Only when the target differs from the calibration}
   report.style: {instrument: Instrument, classic: Classic, compact: Compact, paper: Paper}
+  report.nsr_mechanical: {MI_tc: 'MI, transcranial (MItc)', MI: MI in free water}
+  report.nsr_uncertainty_basis: {range: Whole investigated range, default: Default run only}
+  report.nsr_thermal: {CEM43: Thermal dose (CEM43), riseT: Temperature rise, maxT: 'Absolute temperature (39 °C)', TI: Thermal index × exposure time}
   calibration.focal_reference: {peak: Intensity peak, flhm_3db: 'FLHM centre, −3 dB', flhm_6db: 'FLHM centre, −6 dB'}
   transducer.type: {annular: Annular array, matrix: Matrix array}
   transducer.matrix.steering: {'1D': Axial (1D), '3D': Volumetric (3D)}

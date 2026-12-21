@@ -150,7 +150,7 @@ function html = build_header(subject_id, medium, output_dir, targets, affixes)
     html = [html '<h1>PRESTUS Multi-ISPPA Report</h1>'];
     html = [html '<table class="info-table">'];
     html = [html sprintf('<tr><th>Subject</th><td>sub-%03d</td></tr>', subject_id)];
-    html = [html sprintf('<tr><th>Medium</th><td>%s</td></tr>', html_utils.escape(medium))];
+    html = [html sprintf('<tr><th>Medium</th><td>%s</td></tr>', html_utils.escape(medium_label(medium)))];
     html = [html sprintf('<tr><th>ISPPA targets (W/cm²)</th><td>%s</td></tr>', ...
         strjoin(arrayfun(@(x) sprintf('%.0f', x), targets, 'UniformOutput', false), ', '))];
     html = [html sprintf('<tr><th>Output dir</th><td>%s</td></tr>', html_utils.escape(output_dir))];
@@ -168,7 +168,7 @@ function html = build_safety_dashboard(tables, targets, is_layered)
     metric_names = fieldnames(limits);
 
     html = '<section class="report-section" id="safety">';
-    html = [html '<h2>Safety Dashboard</h2>'];
+    html = [html '<h2>ITRUSST Non-Significant Risk Assessment</h2>'];
 
     if ~is_layered
         html = [html '<div class="medium-banner medium-water">' ...
@@ -193,10 +193,10 @@ function html = build_safety_dashboard(tables, targets, is_layered)
 
         max_val = max(vals(~isnan(vals)));
         if isempty(max_val); max_val = NaN; end
-        color = risk_color(max_val, info.limit);
+        color = risk_color(max_val, info.limit, risk_floor(info));
 
         html = [html sprintf('<div class="safety-card safety-%s">', color)];
-        html = [html sprintf('<div class="safety-label">%s</div>', html_utils.escape(info.label))];
+        html = [html sprintf('<div class="safety-label"><span>%s</span></div>', risk_label_html(info.label))];
 
         if all(isnan(vals))
             html = [html '<div class="safety-value">N/A</div>'];
@@ -347,7 +347,9 @@ function html = build_metric_table(tables, targets, metric_names, use_limits)
 
         worst = max(vals(~isnan(vals)));
         if isempty(worst); worst = NaN; end
-        row_color = risk_color(worst, limit_val);
+        floor_val = 0;
+        if isfield(limits, name); floor_val = risk_floor(limits.(name)); end
+        row_color = risk_color(worst, limit_val, floor_val);
 
         html = [html sprintf('<tr class="row-%s">', row_color)];
         html = [html sprintf('<td><strong>%s</strong></td>', html_utils.escape(name))];

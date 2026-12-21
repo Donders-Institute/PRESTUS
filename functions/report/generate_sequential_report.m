@@ -194,13 +194,13 @@ try
     % Header
     html_parts{end+1} = build_header_section(subject_id, medium, n_runs, run_labels, base_p);
 
-    % Intensity dashboard
+    % ITRUSST NSR assessment of the run chain (peak per metric)
     try
-        html_parts{end+1} = html_utils.collapsible('Intensity Dashboard', ...
-            build_sequential_dashboard(run_data, run_labels, is_layered, max_intensity_nii, max_intensity_img), ...
+        html_parts{end+1} = html_utils.collapsible('ITRUSST Non-Significant Risk Assessment', ...
+            build_sequential_dashboard(run_data, run_labels, is_layered, max_intensity_nii, max_intensity_img, base_p), ...
             true, 'dashboard');
     catch ME
-        html_parts{end+1} = html_utils.section_error('Intensity Dashboard', ME);
+        html_parts{end+1} = html_utils.section_error('ITRUSST Non-Significant Risk Assessment', ME);
     end
 
     % Acoustic overview
@@ -459,7 +459,7 @@ function html = build_header_section(subject_id, medium, n_runs, run_labels, bas
     html = [html '<h1>PRESTUS Sequential Simulation Report</h1>'];
     html = [html '<table class="info-table">'];
     html = [html sprintf('<tr><th>Subject</th><td>sub-%03d</td></tr>', subject_id)];
-    html = [html sprintf('<tr><th>Medium</th><td>%s</td></tr>', html_utils.escape(medium))];
+    html = [html sprintf('<tr><th>Medium</th><td>%s</td></tr>', html_utils.escape(medium_label(medium)))];
     html = [html sprintf('<tr><th>Runs</th><td>%d</td></tr>', n_runs)];
     escaped_labels = cellfun(@html_utils.escape, run_labels, 'UniformOutput', false);
     html = [html sprintf('<tr><th>Run labels</th><td>%s</td></tr>', ...
@@ -471,78 +471,99 @@ function html = build_header_section(subject_id, medium, n_runs, run_labels, bas
     html = [html '</table></section>'];
 end
 
-function html = build_sequential_dashboard(run_data, run_labels, is_layered, max_nii_path, max_img_path)
-% BUILD_SEQUENTIAL_DASHBOARD  Per-metric cards showing the worst-case value
-%   across all sequential runs, colour-coded against ITRUSST NSR limits.
-%   Analogous to the async-mode intensity summary: the reported value is the
-%   per-metric maximum observed across the sequential run chain.
+function html = build_sequential_dashboard(run_data, run_labels, is_layered, max_nii_path, max_img_path, base_p)
+% BUILD_SEQUENTIAL_DASHBOARD  ITRUSST NSR assessment of the run chain: the peak
+%   value across all sequential runs per metric, judged for the configured
+%   criteria (report.nsr_mechanical, report.nsr_thermal; nsr_criteria). Tick
+%   boxes show the other thermal criteria; other exposure metrics follow as
+%   bullet rows.
     if nargin < 5; max_img_path = ''; end
+    if nargin < 6; base_p = struct(); end
 
-    limits       = get_risk_limits(is_layered);
+    temp_0 = struct();
+    if isfield(base_p, 'thermal') && isfield(base_p.thermal, 'temp_0') && isstruct(base_p.thermal.temp_0)
+        temp_0 = base_p.thermal.temp_0;
+    end
+    limits       = get_risk_limits(is_layered, table(), temp_0);
+    crit         = nsr_criteria(base_p, is_layered);
     metric_names = fieldnames(limits);
-    html         = '';
 
-    % Compute per-metric maximum across runs and record which run achieved it
-    max_vals = struct();
-    max_runs = struct();
+    % Per-metric maximum across runs and the run that reached it
+    max_vals = struct(); max_runs = struct();
     for mi = 1:numel(metric_names)
         name = metric_names{mi};
-        max_vals.(name) = NaN;
-        max_runs.(name) = 0;
+        max_vals.(name) = NaN; max_runs.(name) = 0;
         for ri = 1:numel(run_data)
             csv = run_data{ri}.csv;
             if ~isempty(csv) && ismember(name, csv.Properties.VariableNames)
                 v = csv.(name);
-                if isnumeric(v) && ~isempty(v) && isfinite(v(end))
-                    if isnan(max_vals.(name)) || v(end) > max_vals.(name)
-                        max_vals.(name) = v(end);
-                        max_runs.(name) = ri;
-                    end
+                if isnumeric(v) && ~isempty(v) && isfinite(v(end)) ...
+                        && (isnan(max_vals.(name)) || v(end) > max_vals.(name))
+                    max_vals.(name) = v(end); max_runs.(name) = ri;
                 end
             end
         end
     end
+    getval = @(k) seq_field(max_vals, k);
 
-    html = [html '<p style="font-size:0.85em;color:#64748b;margin:0 0 12px;">' ...
-        'Peak value across all sequential runs per metric. ' ...
-        'Run label shows which run reached the maximum. ' ...
-        'Colour coding follows ITRUSST NSR limits (green &lt; 50%, amber 50&ndash;100%, red &gt; limit).</p>'];
-    html = [html '<div class="safety-grid">'];
-
-    for mi = 1:numel(metric_names)
-        name  = metric_names{mi};
-        info  = limits.(name);
-        value = max_vals.(name);
-        ri_mx = max_runs.(name);
-
-        color = risk_color(value, info.limit);
-
-        html = [html sprintf('<div class="safety-card safety-%s">', color)];
-        html = [html sprintf('<div class="safety-label">%s</div>', html_utils.escape(info.label))];
-
-        if isnan(value)
-            html = [html '<div class="safety-value">N/A</div>'];
-            html = [html '<div class="risk-limit">No data</div>'];
-        else
-            html = [html sprintf('<div class="safety-value">%.3g</div>', value)];
-            if ri_mx > 0 && ri_mx <= numel(run_labels)
-                html = [html sprintf('<div class="dash-run-label">Peak: %s</div>', ...
-                    html_utils.escape(run_labels{ri_mx}))];
-            end
-            if isinf(info.limit)
-                html = [html sprintf('<div class="risk-limit">%s (informational)</div>', ...
-                    html_utils.escape(info.unit))];
-            else
-                html = [html sprintf('<div class="risk-limit">NSR limit: %.3g %s</div>', ...
-                    info.limit, html_utils.escape(info.unit))];
-                pct  = min(100, max(0, (value / info.limit) * 100));
-                html = [html sprintf(['<div class="safety-bar-track">' ...
-                    '<div class="safety-bar" style="width:%.0f%%"></div></div>'], pct)];
-            end
-        end
-        html = [html '</div>'];
+    % Verdict for the configured criteria, on the peak values
+    [ms, mtxt] = nsr_status(crit.mechanical.option, limits, getval);
+    [ts, ttxt] = nsr_status(crit.thermal.option, limits, getval);
+    if any(strcmp({ms, ts}, 'notmet'))
+        cls = 'review'; title = 'Above the applied ITRUSST NSR level in the run chain: inspect NSR adherence';
+    elseif all(strcmp({ms, ts}, 'na'))
+        cls = 'review'; title = 'NSR status not determined';
+    else
+        cls = 'pass'; title = 'Within ITRUSST non-significant-risk levels across the run chain';
     end
-    html = [html '</div>'];
+    html = sprintf(['<div class="verdict %s no-glyph"><div><h2>%s</h2><p>Peak across runs. Mechanical: %s. ' ...
+        'Thermal: %s.</p></div><div class="tally">%s%s</div></div>'], cls, html_utils.escape(title), mtxt, ttxt, ...
+        seq_tally(ms, 'Mechanical'), seq_tally(ts, 'Thermal'));
+
+    html = [html '<p class="crit-note">Peak value across all sequential runs per metric; the run that reached it is named on each card.</p>'];
+    m = crit.mechanical.option;
+    html = [html sprintf(['<div class="dash-group-label mech"><span class="dot"></span><span class="t">Mechanical</span>' ...
+        '<span class="s">applied: %s (<code>report.nsr_mechanical</code>)</span></div>'], m.label)];
+    html = [html seq_grid(m.metrics(isfield(limits, m.metrics)), limits, max_vals, max_runs, run_labels)];
+    t = crit.thermal.option;
+    html = [html sprintf(['<div class="dash-group-label th"><span class="dot"></span><span class="t">Thermal</span>' ...
+        '<span class="s">applied: %s (<code>report.nsr_thermal</code>)</span></div>'], t.label)];
+    html = [html '<p class="crit-note">The ITRUSST thermal criteria are alternatives: one met criterion suffices. ' ...
+        'The verdict uses the configured criterion only. Tick the others to inspect them; this does not change the verdict.</p>'];
+    opts = crit.thermal.options;
+    html = [html nsr_crit_boxes(opts, {t.key}, t.key, 'th-')];
+    for i = 1:numel(opts)
+        o = opts(i);
+        if strcmp(o.key, t.key)
+            tag = '<span class="crit-tag">applied</span>'; hid = '';
+        else
+            tag = '<span class="crit-tag off">inspection only</span>'; hid = ' hidden';
+        end
+        keys = o.metrics(isfield(limits, o.metrics));
+        html = [html sprintf(['<div class="crit-group" data-group="th-%s"%s><div class="crit-head"><b>%s</b> ' ...
+            '<span>%s</span> %s</div>'], o.key, hid, o.label, o.rule, tag)]; %#ok<AGROW>
+        if isempty(keys)
+            html = [html '<p class="placeholder">Not available for this medium.</p></div>']; %#ok<AGROW>
+        else
+            html = [html seq_grid(keys, limits, max_vals, max_runs, run_labels) '</div>']; %#ok<AGROW>
+        end
+    end
+
+    % Other exposure metrics: bullet rows of the peak values
+    groups = crit.other.groups;
+    groups = groups(arrayfun(@(g) any(isfield(limits, g.metrics)), groups));
+    if ~isempty(groups)
+        html = [html '<h3>Other exposure metrics</h3><p class="crit-note">Peak across runs; not used for the NSR verdict.</p>'];
+        html = [html nsr_crit_boxes(groups, crit.other.shown, '', 'o-')];
+        for i = 1:numel(groups)
+            g = groups(i);
+            keys = g.metrics(isfield(limits, g.metrics));
+            hid = '';
+            if ~any(strcmp(g.key, crit.other.shown)); hid = ' hidden'; end
+            html = [html sprintf('<div class="crit-group" data-group="o-%s"%s><div class="crit-head"><b>%s</b></div>', ...
+                g.key, hid, g.label) seq_bullets(keys, limits, max_vals, max_runs, run_labels) '</div>']; %#ok<AGROW>
+        end
+    end
 
     % Voxelwise-max intensity overview image
     if ~isempty(max_img_path) && isfile(max_img_path)
@@ -561,11 +582,87 @@ function html = build_sequential_dashboard(run_data, run_labels, is_layered, max
             '<code>%s</code></p>'], html_utils.escape(max_nii_path))];
     end
 
-    html = [html '<p class="safety-footnote">NSR limits per ITRUSST consensus ' ...
-        '(Aubry et al., 2025; ' ...
-        '<a href="https://doi.org/10.1016/j.brs.2025.10.007">DOI: 10.1016/j.brs.2025.10.007</a>). ' ...
-        'A red tile for any individual metric does not by itself indicate that NSR cannot be assumed. ' ...
+    html = [html '<p class="safety-footnote">NSR levels per ITRUSST consensus ' ...
+        '(Aubry et al., 2025, Table 1; ' ...
+        '<a href="https://doi.org/10.1016/j.brs.2025.10.007">DOI: 10.1016/j.brs.2025.10.007</a>); ' ...
+        'not safety limits per se. Border: green &lt; 50% of the level, amber 50&ndash;100% (<em>near level</em>), ' ...
+        'red above (<em>above level</em>). Temperatures are shown as rises in &deg;C. ' ...
         'Always refer to current community guidelines.</p>'];
+end
+
+function v = seq_field(s, k)
+    v = NaN;
+    if isfield(s, k); v = s.(k); end
+end
+
+function s = seq_tally(status, label)
+    switch status
+        case 'met',    s = sprintf('<div class="t g crit"><div class="n">Met</div><div class="l">%s</div></div>', label);
+        case 'notmet', s = sprintf('<div class="t r crit"><div class="n">Above</div><div class="l">%s</div></div>', label);
+        otherwise,     s = sprintf('<div class="t na crit"><div class="n">N/A</div><div class="l">%s</div></div>', label);
+    end
+end
+
+function html = seq_grid(keys, limits, max_vals, max_runs, run_labels)
+    html = '<div class="safety-grid">';
+    for i = 1:numel(keys)
+        name = keys{i}; info = limits.(name); value = max_vals.(name); ri = max_runs.(name);
+        color = risk_color(value, info.limit, risk_floor(info));
+        switch color
+            case 'amber', status_txt = ' &middot; <span class="risk-status">near level</span>';
+            case 'red',   status_txt = ' &middot; <span class="risk-status">above level</span>';
+            otherwise,    status_txt = '';
+        end
+        html = [html sprintf('<div class="safety-card safety-%s"><div class="safety-label"><span>%s</span></div>', ...
+            color, risk_label_html(info.label))]; %#ok<AGROW>
+        if isnan(value)
+            html = [html '<div class="safety-value">N/A</div><div class="risk-limit">No data</div></div>']; %#ok<AGROW>
+            continue
+        end
+        html = [html sprintf('<div class="safety-value">%.3g</div>', value)]; %#ok<AGROW>
+        if ri > 0 && ri <= numel(run_labels)
+            html = [html sprintf('<div class="dash-run-label">Peak: %s</div>', html_utils.escape(run_labels{ri}))]; %#ok<AGROW>
+        end
+        if isinf(info.limit)
+            html = [html sprintf('<div class="risk-limit">%s informational</div></div>', html_utils.escape(info.unit))]; %#ok<AGROW>
+            continue
+        end
+        html = [html sprintf('<div class="risk-limit">level %.3g %s%s</div>', info.limit, html_utils.escape(info.unit), status_txt)]; %#ok<AGROW>
+        html = [html sprintf('<div class="safety-bar-track"><div class="safety-bar" style="width:%.0f%%"></div></div></div>', ...
+            risk_fraction(value, info))]; %#ok<AGROW>
+    end
+    html = [html '</div>'];
+end
+
+function html = seq_bullets(keys, limits, max_vals, max_runs, run_labels)
+    vals = cellfun(@(k) max_vals.(k), keys);
+    gmax = max(vals(isfinite(vals)));
+    html = '<div class="bullet-rows">';
+    for i = 1:numel(keys)
+        info = limits.(keys{i}); v = vals(i); ri = max_runs.(keys{i});
+        if ~isfinite(v)
+            track = '<span class="bullet-track none"></span>'; val = '&mdash;'; note = 'no data';
+        else
+            if isfinite(info.limit)
+                scale = max(info.limit, v);
+                tick = sprintf('<span class="bullet-level" style="left:%.1f%%"></span>', 100 * info.limit / scale);
+                note = sprintf('ITRUSST level %.3g %s (not applied)', info.limit, html_utils.escape(info.unit));
+            else
+                scale = gmax; tick = ''; note = '';
+            end
+            if ~(scale > 0); scale = 1; end
+            if ri > 0 && ri <= numel(run_labels)
+                note = strtrim([note ' peak: ' html_utils.escape(run_labels{ri})]);
+            end
+            track = sprintf('<span class="bullet-track"><span class="bullet-fill" style="width:%.1f%%"></span>%s</span>', ...
+                max(0.5, 100 * v / scale), tick);
+            val = sprintf('%.3g <span class="u">%s</span>', v, html_utils.escape(info.unit));
+        end
+        html = [html sprintf(['<div class="bullet-row"><span class="bullet-label">%s</span>%s' ...
+            '<span class="bullet-value">%s</span><span class="bullet-note">%s</span></div>'], ...
+            risk_label_html(info.label), track, val, note)]; %#ok<AGROW>
+    end
+    html = [html '</div>'];
 end
 
 function html = build_acoustic_overview(run_data, run_labels, is_layered, max_nii_path, subject_id, medium)
@@ -619,9 +716,9 @@ function html = build_acoustic_overview(run_data, run_labels, is_layered, max_ni
             cell_class = '';
             if isfield(limits, col) && ~isnan(val)
                 if is_col_max
-                    cell_class = sprintf(' class="cell-%s cell-max"', risk_color(val, limits.(col).limit));
+                    cell_class = sprintf(' class="cell-%s cell-max"', risk_color(val, limits.(col).limit, risk_floor(limits.(col))));
                 else
-                    cell_class = sprintf(' class="cell-%s"', risk_color(val, limits.(col).limit));
+                    cell_class = sprintf(' class="cell-%s"', risk_color(val, limits.(col).limit, risk_floor(limits.(col))));
                 end
             elseif is_col_max
                 cell_class = ' class="cell-max"';
@@ -642,7 +739,7 @@ function html = build_acoustic_overview(run_data, run_labels, is_layered, max_ni
         val = col_max(ci);
         cell_class = ' class="max-summary-cell"';
         if isfield(limits, col) && ~isnan(val)
-            cell_class = sprintf(' class="max-summary-cell cell-%s"', risk_color(val, limits.(col).limit));
+            cell_class = sprintf(' class="max-summary-cell cell-%s"', risk_color(val, limits.(col).limit, risk_floor(limits.(col))));
         end
         if isnan(val)
             table_html = [table_html sprintf('<td%s>—</td>', cell_class)];
@@ -1191,7 +1288,7 @@ end
 function html = build_toc(is_layered)
     html = '<nav class="toc" id="toc">';
     html = [html '<a href="#header">Overview</a>'];
-    html = [html '<a href="#dashboard">Dashboard</a>'];
+    html = [html '<a href="#dashboard">NSR Assessment</a>'];
     html = [html '<a href="#acoustic">Acoustic</a>'];
     if is_layered
         html = [html '<a href="#thermal">Thermal</a>'];

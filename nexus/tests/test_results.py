@@ -301,12 +301,25 @@ def test_itrusst_overview(schema, tmp_path):
     rep_ = ir.build(m, run, runs)
     rows = {(sec.title, r.label): r for sec in rep_.sections for r in sec.rows}
     safety = {r.label: r for sec in rep_.sections if sec.title.startswith("ITRUSST") for r in sec.rows}
-    # limits and colour rule of the HTML report: above > limit, near >= 50 %, within below
+    # limits and colour rule of the HTML report: above > limit, near >= 50 %, within below.
+    # Default criteria (nsr_criteria.m): MItc and CEM43 set the verdict; other thermal criteria are
+    # inspection only, so riseT_skull 2.6 > 2 does not make the run 'review'
     assert "Max pressure" not in safety                  # no ITRUSST pressure limit
-    assert safety["MI (transcranial)"].status == "within" and safety["MI (skull)"].status == "near"
-    assert safety["Temp rise (skull)"].status == "above" and safety["Max temp (skull)"].status == "above"
-    assert safety["MI (free water, from the free-water run)"].value == "1.4"
-    assert rep_.verdict == "review" and set(rep_.above) == {"Temp rise (skull)", "Max temp (skull)"}
+    assert "MI (skull) — applied" not in safety and not any(k.startswith("Max temp") for k in safety)
+    assert safety["MItc — applied"].status == "within"
+    assert safety["CEM43 (skull) — applied"].status == "within"
+    assert safety["Temp rise (skull) — inspection only"].status == "above"
+    assert rep_.verdict == "within" and rep_.above == [] and rep_.counts["within"] == 4
+    # the configured criterion decides: temperature rise -> review; MI in free water from the water run
+    m.set("report.nsr_thermal", "riseT")
+    m.set("report.nsr_mechanical", "MI")
+    rep2 = ir.build(m, run, runs)
+    safety2 = {r.label: r for r in rep2.sections[0].rows}
+    assert rep2.verdict == "review" and rep2.above == ["Temp rise (skull)"]
+    assert safety2["MI (free water) — applied"].value == "1.4"
+    assert "CEM43 (skull) — inspection only" in safety2
+    m.set("report.nsr_thermal", "CEM43")
+    m.set("report.nsr_mechanical", "MI_tc")
     # the frequency the run used (CSV), not the config's
     assert rows[("Transducer", "Fundamental frequency")].value == "500 kHz"
     assert rows[("Transducer", "Fundamental frequency")].source == "run CSV"
@@ -338,7 +351,8 @@ def test_itrusst_overview_missing_outputs(schema, tmp_path):
     runs = rs.runs_for(m)
     rep_ = ir.build(m, runs[0], runs)
     safety = [r for r in rep_.sections[0].rows]
-    assert [r.label for r in safety] == ["Temp rise (brain)"] and rep_.verdict == "within"
+    # only an inspection-only criterion has data: no verdict from the configured criteria
+    assert [r.label for r in safety] == ["Temp rise (brain) — inspection only"] and rep_.verdict == "none"
     rows = {r.label: r for sec in rep_.sections for r in sec.rows}
     assert rows["MI, transcranial (MItc)"].value == ir.NA and rows["MI, transcranial (MItc)"].status == ""
     assert rows["Manufacturer"].value == ir.NA

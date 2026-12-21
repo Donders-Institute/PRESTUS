@@ -171,6 +171,10 @@ report:
   style_switcher: 0     # Embed all skins plus a style dropdown in the report? 1=yes, 0=no. Test styles on existing outputs: preview_report_styles(<subject dir>)
   segmentation: 1       # Layered media: write sub-XXX_layered_segmentation_report<affix>.html, showing each step from the SimNIBS segmentation to the simulation medium? 1=yes, 0=no
   debug: 1              # With simulation.debug: write sub-XXX_<medium>_debug_report<affix>.html, indexing all debug outputs of the run (also after an error)? 1=yes, 0=no
+  nsr_mechanical: 'MI_tc' # ITRUSST mechanical criterion for the report's NSR verdict: MI_tc (transcranial MI over intracranial tissue) | MI (free water). Free-water runs always use MI
+  nsr_thermal: 'CEM43'  # ITRUSST thermal criterion for the NSR verdict (the criteria are alternatives; one applies): CEM43 (thermal dose) | riseT (rise above temp_0) | maxT (39 °C assuming 37 °C, shown as rise above 37 °C) | TI (TIC within the level for the exposure time). The others can be ticked on in the report
+  nsr_uncertainty_basis: 'range'  # Uncertainty report: NSR verdict and card colours from the whole investigated range (range: worst of the default and its bound pair) | default (the default run only; bounds shown, not judged)
+  other_metrics: ['mechanical', 'intensity']  # Groups of 'Other exposure metrics' shown when the report opens (others can be ticked on): mechanical (MI definitions not applied, MI in brain) | intensity (ISPPA)
 
 #------------ Study (multi-subject setup; see doc_group.md)
 

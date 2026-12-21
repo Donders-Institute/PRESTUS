@@ -46,7 +46,7 @@ ISPTA_WINDOW = "pulse-train average, PD/PRI"
 
 # get_risk_limits.m: finite ITRUSST NSR limits (informational Inf ones are left out)
 LIMITS_LAYERED: dict[str, tuple[str, float, str]] = {
-    "MI_tc": ("MI (transcranial)", 1.9, ""),
+    "MI_tc": ("MItc", 1.9, ""),
     "MI": ("MI (free water)", 1.9, ""),
     "MI_brain": ("MI (brain)", 1.9, ""),
     "MI_skull": ("MI (skull)", 1.9, ""),
@@ -54,9 +54,9 @@ LIMITS_LAYERED: dict[str, tuple[str, float, str]] = {
     "riseT_brain": ("Temp rise (brain)", 2.0, "°C"),
     "riseT_skull": ("Temp rise (skull)", 2.0, "°C"),
     "riseT_skin": ("Temp rise (skin)", 2.0, "°C"),
-    "riseT37_brain": ("ΔT from 37 °C (brain)", 2.0, "°C"),
-    "riseT37_skull": ("ΔT from 37 °C (skull)", 2.0, "°C"),
-    "riseT37_skin": ("ΔT from 37 °C (skin)", 2.0, "°C"),
+    "riseT37_brain": ("ΔT vs 37 °C (brain)", 2.0, "°C"),
+    "riseT37_skull": ("ΔT vs 37 °C (skull)", 2.0, "°C"),
+    "riseT37_skin": ("ΔT vs 37 °C (skin)", 2.0, "°C"),
     "CEM43_brain": ("CEM43 (brain)", 2.0, "min"),
     "CEM43_skull": ("CEM43 (skull)", 16.0, "min"),
     "CEM43_skin": ("CEM43 (skin)", 21.0, "min"),
@@ -66,11 +66,31 @@ LIMITS_LAYERED: dict[str, tuple[str, float, str]] = {
 }
 LIMITS_WATER: dict[str, tuple[str, float, str]] = {
     "MI": ("MI (free water)", 1.9, ""),
-    "MI_tc": ("MI (transcranial)", 1.9, ""),
+    "MI_tc": ("MItc", 1.9, ""),
 }
 ISO_COLUMNS = {"CEM43_brain": "CEM43iso_brain", "CEM43_skull": "CEM43iso_skull",
                "CEM43_skin": "CEM43iso_skin"}
 TISSUES = ("brain", "skull", "skin")
+
+# nsr_criteria.m: ITRUSST alternatives (Aubry et al., 2025, Table 1); the config picks one per category
+NSR_MECHANICAL = {"MI_tc": ("MI, transcranial (MItc)", ["MI_tc"]),
+                  "MI": ("MI in free water", ["MI"])}
+NSR_THERMAL = {"riseT": ("Temperature rise", [f"riseT_{t}" for t in TISSUES]),
+               "maxT": ("Absolute temperature (as rise above 37 °C)", [f"riseT37_{t}" for t in TISSUES]),
+               "CEM43": ("Thermal dose (CEM43)", [f"CEM43_{t}" for t in TISSUES]),
+               "TI": ("Thermal index × exposure time", ["TIC"])}
+NSR_DEFAULTS = {"mechanical": "MI_tc", "thermal": "CEM43"}
+
+
+def nsr_applied(model: ConfigModel | None, layered: bool) -> tuple[str, str]:
+    """report.nsr_mechanical / report.nsr_thermal, defaults for unknown values (nsr_criteria.m);
+    free water always uses MI."""
+    def pick(key: str, options: dict, default: str) -> str:
+        v = _get(model, key) if model is not None else None
+        hit = [k for k in options if isinstance(v, str) and k.lower() == v.lower()]
+        return hit[0] if hit else default
+    mech = pick("report.nsr_mechanical", NSR_MECHANICAL, NSR_DEFAULTS["mechanical"]) if layered else "MI"
+    return mech, pick("report.nsr_thermal", NSR_THERMAL, NSR_DEFAULTS["thermal"])
 
 
 @dataclass
@@ -128,13 +148,19 @@ def _vec(v) -> str:
     return NA
 
 
-def risk_status(value: float | None, limit: float) -> str:
-    """risk_color.m: within (< 50 %), near (50–100 %), above (> limit); '' without a value."""
+def risk_floor(key: str) -> float:
+    """risk_floor.m: absolute temperatures (maxT_*) start at the 37 °C baseline, everything else at 0."""
+    return 37.0 if key.startswith("maxT") else 0.0
+
+
+def risk_status(value: float | None, limit: float, floor: float = 0.0) -> str:
+    """risk_color.m: within (< 50 %), near (50–100 %), above (> limit) of the way from floor to limit;
+    '' without a value. floor is 37 °C for absolute temperatures (risk_floor), so 37 °C is 'within'."""
     if value is None:
         return ""
     if value > limit:
         return "above"
-    if value >= 0.5 * limit:
+    if value >= floor + 0.5 * (limit - floor):
         return "near"
     return "within"
 
@@ -302,7 +328,7 @@ def _limit_row(label: str, key: str, metrics: dict, source: str, limits: dict, u
                scale: float = 1.0, column: str | None = None) -> Row:
     v = _num(metrics.get(column or key))
     lim = limits.get(key)
-    status = risk_status(v, lim[1]) if lim else ""
+    status = risk_status(v, lim[1], risk_floor(key)) if lim else ""
     limit = f"≤ {fmt(lim[1], unit, scale)}" if lim else ""
     return Row(label, fmt(v, unit, scale), source, status, limit)
 
@@ -427,32 +453,46 @@ def _thermal_section(metrics: dict, layered: bool, iso: bool) -> Section:
     return s
 
 
-def _safety_section(metrics: dict, water: dict, layered: bool, iso: bool) -> tuple[Section, list[str], dict]:
-    """build_safety_banner: every finite limit with a value in the run's CSV."""
-    s = Section("ITRUSST non-significant-risk check",
-                note="Limits as in PRESTUS's HTML report (get_risk_limits.m). Above a limit means: "
-                     "inspect adherence to the NSR criteria that govern the protocol; some criteria "
-                     "are alternatives (temperature rise, absolute temperature, or CEM43).")
-    limits = LIMITS_LAYERED if layered else LIMITS_WATER
+def _safety_section(metrics: dict, water: dict, layered: bool, iso: bool,
+                    applied: tuple[str, str] = ("MI_tc", "CEM43"),
+                    tic_limit: float | None = None) -> tuple[Section, list[str], dict]:
+    """build_safety_banner / build_safety_dashboard: the configured criteria set the verdict;
+    the other ITRUSST thermal criteria are listed for inspection only."""
+    mech, therm = applied
+    s = Section("ITRUSST Non-Significant Risk Assessment",
+                note=f"Verdict from the configured criteria (report.nsr_mechanical: {mech}; "
+                     f"report.nsr_thermal: {therm}). The ITRUSST thermal criteria are alternatives; "
+                     "rows marked 'inspection only' do not change the verdict. Temperatures are rises.")
+    limits = dict(LIMITS_LAYERED if layered else LIMITS_WATER)
+    if tic_limit is not None:
+        limits["TIC"] = ("Cranial TI (TIC)", tic_limit, "")
     above, counts = [], {"within": 0, "near": 0, "above": 0}
-    for key, (label, limit, unit) in limits.items():
-        column = ISO_COLUMNS.get(key, key) if iso else key
-        v = _num(metrics.get(column))
-        if v is None:
-            continue
-        scale = 1e6 if unit == "Pa" else 1.0
-        shown_unit = "MPa" if unit == "Pa" else unit
-        status = risk_status(v, limit)
-        counts[status] += 1
-        if status == "above":
-            above.append(label)
-        s.rows.append(Row(label, fmt(v, shown_unit, scale), "run CSV", status, f"≤ {fmt(limit, shown_unit, scale)}"))
-    if layered and _num(water.get("MI")) is not None:
-        v = _num(water.get("MI"))
-        s.rows.append(Row("MI (free water, from the free-water run)", fmt(v), "free-water CSV",
-                          risk_status(v, 1.9), "≤ 1.9"))
+
+    def rows(keys: list[str], counted: bool, suffix: str = "") -> None:
+        for key in keys:
+            if key not in limits:
+                continue
+            label, limit, unit = limits[key]
+            column = ISO_COLUMNS.get(key, key) if iso else key
+            v = _num(metrics.get(column))
+            if key == "MI" and layered and v is None:
+                v = _num(water.get("MI"))
+            if v is None:
+                continue
+            status = risk_status(v, limit, risk_floor(key))
+            if counted:
+                counts[status] += 1
+                if status == "above":
+                    above.append(label)
+            s.rows.append(Row(label + suffix, fmt(v, unit), "run CSV", status, f"≤ {fmt(limit, unit)}"))
+
+    rows(NSR_MECHANICAL[mech][1], True, " — applied")
+    rows(NSR_THERMAL[therm][1], True, " — applied")
+    for key, (_, keys) in NSR_THERMAL.items():
+        if key != therm:
+            rows(keys, False, " — inspection only")
     if not s.rows:
-        s.note = "No metric with an ITRUSST limit in this run's CSV. " + s.note
+        s.note = "No metric of the configured ITRUSST criteria in this run's CSV. " + s.note
     return s, above, counts
 
 
@@ -484,7 +524,9 @@ def build(model: ConfigModel, run: rs.Run, runs: list[rs.Run],
     targeting = read_table(run.base / f"{run.stem}_targeting.csv")
     layered = run.medium != "water"
     iso = bool(_get(model, "thermal.cem43_iso"))
-    safety, above, counts = _safety_section(metrics, water, layered, iso)
+    tic = _num(metrics.get("TIC_limit"))
+    safety, above, counts = _safety_section(metrics, water, layered, iso, nsr_applied(model, layered),
+                                            tic if tic is not None and tic != float("inf") else None)
     n = max(1, model.n_transducers)
     sections = [safety]
     sections += [_transducer_section(model, metrics, ti, n) for ti in range(n)]
@@ -500,9 +542,9 @@ def build(model: ConfigModel, run: rs.Run, runs: list[rs.Run],
 def to_markdown(report: Report) -> str:
     """The overview as Markdown tables (for the Copy button)."""
     out = [f"# TUS reporting overview: {report.run_label}", ""]
-    out.append({"within": "Within ITRUSST non-significant-risk limits.",
-                "review": f"Above an ITRUSST NSR reference level: {', '.join(report.above)}. Inspect NSR adherence.",
-                "none": "No ITRUSST-limited metric in this run's outputs."}[report.verdict])
+    out.append({"within": "Within the configured ITRUSST non-significant-risk levels.",
+                "review": f"Above the applied ITRUSST NSR level: {', '.join(report.above)}. Inspect NSR adherence.",
+                "none": "No metric of the configured ITRUSST criteria in this run's outputs."}[report.verdict])
     for sec in report.sections:
         out += ["", f"## {sec.title}", ""]
         if sec.note:

@@ -56,6 +56,8 @@ Field names in `sequential_configs` must follow the pattern `config_<N>` where `
 
 In the Nexus, *Results ▸ Follow-up…* with *Sequential* creates a follow-up config and adds it to the chain under *Run ▸ Where to run ▸ Pipeline options*, which the run script passes as `options.sequential_configs` ([Run tab](doc_nexus_tabs.md#run-tab)).
 
+The sequential report opens with the **ITRUSST Non-Significant Risk Assessment** of the chain: the peak value of each metric across all runs, with the run that reached it, judged for the configured criteria (`report.nsr_mechanical`, `report.nsr_thermal`; see [Interpreting Results](doc_results.md#3-itrusst-non-significant-risk-assessment)). A banner gives one result per category; tick boxes show the other thermal criteria, and other exposure metrics follow as bar rows.
+
 ## Cache Reuse
 
 When a follow-up simulation is dispatched, PRESTUS decides which results are reused and which are recomputed:

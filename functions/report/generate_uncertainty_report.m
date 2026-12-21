@@ -135,11 +135,25 @@ try
     % Header
     html_parts{end+1} = build_header(subject_id, medium, parameters, variants, variant_affixes);
 
-    % Safety dashboard (ranges)
+    % NSR verdict over the variants (report.nsr_uncertainty_basis)
     try
-        html_parts{end+1} = build_safety_dashboard(tables, variants, is_layered);
+        html_parts{end+1} = build_unc_banner(tables, variants, is_layered, parameters);
     catch ME
-        html_parts{end+1} = html_utils.section_error('Safety Dashboard', ME);
+        html_parts{end+1} = html_utils.section_error('Non-significant risk verdict', ME);
+    end
+
+    % ITRUSST Non-Significant Risk Assessment (configured criteria, ranges)
+    try
+        html_parts{end+1} = build_safety_dashboard(tables, variants, is_layered, parameters);
+    catch ME
+        html_parts{end+1} = html_utils.section_error('ITRUSST Non-Significant Risk Assessment', ME);
+    end
+
+    % Other exposure metrics (bullet rows with ranges)
+    try
+        html_parts{end+1} = build_unc_other_metrics(tables, variants, is_layered, parameters);
+    catch ME
+        html_parts{end+1} = html_utils.section_error('Other exposure metrics', ME);
     end
 
     % Partial-FOV rescaling of the bound variants
@@ -395,7 +409,7 @@ function html = build_header(subject_id, medium, parameters, variants, variant_a
     html = [html '<h1>PRESTUS Uncertainty Report</h1>'];
     html = [html '<table class="info-table">'];
     html = [html sprintf('<tr><th>Subject</th><td>sub-%03d</td></tr>', subject_id)];
-    html = [html sprintf('<tr><th>Medium</th><td>%s</td></tr>', html_utils.escape(medium))];
+    html = [html sprintf('<tr><th>Medium</th><td>%s</td></tr>', html_utils.escape(medium_label(medium)))];
     for v = 1:numel(variants)
         html = [html sprintf('<tr><th>%s affix</th><td><code>%s</code></td></tr>', ...
             html_utils.escape(variants(v).label), html_utils.escape(variant_affixes{v}))]; %#ok<AGROW>
@@ -436,127 +450,305 @@ function edits = edited_bounds(parameters, variants)
     end
 end
 
-function html = build_safety_dashboard(tables, variants, is_layered)
-    limits = struct();
-    if is_layered
-        limits = get_risk_limits(true);
+function [limits, crit] = unc_limits(tables, variants, is_layered, parameters)
+% Limits (TIC level from the default run's CSV) and configured NSR criteria.
+    i_def = find(strcmp({variants.name}, 'default'), 1);
+    T = table();
+    if ~isempty(i_def) && ~isempty(tables{i_def}); T = tables{i_def}; end
+    limits = get_risk_limits(is_layered, T, unc_temp_0(parameters));
+    crit = nsr_criteria(parameters, is_layered);
+end
+
+function t0 = unc_temp_0(parameters)
+    t0 = struct();
+    if isfield(parameters, 'thermal') && isfield(parameters.thermal, 'temp_0') && isstruct(parameters.thermal.temp_0)
+        t0 = parameters.thermal.temp_0;
     end
-    metric_names = fieldnames(limits);
+end
 
-    html = '<section class="report-section" id="safety">';
-    html = [html '<h2>Safety Dashboard</h2>'];
-
-    if ~is_layered
-        html = [html '<div class="medium-banner medium-water">' ...
-            '<strong>Water / Free-field</strong> &mdash; tissue-specific non-significant risk limits not applicable.</div>'];
+function idx = unc_basis_variants(variants, metric, basis)
+% Variant indices that judge a metric: default only, or default plus its bound pair.
+    trio = pair_trio(variants, metric_pair(metric));
+    if strcmp(basis, 'default')
+        idx = trio(2);
     else
-        html = [html '<div class="medium-banner medium-layered">' ...
-            'Values shown for the <strong>default</strong> variant. ' ...
-            'Ranges span the Trans pair (acoustic metrics) or the Temp pair (thermal metrics).</div>'];
+        idx = trio;
     end
+end
 
-    html = [html '<div class="safety-grid">'];
+function v = unc_value(tables, name, vi)
+    vals = metric_values(tables, name);
+    v = vals(vi);
+end
 
-    for i = 1:length(metric_names)
-        name = metric_names{i};
-        info = limits.(name);
+function [status, txt] = unc_category(o, limits, tables, variants, basis)
+% Status of one criterion over the basis variants, with a banner text.
+    keys = o.metrics(isfield(limits, o.metrics));
+    if isempty(keys)
+        status = 'na'; txt = 'not available for this medium'; return
+    end
+    idx = unc_basis_variants(variants, keys{1}, basis);
+    st = cell(1, numel(idx)); tx = cell(1, numel(idx));
+    for j = 1:numel(idx)
+        [st{j}, tx{j}] = nsr_status(o, limits, @(k) unc_value(tables, k, idx(j)));
+    end
+    labels = {variants(idx).label};
+    is_def = idx == find(strcmp({variants.name}, 'default'), 1);
+    if strcmp(basis, 'default')
+        status = st{1}; txt = [tx{1} ' (default run)'];
+        return
+    end
+    if all(strcmp(st, 'na'))
+        status = 'na'; txt = tx{1}; return
+    end
+    parts = {};
+    if any(strcmp(st, 'notmet'))
+        status = 'notmet';
+        parts{end+1} = ['above in ' unc_join(labels(strcmp(st, 'notmet')))];
+    else
+        status = 'met';
+    end
+    if any(strcmp(st, 'met')); parts{end+1} = ['met in ' unc_join(labels(strcmp(st, 'met')))]; end
+    if any(strcmp(st, 'na'));  parts{end+1} = ['no data in ' unc_join(labels(strcmp(st, 'na')))]; end
+    txt = sprintf('%s %s (default: %s)', o.label, strjoin(parts, '; '), tx{is_def});
+end
 
-        % Default, high and low variant of the pair that bounds this metric
-        pair = metric_pair(name);
-        trio = pair_trio(variants, pair);
-        vals = metric_values(tables, name);
-        high_val    = vals(trio(1));
-        display_val = vals(trio(2));
-        low_val     = vals(trio(3));
+function s = unc_join(c)
+    switch numel(c)
+        case 0, s = '';
+        case 1, s = c{1};
+        case 2, s = [c{1} ' and ' c{2}];
+        otherwise, s = [strjoin(c(1:end-1), ', ') ', and ' c{end}];
+    end
+end
 
-        % Colour follows the highest of default, high and low
-        display_unit = info.unit;
-        color_val = max([high_val, display_val, low_val], [], 'omitnan');
-        color = risk_color(color_val, info.limit);
+function html = build_unc_banner(tables, variants, is_layered, parameters)
+% Verdict for the configured criteria over the uncertainty variants
+% (report.nsr_uncertainty_basis: range = default and bound pair; default = default run).
+    [limits, crit] = unc_limits(tables, variants, is_layered, parameters);
+    basis = crit.uncertainty_basis;
+    [ms, mtxt] = unc_category(crit.mechanical.option, limits, tables, variants, basis);
+    [ts, ttxt] = unc_category(crit.thermal.option, limits, tables, variants, basis);
+    sub = sprintf('Mechanical: %s. Thermal: %s.', mtxt, ttxt);
+    if strcmp(basis, 'range')
+        scope = 'across the investigated range';
+    else
+        scope = 'in the default run';
+    end
+    if any(strcmp({ms, ts}, 'notmet'))
+        cls = 'review';
+        title = sprintf('Above the applied ITRUSST NSR level %s: inspect NSR adherence', scope);
+        sub = [sub ' This is not by itself a failed safety check; the levels are not safety limits per se.'];
+    elseif all(strcmp({ms, ts}, 'na'))
+        cls = 'review'; title = 'NSR status not determined';
+    elseif any(strcmp({ms, ts}, 'na'))
+        cls = 'pass'; title = sprintf('Within the evaluated ITRUSST non-significant-risk levels %s', scope);
+    else
+        cls = 'pass'; title = sprintf('Within ITRUSST non-significant-risk levels %s', scope);
+    end
+    sub = [sub sprintf(' Basis: <code>report.nsr_uncertainty_basis: %s</code>.', basis)];
+    html = sprintf('<div class="verdict %s no-glyph"><div><h2>%s</h2><p>%s</p></div>', cls, html_utils.escape(title), sub);
+    html = [html '<div class="tally">' unc_tally(ms, 'Mechanical') unc_tally(ts, 'Thermal') '</div></div>'];
+end
 
-        html = [html sprintf('<div class="safety-card safety-%s">', color)];
-        html = [html sprintf('<div class="safety-label">%s</div>', html_utils.escape(info.label))];
+function s = unc_tally(status, label)
+    switch status
+        case 'met',    s = sprintf('<div class="t g crit"><div class="n">Met</div><div class="l">%s</div></div>', label);
+        case 'notmet', s = sprintf('<div class="t r crit"><div class="n">Above</div><div class="l">%s</div></div>', label);
+        otherwise,     s = sprintf('<div class="t na crit"><div class="n">N/A</div><div class="l">%s</div></div>', label);
+    end
+end
 
-        if isnan(display_val)
-            html = [html '<div class="safety-value">N/A</div>'];
-            html = [html '<div class="risk-limit">No data</div>'];
+function html = build_safety_dashboard(tables, variants, is_layered, parameters)
+% Cards of the configured ITRUSST criteria (report.nsr_mechanical,
+% report.nsr_thermal): default value, range over the metric's bound pair, and
+% the variant ticks; tick boxes show the other thermal criteria. Border colour
+% follows report.nsr_uncertainty_basis (range: worst variant; default: default run).
+    [limits, crit] = unc_limits(tables, variants, is_layered, parameters);
+    basis = crit.uncertainty_basis;
+    html = '<section class="report-section" id="safety">';
+    html = [html '<h2>ITRUSST Non-Significant Risk Assessment</h2>'];
+    if strcmp(basis, 'range')
+        basis_txt = 'Card borders follow the highest of the default and the bound pair (whole investigated range).';
+    else
+        basis_txt = 'Card borders follow the default run; the bounds are shown but not judged.';
+    end
+    html = [html sprintf(['<p class="crit-note">Values shown for the <strong>default</strong> variant; ranges span the ' ...
+        'Trans pair (acoustic metrics) or the Temp pair (thermal metrics). %s</p>'], basis_txt)];
+    html = [html '<p class="crit-note">' ...
+        '<span class="marker-key"><span class="safety-bar-marker safety-bar-marker--default"></span>default</span>' ...
+        '<span class="marker-key"><span class="safety-bar-marker safety-bar-marker--low"></span>low bound (-L)</span>' ...
+        '<span class="marker-key"><span class="safety-bar-marker safety-bar-marker--high"></span>high bound (-H)</span>' ...
+        '<span class="marker-key"><span class="safety-bar-limit" style="position:relative;display:inline-block;height:12px;transform:none"></span>ITRUSST level</span></p>'];
+
+    m = crit.mechanical.option;
+    html = [html sprintf(['<div class="dash-group-label mech"><span class="dot"></span><span class="t">Mechanical</span>' ...
+        '<span class="s">applied: %s (<code>report.nsr_mechanical</code>)</span></div>'], m.label)];
+    html = [html unc_grid(m.metrics(isfield(limits, m.metrics)), limits, tables, variants, basis)];
+
+    t = crit.thermal.option;
+    html = [html sprintf(['<div class="dash-group-label th"><span class="dot"></span><span class="t">Thermal</span>' ...
+        '<span class="s">applied: %s (<code>report.nsr_thermal</code>)</span></div>'], t.label)];
+    html = [html '<p class="crit-note">The ITRUSST thermal criteria are alternatives: one met criterion suffices. ' ...
+        'The verdict uses the configured criterion only. Tick the others to inspect them; this does not change the verdict.</p>'];
+    opts = crit.thermal.options;
+    html = [html nsr_crit_boxes(opts, {t.key}, t.key, 'th-')];
+    for i = 1:numel(opts)
+        o = opts(i);
+        if strcmp(o.key, t.key)
+            tag = '<span class="crit-tag">applied</span>'; hid = '';
         else
-            html = [html sprintf('<div class="safety-value">%.3g</div>', display_val)];
-
-            % Range annotation: low to high variant of the pair
-            if ~isnan(high_val) && ~isnan(low_val)
-                html = [html sprintf('<div class="risk-limit">%.3g &ndash; %.3g %s (%s)</div>', ...
-                    min(low_val, high_val), max(low_val, high_val), display_unit, pair_label(pair))];
-            elseif ~isinf(info.limit)
-                html = [html sprintf('<div class="risk-limit">NSR limit: %.3g %s</div>', info.limit, display_unit)];
-            else
-                html = [html sprintf('<div class="risk-limit">%s (informational)</div>', display_unit)];
-            end
-
-            if ~isinf(info.limit)
-                % Axis lower bound: hardcoded baseline
-                if strncmp(name, 'maxT', 4) || strncmp(name, 'endT', 4)
-                    scale_min = 37;
-                else
-                    scale_min = 0;
-                end
-
-                all_vals_finite = [high_val, display_val, low_val];
-                all_vals_finite = all_vals_finite(~isnan(all_vals_finite));
-                min_sim = min(all_vals_finite);
-                max_sim = max(all_vals_finite);
-
-                % Scale runs from scale_min to max(max_sim, limit)
-                scale_max = max([max_sim, info.limit]);
-                if scale_max <= scale_min; scale_max = scale_min + 1; end
-                scale_range = scale_max - scale_min;
-
-                % Bar spans min to max of simulated values across variants
-                bar_left  = max((min_sim - scale_min) / scale_range * 100, 0);
-                bar_right = min((max_sim  - scale_min) / scale_range * 100, 100);
-                bar_width = max(bar_right - bar_left, 0);
-
-                lim_pct = (info.limit - scale_min) / scale_range * 100;
-                limit_line = sprintf('<div class="safety-bar-limit" style="left:%.1f%%"></div>', lim_pct);
-
-                markers = '';
-                if ~isnan(low_val)
-                    pct = (low_val - scale_min) / scale_range * 100;
-                    markers = [markers sprintf('<div class="safety-bar-marker safety-bar-marker--low" style="left:%.1f%%"></div>', pct)];
-                end
-                if ~isnan(display_val)
-                    pct = (display_val - scale_min) / scale_range * 100;
-                    markers = [markers sprintf('<div class="safety-bar-marker safety-bar-marker--default" style="left:%.1f%%"></div>', pct)];
-                end
-                if ~isnan(high_val)
-                    pct = (high_val - scale_min) / scale_range * 100;
-                    markers = [markers sprintf('<div class="safety-bar-marker safety-bar-marker--high" style="left:%.1f%%"></div>', pct)];
-                end
-
-                % Scale range printed directly above the bar
-                range_str = sprintf('%.3g &ndash; %.3g %s', scale_min, scale_max, display_unit);
-                html = [html sprintf('<div class="safety-bar-range">%s</div>', range_str)];
-                html = [html sprintf('<div class="safety-bar-track"><div class="safety-bar" style="left:%.1f%%;width:%.1f%%"></div>%s%s</div>', bar_left, bar_width, limit_line, markers)];
-            end
+            tag = '<span class="crit-tag off">inspection only</span>'; hid = ' hidden';
         end
-
-        html = [html '</div>'];
+        html = [html sprintf(['<div class="crit-group" data-group="th-%s"%s>' ...
+            '<div class="crit-head"><b>%s</b> <span>%s</span> %s</div>'], o.key, hid, o.label, o.rule, tag)]; %#ok<AGROW>
+        keys = o.metrics(isfield(limits, o.metrics));
+        if isempty(keys)
+            html = [html '<p class="placeholder">Not available for this medium.</p>']; %#ok<AGROW>
+        else
+            html = [html unc_grid(keys, limits, tables, variants, basis)]; %#ok<AGROW>
+        end
+        html = [html '</div>']; %#ok<AGROW>
     end
-
-    html = [html '</div>'];
-    html = [html '<p class="safety-footnote">Non-significant risk limits: ITRUSST consensus (Aubry et al., 2025). ' ...
-        '<strong>Card colour</strong> reflects the highest value of the default and the metric''s pair ' ...
-        '(Trans-H/L for acoustic metrics, Temp-H/L for thermal metrics): ' ...
-        'green &lt;50% of limit, amber 50&ndash;100%, red exceeds limit. ' ...
-        '<strong>Value</strong> shown for the <em>default</em> variant; ' ...
-        'the pair''s <strong>range</strong> is printed below the value. ' ...
-        '<strong>Scale</strong> (above bar): fixed axis range from baseline (0 or 37&thinsp;&deg;C for temperature) to max(simulated, NSR limit). ' ...
-        '<strong>Bar</strong>: simulated range across the default and the pair. ' ...
-        'Grey dashed line = NSR limit. ' ...
+    html = [html '<p class="safety-footnote">NSR levels per ITRUSST consensus (Aubry et al., 2025, Table 1); ' ...
+        'not safety limits per se. Border: green &lt; 50% of the level, amber 50&ndash;100% (<em>near level</em>), ' ...
+        'red above (<em>above level</em>). Bar: range over the default and the bound pair. ' ...
         'Ticks: &#x25A0;&nbsp;black&nbsp;=&nbsp;default, ' ...
         '<span style="color:#b91c1c">&#x25A0;</span>&nbsp;red&nbsp;=&nbsp;high (Temp-H / Trans-H), ' ...
-        '<span style="color:#2563eb">&#x25A0;</span>&nbsp;blue&nbsp;=&nbsp;low (Temp-L / Trans-L).</p>'];
+        '<span style="color:#2563eb">&#x25A0;</span>&nbsp;blue&nbsp;=&nbsp;low (Temp-L / Trans-L); grey line = NSR level. ' ...
+        'Temperatures are shown as rises in &deg;C.</p>'];
     html = [html '</section>'];
+end
+
+function html = unc_grid(keys, limits, tables, variants, basis)
+    html = '<div class="safety-grid">';
+    for i = 1:numel(keys)
+        html = [html unc_card(keys{i}, limits.(keys{i}), tables, variants, basis)]; %#ok<AGROW>
+    end
+    html = [html '</div>'];
+end
+
+function html = unc_card(name, info, tables, variants, basis)
+% One card: default value, the bound pair's range, a bar over that range with
+% low / default / high ticks and the NSR level.
+    pair = metric_pair(name);
+    trio = pair_trio(variants, pair);
+    vals = metric_values(tables, name);
+    high_val = vals(trio(1)); display_val = vals(trio(2)); low_val = vals(trio(3));
+    if strcmp(basis, 'range')
+        color_val = max([high_val, display_val, low_val], [], 'omitnan');
+    else
+        color_val = display_val;
+    end
+    color = risk_color(color_val, info.limit, risk_floor(info));
+    switch color
+        case 'amber', status_txt = ' &middot; <span class="risk-status">near level</span>';
+        case 'red',   status_txt = ' &middot; <span class="risk-status">above level</span>';
+        otherwise,    status_txt = '';
+    end
+    unit = html_utils.escape(info.unit);
+    html = sprintf('<div class="safety-card safety-%s">', color);
+    html = [html sprintf('<div class="safety-label"><span>%s</span></div>', risk_label_html(info.label))];
+    if isnan(display_val)
+        html = [html '<div class="safety-value">N/A</div><div class="risk-limit">No data</div></div>'];
+        return
+    end
+    html = [html sprintf('<div class="safety-value">%.3g</div>', display_val)];
+    if ~isnan(high_val) && ~isnan(low_val)
+        html = [html sprintf('<div class="risk-limit">%s-H/L: %.3g&ndash;%.3g %s</div>', ...
+            pair_label(pair), min(low_val, high_val), max(low_val, high_val), unit)];
+    end
+    if isinf(info.limit)
+        html = [html sprintf('<div class="risk-limit">%s informational</div></div>', unit)];
+        return
+    end
+    html = [html sprintf('<div class="risk-limit">level %.3g %s%s</div>', info.limit, unit, status_txt)];
+    fin = [high_val, display_val, low_val]; fin = fin(~isnan(fin));
+    scale_min = risk_floor(info);
+    scale_max = max([fin, info.limit]);
+    if scale_max <= scale_min; scale_max = scale_min + 1; end
+    rng = scale_max - scale_min;
+    p = @(x) min(max((x - scale_min) / rng * 100, 0), 100);
+    html = [html sprintf('<div class="safety-bar-track"><div class="safety-bar" style="left:%.1f%%;width:%.1f%%"></div>', ...
+        p(min(fin)), max(p(max(fin)) - p(min(fin)), 0))];
+    html = [html sprintf('<div class="safety-bar-limit" style="left:%.1f%%"></div>', p(info.limit))];
+    % shape codes the variant (default tick, low circle, high diamond); the title names it on hover
+    marks = {low_val, 'low', [pair_label(pair) '-L']; display_val, 'default', 'Default'; high_val, 'high', [pair_label(pair) '-H']};
+    for k = 1:3
+        if ~isnan(marks{k, 1})
+            html = [html sprintf('<div class="safety-bar-marker safety-bar-marker--%s" style="left:%.1f%%" title="%s: %.3g %s"></div>', ...
+                marks{k, 2}, p(marks{k, 1}), marks{k, 3}, marks{k, 1}, unit)]; %#ok<AGROW>
+        end
+    end
+    html = [html '</div></div>'];
+end
+
+function html = build_unc_other_metrics(tables, variants, is_layered, parameters)
+% Other exposure metrics as bullet rows: bar over the bound pair's range with
+% a default tick, against the ITRUSST level (not applied) or the group maximum.
+    [limits, crit] = unc_limits(tables, variants, is_layered, parameters);
+    groups = crit.other.groups;
+    keep = arrayfun(@(g) any(isfield(limits, g.metrics)), groups);
+    groups = groups(keep);
+    html = '<section class="report-section" id="other"><h2>Other exposure metrics</h2>';
+    if isempty(groups)
+        html = [html '<p class="placeholder">No additional metrics.</p></section>'];
+        return
+    end
+    html = [html '<p class="crit-note">Shown for reference; not used for the NSR verdict. ' ...
+        'Groups shown at opening: <code>report.other_metrics</code>.</p>'];
+    html = [html nsr_crit_boxes(groups, crit.other.shown, '', 'o-')];
+    for i = 1:numel(groups)
+        g = groups(i);
+        keys = g.metrics(isfield(limits, g.metrics));
+        has_level = any(cellfun(@(k) isfinite(limits.(k).limit), keys));
+        hid = '';
+        if ~any(strcmp(g.key, crit.other.shown)); hid = ' hidden'; end
+        note = '';
+        if ~has_level; note = ' <span>bars: range over the bound pair, relative to the highest value in this group</span>'; end
+        html = [html sprintf('<div class="crit-group" data-group="o-%s"%s><div class="crit-head"><b>%s</b>%s</div>', ...
+            g.key, hid, g.label, note)]; %#ok<AGROW>
+        html = [html unc_bullets(keys, limits, tables, variants) '</div>']; %#ok<AGROW>
+    end
+    html = [html '</section>'];
+end
+
+function html = unc_bullets(keys, limits, tables, variants)
+    trios = zeros(numel(keys), 3);
+    for i = 1:numel(keys)
+        vals = metric_values(tables, keys{i});
+        trios(i, :) = vals(pair_trio(variants, metric_pair(keys{i})));
+    end
+    gmax = max(trios(isfinite(trios)));
+    html = '<div class="bullet-rows">';
+    for i = 1:numel(keys)
+        info = limits.(keys{i}); t = trios(i, :);
+        fin = t(isfinite(t));
+        if isempty(fin) || ~isfinite(t(2))
+            track = '<span class="bullet-track none"></span>'; val = '&mdash;'; note = 'no data';
+        else
+            if isfinite(info.limit)
+                scale = max([info.limit, fin]);
+                tick = sprintf('<span class="bullet-level" style="left:%.1f%%"></span>', 100 * info.limit / scale);
+                note = sprintf('ITRUSST level %.3g %s (not applied)', info.limit, html_utils.escape(info.unit));
+            else
+                scale = gmax; tick = ''; note = '';
+            end
+            if ~(scale > 0); scale = 1; end
+            l = 100 * min(fin) / scale; w = max(0.5, 100 * (max(fin) - min(fin)) / scale);
+            track = sprintf(['<span class="bullet-track"><span class="bullet-fill" style="left:%.1f%%;width:%.1f%%"></span>' ...
+                '<span class="bullet-default" style="left:%.1f%%"></span>%s</span>'], l, w, 100 * t(2) / scale, tick);
+            if numel(fin) > 1
+                val = sprintf('%.3g <span class="u">(%.3g&ndash;%.3g) %s</span>', t(2), min(fin), max(fin), html_utils.escape(info.unit));
+            else
+                val = sprintf('%.3g <span class="u">%s</span>', t(2), html_utils.escape(info.unit));
+            end
+        end
+        html = [html sprintf(['<div class="bullet-row"><span class="bullet-label">%s</span>%s' ...
+            '<span class="bullet-value">%s</span><span class="bullet-note">%s</span></div>'], ...
+            risk_label_html(info.label), track, val, note)]; %#ok<AGROW>
+    end
+    html = [html '</div>'];
 end
 
 function html = build_acoustic_section(tables, variants, variant_affixes, parameters, subject_id, medium, is_layered)
@@ -777,7 +969,9 @@ function html = build_range_table(tables, variants, metric_names)
             end
         end
         worst = max(vals(trio), [], 'omitnan');
-        row_color = risk_color(worst, limit_val);
+        floor_val = 0;
+        if isfield(limits, name); floor_val = risk_floor(limits.(name)); end
+        row_color = risk_color(worst, limit_val, floor_val);
 
         html = [html sprintf('<tr class="row-%s">', row_color)];
         html = [html sprintf('<td><strong>%s</strong></td>', html_utils.escape(name))];
@@ -1267,7 +1461,8 @@ function html = build_toc(is_layered, has_thermal, has_fov)
     html = '<nav class="toc" id="toc">';
     html = [html '<strong style="font-size:0.85em;color:#475569;">Uncertainty</strong>'];
     html = [html '<a href="#header">Header</a>'];
-    html = [html '<a href="#safety">Safety</a>'];
+    html = [html '<a href="#safety">NSR Assessment</a>'];
+    html = [html '<a href="#other">Other</a>'];
     if has_fov
         html = [html '<a href="#fov">Partial FOV</a>'];
     end
@@ -1293,10 +1488,6 @@ newline ...
 '.safety-bar-range { font-size: 0.72em; color: #64748b; margin-top: 6px; margin-bottom: 2px; }' newline ...
 '.safety-bar-track { position: relative; height: 4px; background: #e2e8f0; border-radius: 2px; overflow: visible; }' newline ...
 '.safety-bar { height: 100%; border-radius: 2px; position: absolute; z-index: 1; }' newline ...
-'.safety-bar-marker { position: absolute; top: -5px; width: 4px; height: 14px; border-radius: 1px; transform: translateX(-50%); z-index: 2; }' newline ...
-'.safety-bar-marker--default      { background: #1e293b; }' newline ...
-'.safety-bar-marker--high         { background: #b91c1c; }' newline ...
-'.safety-bar-marker--low          { background: #2563eb; }' newline ...
 '.safety-bar-limit { position: absolute; top: -3px; width: 2px; height: 10px; background: #94a3b8; border-radius: 0; transform: translateX(-50%); z-index: 1; border-left: 1px dashed #64748b; }' newline ...
 '.safety-green .safety-bar { background: var(--green); }' newline ...
 '.safety-amber .safety-bar { background: var(--amber); }' newline ...

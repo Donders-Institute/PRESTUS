@@ -186,10 +186,11 @@ try
 
     %% Build HTML
     limits = get_risk_limits(is_layered);
+    crit = nsr_criteria(parameters, is_layered);   % configured ITRUSST criteria (report.nsr_*)
     n_runs = numel(subjects_meta);
     report_dir = fileparts(report_path);
 
-    sections = {'header', 'Header'; 'filter', 'Filter'; 'dashboard', 'Safety'; 'other-group', 'Other'};
+    sections = {'header', 'Header'; 'filter', 'Filter'; 'dashboard', 'NSR Assessment'; 'other-group', 'Other'};
     if study_mode || multi_cond; sections(end+1, :) = {'design', 'Design'}; end
     if multi_cond;               sections(end+1, :) = {'compare', 'Compare'}; end
     if has_targeting;            sections(end+1, :) = {'targeting', 'Targeting'}; end
@@ -240,7 +241,7 @@ try
 
     % Group verdict banner + runs exceeding NSR limits
     try
-        html_parts{end+1} = build_group_safety_banner(subjects_meta, group_table, limits);
+        html_parts{end+1} = build_group_safety_banner(subjects_meta, group_table, limits, crit);
     catch ME
         html_parts{end+1} = html_utils.section_error('Group verdict', ME);
     end
@@ -252,16 +253,16 @@ try
         html_parts{end+1} = html_utils.section_error('Filter', ME);
     end
 
-    % Section 3: Group Safety dashboard (ITRUSST-limited metrics only)
+    % Section 3: ITRUSST Non-Significant Risk Assessment (ITRUSST-limited metrics only)
     try
-        html_parts{end+1} = build_group_dashboard(subjects_meta, limits, is_layered);
+        html_parts{end+1} = build_group_dashboard(subjects_meta, limits, is_layered, crit);
     catch ME
-        html_parts{end+1} = html_utils.section_error('Group Safety dashboard', ME);
+        html_parts{end+1} = html_utils.section_error('ITRUSST Non-Significant Risk Assessment', ME);
     end
 
     % Section 3a: Other (informational) group metrics
     try
-        html_parts{end+1} = build_group_other_metrics(subjects_meta, limits);
+        html_parts{end+1} = build_group_other_metrics(subjects_meta, limits, crit);
     catch ME
         html_parts{end+1} = html_utils.section_error('Other exposure metrics', ME);
     end
@@ -324,7 +325,7 @@ try
     % Section 4: Run roster table
     try
         html_parts{end+1} = html_utils.collapsible('Subject Roster', ...
-            build_subject_roster(group_table, subjects_meta, report_dir, limits, is_layered, multi_cond), ...
+            build_subject_roster(group_table, subjects_meta, report_dir, limits, is_layered, multi_cond, crit), ...
             true, 'roster');
     catch ME
         html_parts{end+1} = html_utils.section_error('Subject Roster', ME);
@@ -712,60 +713,59 @@ function html = build_toc(sections)
         '</nav>'];
 end
 
-function html = build_group_safety_banner(subjects_meta, group_table, limits) %#ok<INUSL>
-% Group verdict: how many runs exceed any finite NSR limit, with a
-% clickable list of the offenders (the participant-level flagging).
-    names = fieldnames(limits);
-    lim_names = {};
-    for i = 1:numel(names)
-        if ~isinf(limits.(names{i}).limit); lim_names{end+1} = names{i}; end %#ok<AGROW>
-    end
+function html = build_group_safety_banner(subjects_meta, group_table, limits, crit) %#ok<INUSL>
+% Group verdict: how many runs are above the configured ITRUSST criteria
+% (report.nsr_mechanical, report.nsr_thermal), with a clickable list of them.
     n = numel(subjects_meta);
     exceed_ids = []; exceed_info = {};
     for k = 1:n
-        m = subjects_meta(k).metrics;
-        over = {};
-        for i = 1:numel(lim_names)
-            key = matlab.lang.makeValidName(lim_names{i});
-            if isfield(m, key) && isnumeric(m.(key)) && isscalar(m.(key)) && ~isnan(m.(key)) ...
-                    && m.(key) > limits.(lim_names{i}).limit
-                over{end+1} = limits.(lim_names{i}).label; %#ok<AGROW>
-            end
-        end
+        getval = @(name) group_meta_value(subjects_meta(k).metrics, name);
+        [~, ~, over_m] = nsr_status(crit.mechanical.option, limits, getval);
+        [~, ~, over_t] = nsr_status(crit.thermal.option, limits, getval);
+        over = [over_m over_t];
         if ~isempty(over)
             exceed_ids(end+1) = subjects_meta(k).run_id; %#ok<AGROW>
             exceed_info{end+1} = sprintf('%s &middot; %s', ...
-                html_utils.escape(subjects_meta(k).label), html_utils.escape(strjoin(over, ', '))); %#ok<AGROW>
+                html_utils.escape(subjects_meta(k).label), risk_label_html(strjoin(over, ', '))); %#ok<AGROW>
         end
     end
     nOver = numel(exceed_ids);
     if nOver == 0
         cls = 'pass';
-        glyph = '<svg viewBox="0 0 24 24" fill="none"><path d="m5 13 4 4L19 7" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>';
-        title = sprintf('All %d %s within NSR limits', n, run_noun(subjects_meta));
-        sub = 'None exceeds any ITRUSST non-significant-risk limit.';
+        glyph = '';   % no tick: the green banner and the tally carry the verdict
+        title = sprintf('All %d %s within the configured ITRUSST NSR levels', n, run_noun(subjects_meta));
+        sub = sprintf('Criteria: %s (<code>report.nsr_mechanical</code>) and %s (<code>report.nsr_thermal</code>).', ...
+            crit.mechanical.option.label, crit.thermal.option.label);
         badges = '';
     else
         cls = 'review';
         glyph = '<svg viewBox="0 0 24 24" fill="none"><circle cx="10.5" cy="10.5" r="6.5" stroke="currentColor" stroke-width="2.2"/><path d="m15.5 15.5 5 5" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/><path d="M10.5 7.5v3.5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><circle cx="10.5" cy="13.4" r="1.1" fill="currentColor"/></svg>';
-        title = sprintf('%d of %d %s above an ITRUSST NSR reference level: inspect NSR adherence', ...
+        title = sprintf('%d of %d %s above the applied ITRUSST NSR level: inspect NSR adherence', ...
             nOver, n, run_noun(subjects_meta));
-        sub = ['This is not by itself a failed safety check. Some ITRUSST criteria are alternatives ' ...
-            '(e.g. temperature rise or thermal dose), and study-specific NSR criteria may apply. ' ...
-            'Click an entry to jump to its row and inspect it against the criteria that govern your protocol.'];
+        sub = sprintf(['Criteria: %s (<code>report.nsr_mechanical</code>) and %s (<code>report.nsr_thermal</code>). ' ...
+            'This is not by itself a failed safety check; the levels are not safety limits per se. ' ...
+            'Click an entry to jump to its row.'], crit.mechanical.option.label, crit.thermal.option.label);
         b = '';
         for i = 1:numel(exceed_info)
             b = [b sprintf('<a class="exbadge" href="#row-%d">%s</a>', exceed_ids(i), exceed_info{i})]; %#ok<AGROW>
         end
         badges = ['<div class="exsub">' b '</div>'];
     end
-    html = sprintf('<section class="verdict %s" id="verdict">', cls);
-    html = [html sprintf('<div class="glyph">%s</div>', glyph)];
+    html = sprintf('<section class="verdict %s%s" id="verdict">', cls, iff(isempty(glyph), ' no-glyph', ''));
+    if ~isempty(glyph)
+        html = [html sprintf('<div class="glyph">%s</div>', glyph)];
+    end
     html = [html sprintf('<div><h2>%s</h2><p>%s</p>%s</div>', html_utils.escape(title), sub, badges)];
     html = [html '<div class="tally">'];
     html = [html sprintf('<div class="t g"><div class="n">%d</div><div class="l">Within</div></div>', n - nOver)];
     html = [html sprintf('<div class="t r"><div class="n">%d</div><div class="l">Review</div></div>', nOver)];
     html = [html '</div></section>'];
+end
+
+function v = group_meta_value(m, name)
+% Value of metric name in one run's metrics struct (valid field names), NaN if absent.
+    v = NaN; key = matlab.lang.makeValidName(name);
+    if isfield(m, key) && isnumeric(m.(key)) && isscalar(m.(key)); v = double(m.(key)); end
 end
 
 function s = run_noun(subjects_meta)
@@ -884,13 +884,7 @@ function html = build_group_header(parameters, subjects_meta, missing, medium, a
         html = [html sprintf('<tr><th>Missing</th><td>%d run(s) without outputs: %s</td></tr>', ...
             height(missing), html_utils.escape(strjoin(cellstr(missing.label), ', ')))];
     end
-    if is_layered
-        html = [html sprintf('<tr><th>Medium</th><td>%s <span class="badge badge-amber">Layered</span></td></tr>', ...
-            html_utils.escape(medium))];
-    else
-        html = [html sprintf('<tr><th>Medium</th><td>%s <span class="badge badge-blue">Water / Free-field</span></td></tr>', ...
-            html_utils.escape(medium))];
-    end
+    html = [html sprintf('<tr><th>Medium</th><td>%s</td></tr>', html_utils.escape(medium_label(medium)))];
     if ~isempty(affix)
         html = [html sprintf('<tr><th>Affix</th><td>%s</td></tr>', html_utils.escape(affix))];
     end
@@ -935,83 +929,84 @@ function html = build_filter_bar(subjects_meta, conds)
     html = [html '</section>'];
 end
 
-function html = build_group_dashboard(subjects_meta, limits, is_layered)
-% Group ITRUSST safety section: only finite-limit metrics, split into a
-% Mechanical (MI) and a Thermal sub-grid. Cards carry data-* attributes so the
-% JS filter recomputes on toggle. Informational metrics live in
-% build_group_other_metrics.
+function html = build_group_dashboard(subjects_meta, limits, is_layered, crit)
+% Group ITRUSST NSR section: cards of the configured criteria
+% (report.nsr_mechanical, report.nsr_thermal); tick boxes show the other
+% thermal criteria. Cards carry data-* attributes so the JS filter recomputes
+% on toggle. Other exposure metrics live in build_group_other_metrics.
     html = '<section class="report-section" id="dashboard">';
-    html = [html '<h2>Group Safety &mdash; ITRUSST exposure</h2>'];
-
+    html = [html '<h2>ITRUSST Non-Significant Risk Assessment</h2>'];
     if ~is_layered
         html = [html '<div class="medium-banner medium-water">' ...
-            '<strong>Water / Free-field</strong> &mdash; tissue-specific NSR limits are not applicable. ' ...
-            'See <a href="#other-group">Other exposure metrics</a> below.</div>'];
+            '<strong>Water / Free-field</strong> &mdash; tissue-specific levels do not apply; ' ...
+            'the mechanical criterion uses MI in free water.</div>'];
     end
-
-    metric_names = fieldnames(limits);
-    mech_keys = {}; therm_keys = {};
-    for i = 1:numel(metric_names)
-        name = metric_names{i};
-        switch metric_group(name, limits.(name))
-            case 'mechanical'
-                % Group Safety board reports one top-line MI tile per medium
-                % (MI free-water or MI_tc transcranial) —
-                % per-tissue MI_brain is intentionally excluded here (still
-                % in the CSV and box plots; MI_skull/MI_skin are not reported).
-                if strcmp(name, 'MI_tc') || strcmp(name, 'MI')
-                    mech_keys{end+1} = name; %#ok<AGROW>
-                end
-            case 'thermal'
-                therm_keys{end+1} = name; %#ok<AGROW>
+    m = crit.mechanical.option;
+    html = [html sprintf(['<div class="dash-group-label mech"><span class="dot"></span><span class="t">Mechanical</span>' ...
+        '<span class="s">applied: %s (<code>report.nsr_mechanical</code>)</span></div>'], m.label)];
+    html = [html render_group_grid(m.metrics(isfield(limits, m.metrics)), 'mech', '', '', limits, subjects_meta)];
+    t = crit.thermal.option;
+    html = [html sprintf(['<div class="dash-group-label th"><span class="dot"></span><span class="t">Thermal</span>' ...
+        '<span class="s">applied: %s (<code>report.nsr_thermal</code>)</span></div>'], t.label)];
+    html = [html '<p class="crit-note">The ITRUSST thermal criteria are alternatives: one met criterion suffices. ' ...
+        'The verdict uses the configured criterion only. Tick the others to inspect them; this does not change the verdict.</p>'];
+    opts = crit.thermal.options;
+    html = [html nsr_crit_boxes(opts, {t.key}, t.key, 'th-')];
+    for i = 1:numel(opts)
+        o = opts(i);
+        if strcmp(o.key, t.key)
+            tag = '<span class="crit-tag">applied</span>'; hid = '';
+        else
+            tag = '<span class="crit-tag off">inspection only</span>'; hid = ' hidden';
+        end
+        keys = o.metrics(isfield(limits, o.metrics));
+        html = [html sprintf(['<div class="crit-group" data-group="th-%s"%s><div class="crit-head"><b>%s</b> ' ...
+            '<span>%s</span> %s</div>'], o.key, hid, o.label, o.rule, tag)]; %#ok<AGROW>
+        if isempty(keys)
+            html = [html '<p class="placeholder">Not available for this medium.</p></div>']; %#ok<AGROW>
+        else
+            html = [html render_group_grid(keys, 'th', '', '', limits, subjects_meta) '</div>']; %#ok<AGROW>
         end
     end
-    html = [html render_group_grid(mech_keys,  'mech', 'Mechanical', 'mechanical index (MI)', limits, subjects_meta)];
-    html = [html render_group_grid(therm_keys, 'th',   'Thermal',    'temperature &amp; dose', limits, subjects_meta)];
-    if isempty(mech_keys) && isempty(therm_keys)
-        html = [html '<p class="placeholder">No tissue-specific ITRUSST-limited metrics for this medium &mdash; see Other exposure metrics below.</p>'];
-    end
-    html = [html '<p class="safety-footnote">NSR limits per ITRUSST consensus ' ...
-        '(Aubry et al., 2025). One tile per metric. ' ...
-        '<strong>Number</strong> = mean across <em>currently selected</em> subjects; ' ...
+    html = [html '<p class="safety-footnote">NSR levels per ITRUSST consensus ' ...
+        '(Aubry et al., 2025, Table 1); not safety limits per se. One card per metric. ' ...
+        '<strong>Number</strong> = mean across <em>currently selected</em> runs; ' ...
         '<strong>&plusmn;</strong> = SD. ' ...
         '<strong>Range</strong> = min&ndash;max with N. ' ...
         '<strong>Bar</strong> spans min&ndash;max; <strong>&#x25A0;</strong> = mean; ' ...
-        'dashed grey line = NSR limit. ' ...
-        'Card colour reflects the <strong>worst-case subject</strong> (max) against the NSR limit: ' ...
-        'green &lt;50% of limit, amber 50&ndash;100%, red exceeds.</p>'];
+        'grey line = NSR level. ' ...
+        'Border follows the <strong>worst-case run</strong> (max): ' ...
+        'green &lt; 50% of the level, amber 50&ndash;100% (<em>near level</em>), red above (<em>above level</em>). ' ...
+        'Temperatures are shown as rises in &deg;C.</p>'];
     html = [html '</section>'];
 end
-function html = build_group_other_metrics(subjects_meta, limits)
-% Informational group metrics (no ITRUSST limit): TIC, ISPPA.
-    metric_names = fieldnames(limits);
-    other_keys = {};
-    for i = 1:numel(metric_names)
-        if strcmp(metric_group(metric_names{i}, limits.(metric_names{i})), 'other')
-            other_keys{end+1} = metric_names{i}; %#ok<AGROW>
-        end
-    end
+function html = build_group_other_metrics(subjects_meta, limits, crit)
+% Other exposure metrics (not part of the verdict), in groups with tick boxes
+% (report.other_metrics). Kept as cards: the run filter recomputes them.
+    groups = crit.other.groups;
+    groups = groups(arrayfun(@(g) any(isfield(limits, g.metrics)), groups));
     html = '<section class="report-section" id="other-group">';
     html = [html '<h2>Other exposure metrics</h2>'];
-    if isempty(other_keys)
+    if isempty(groups)
         html = [html '<p class="placeholder">No additional metrics.</p></section>'];
         return
     end
-    html = [html render_group_grid(other_keys, 'other', '', '', limits, subjects_meta)];
-    html = [html '<p class="safety-footnote">These intensity and output-display indices have ' ...
-        'no ITRUSST non-significant-risk limit and are shown for reference only.</p>'];
-    html = [html '</section>'];
-end
-function g = metric_group(name, info)
-% Classify a metric: 'other' (informational / Inf limit), 'mechanical' (MI*),
-% else 'thermal'. Mirrors the per-subject report split.
-    if isinf(info.limit)
-        g = 'other';
-    elseif startsWith(name, 'MI')
-        g = 'mechanical';
-    else
-        g = 'thermal';
+    html = [html '<p class="crit-note">Shown for reference; not used for the NSR verdict. ' ...
+        'Groups shown at opening: <code>report.other_metrics</code>.</p>'];
+    html = [html nsr_crit_boxes(groups, crit.other.shown, '', 'o-')];
+    for i = 1:numel(groups)
+        g = groups(i);
+        keys = g.metrics(isfield(limits, g.metrics));
+        info_limits = limits;
+        for k = 1:numel(keys)
+            info_limits.(keys{k}).limit = Inf;   % informational here: not the applied criterion
+        end
+        hid = '';
+        if ~any(strcmp(g.key, crit.other.shown)); hid = ' hidden'; end
+        html = [html sprintf('<div class="crit-group" data-group="o-%s"%s><div class="crit-head"><b>%s</b></div>', ...
+            g.key, hid, g.label) render_group_grid(keys, 'other', '', '', info_limits, subjects_meta) '</div>']; %#ok<AGROW>
     end
+    html = [html '</section>'];
 end
 function html = render_group_grid(keys, dom_class, title, subtitle, limits, subjects_meta)
 % A labelled sub-grid of group cards (skips the label when title is empty).
@@ -1027,6 +1022,16 @@ function html = render_group_grid(keys, dom_class, title, subtitle, limits, subj
     end
     html = [html '</div>'];
 end
+function s = group_status_txt(color)
+% Words for amber / red borders (also set by the JS filter recompute).
+    switch color
+        case 'safety-amber', s = ' &middot; near level';
+        case 'safety-red',   s = ' &middot; above level';
+        case 'amber',        s = ' &middot; near level';
+        case 'red',          s = ' &middot; above level';
+        otherwise,           s = '';
+    end
+end
 function html = render_group_card(name, info, subjects_meta)
 % One group dashboard tile: mean / SD / range with a min-max bar, mean marker
 % and NSR limit line. Carries data-* attributes for the JS filter recompute.
@@ -1035,7 +1040,7 @@ function html = render_group_card(name, info, subjects_meta)
     s = stat_summary(vals);
 
     % Colour driven by max (worst case across subjects).
-    color = risk_color(s.max, info.limit);
+    color = risk_color(s.max, info.limit, risk_floor(info));
 
     % Axis baseline: 37 for absolute temperatures, 0 elsewhere
     if strncmp(name, 'maxT', 4) || strncmp(name, 'endT', 4)
@@ -1056,7 +1061,7 @@ function html = render_group_card(name, info, subjects_meta)
         color, html_utils.escape(js_key), scale_min, scale_max, ...
         iff(isinf(info.limit), 'null', sprintf('%.6g', info.limit)));
 
-    html = [html sprintf('<div class="safety-label">%s</div>', html_utils.escape(info.label))];
+    html = [html sprintf('<div class="safety-label"><span>%s</span></div>', risk_label_html(info.label))];
 
     if isnan(s.mean)
         html = [html '<div class="safety-value" data-stat-mean>N/A</div>'];
@@ -1082,7 +1087,8 @@ function html = render_group_card(name, info, subjects_meta)
     if isinf(info.limit)
         html = [html sprintf('<div class="risk-limit">%s (informational)</div>', html_utils.escape(info.unit))];
     else
-        html = [html sprintf('<div class="risk-limit">NSR limit: %.3g %s</div>', info.limit, html_utils.escape(info.unit))];
+        html = [html sprintf('<div class="risk-limit">level %.3g %s<span class="risk-status" data-status>%s</span></div>', ...
+            info.limit, html_utils.escape(info.unit), group_status_txt(color))];
     end
 
     html = [html sprintf('<div class="safety-bar-range">%.3g &ndash; %.3g %s</div>', ...
@@ -1140,7 +1146,7 @@ function s = stat_summary(v)
                    'max', max(v), 'sd', std(v), 'n', numel(v));
     end
 end
-function html = build_subject_roster(group_table, subjects_meta, report_dir, limits, is_layered, multi_cond)
+function html = build_subject_roster(group_table, subjects_meta, report_dir, limits, is_layered, multi_cond, crit)
 % One row per run with key metrics + a link to the per-subject report
 % (if present). Each row carries data-subject-id (the run id) so the JS
 % filter hides/shows it.
@@ -1165,11 +1171,13 @@ function html = build_subject_roster(group_table, subjects_meta, report_dir, lim
         keep(c) = ~(isnumeric(v) && all(isnan(v)));
     end
     avail = avail(keep);
-    lim_names = fieldnames(limits);
+    % flagged metrics: those of the configured criteria (nsr_criteria)
+    lim_names = [crit.mechanical.option.metrics crit.thermal.option.metrics];
+    lim_names = lim_names(isfield(limits, lim_names));
 
     % Sortable header; each numeric <td> carries data-col + data-value so the
     % shared roster script can sort, and rows exceeding any NSR limit are flagged.
-    html = ['<p class="note">Click a column header to sort. Rows exceeding any NSR limit are flagged ' ...
+    html = ['<p class="note">Click a column header to sort. Rows above the level of a configured NSR criterion are flagged ' ...
         '<em>over</em>; statistical outliers within their condition <em>outlier</em> (see Outliers).</p>'];
     html = [html '<div class="table-wrapper"><table class="data-table roster" id="roster-table"><thead><tr>'];
     html = [html '<th>Run</th>'];
@@ -1187,7 +1195,7 @@ function html = build_subject_roster(group_table, subjects_meta, report_dir, lim
             continue
         end
 
-        % Flag: does this run exceed any finite-limit metric in its row?
+        % Flag: is this run above the level of a configured criterion?
         is_exceed = false;
         for i = 1:numel(lim_names)
             ln = lim_names{i};
@@ -1227,7 +1235,7 @@ function html = build_subject_roster(group_table, subjects_meta, report_dir, lim
             if isnumeric(val) && isscalar(val) && ~isnan(val)
                 dval = sprintf(' data-value="%.6g"', val);
                 if isfield(limits, col)
-                    color = risk_color(val, limits.(col).limit);
+                    color = risk_color(val, limits.(col).limit, risk_floor(limits.(col)));
                     if strcmp(color, 'red'); cell_class = ' over';
                     elseif strcmp(color, 'amber'); cell_class = ' near'; end
                 end
@@ -1415,11 +1423,12 @@ function html = build_filter_script(subjects_meta, limits)
         'function fmt(v)     { return Number.isFinite(v) ? v.toPrecision(3) : "N/A"; }' newline ...
         'function clamp(x,lo,hi) { return Math.max(lo, Math.min(hi, x)); }' newline ...
         '' newline ...
-        'function riskClass(value, limit) {' newline ...
+        'function riskClass(value, limit, floor) {' newline ...
+        '  floor = floor || 0;' newline ...
         '  if (value === null || value === undefined || Number.isNaN(value)) return "safety-gray";' newline ...
         '  if (limit === null || limit === undefined)                        return "safety-info";' newline ...
         '  if (value > limit)         return "safety-red";' newline ...
-        '  if (value >= 0.5 * limit)  return "safety-amber";' newline ...
+        '  if (value >= floor + 0.5 * (limit - floor))  return "safety-amber";' newline ...
         '  return "safety-green";' newline ...
         '}' newline ...
         '' newline ...
@@ -1495,7 +1504,10 @@ function html = build_filter_script(subjects_meta, limits)
         '' newline ...
         '    // Re-colour by max (worst case)' newline ...
         '    card.classList.remove("safety-green","safety-amber","safety-red","safety-gray","safety-info");' newline ...
-        '    card.classList.add(riskClass(hi, limit));' newline ...
+        '    const rc = riskClass(hi, limit, scaleMin);' newline ...
+        '    card.classList.add(rc);' newline ...
+        '    const stEl = card.querySelector("[data-status]");' newline ...
+        '    if (stEl) stEl.innerHTML = rc === "safety-amber" ? " &middot; near level" : (rc === "safety-red" ? " &middot; above level" : "");' newline ...
         '  });' newline ...
         '}' newline ...
         '' newline ...
@@ -1539,8 +1551,6 @@ function css = group_css_extra()
         '.safety-bar-range { font-size: 0.72em; color: #64748b; margin-top: 6px; margin-bottom: 2px; }' newline ...
         '.safety-bar-track { position: relative; height: 4px; background: #e2e8f0; border-radius: 2px; overflow: visible; }' newline ...
         '.safety-bar { height: 100%; border-radius: 2px; position: absolute; z-index: 1; }' newline ...
-        '.safety-bar-marker { position: absolute; top: -5px; width: 4px; height: 14px; border-radius: 1px; transform: translateX(-50%); z-index: 2; }' newline ...
-        '.safety-bar-marker--default { background: #1e293b; }' newline ...
         '.safety-bar-limit { position: absolute; top: -3px; width: 2px; height: 10px; background: #94a3b8; border-radius: 0; transform: translateX(-50%); z-index: 1; border-left: 1px dashed #64748b; }' newline ...
         '.safety-green .safety-bar { background: var(--green); }' newline ...
         '.safety-amber .safety-bar { background: var(--amber); }' newline ...
