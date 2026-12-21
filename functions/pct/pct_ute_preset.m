@@ -1,17 +1,21 @@
 function [parameters, info] = pct_ute_preset(parameters)
-% PCT_UTE_PRESET  Fill the pseudo-CT UTE settings from the UTE sequence (BabelBrain's defaults)
+% PCT_UTE_PRESET  Fill the pseudo-CT UTE settings from the UTE sequence
 %
 % pct.skull_mapping, pct.ute_normalisation and pct.ute_invert left empty take
-% BabelBrain's values for the sequence in pct.ute_sequence:
+% the published settings for the sequence in pct.ute_sequence:
 %   'petra' - skull_mapping 'cph2025', ute_normalisation 'image_histogram_peaks', ute_invert 0
-%   'zte'   - skull_mapping 'miscouridou', ute_normalisation 'brain_percentile', ute_invert 1
+%             (petra2density line, ucl-bug/petra-to-ct normalisation)
+%   'zte'   - skull_mapping 'miscouridou', ute_normalisation 'brain_percentile', ute_invert 0
+%             (Miscouridou et al., 2022; bone is dark in a ZTE as acquired)
 % With pct.ute_sequence 'auto' (or empty) the sequence is read from the UTE
 % image (path.anat, path.t2_pattern): first its JSON sidecar (the dcm2niix/BIDS
 % fields SequenceName, PulseSequenceName, PulseSequenceDetails, ProtocolName and
 % SeriesDescription), then its file name, each searched for 'petra' or 'zte'.
-% Keys already set are kept; empty strings ("" from a YAML '') count as unset
-% and are returned as ''. When the sequence cannot be found the keys stay
-% empty; PCT_SIGNATURE then stops and asks for pct.ute_sequence.
+% When the sequence cannot be found but pct.skull_mapping names one of these
+% two lines, the remaining keys follow that line's sequence (cph2025: PETRA,
+% miscouridou: ZTE). Keys already set are kept; empty strings ("" from a YAML
+% '') and YAML nulls (~) count as unset and are returned as '' and []. Otherwise the keys stay empty;
+% PCT_SIGNATURE then stops and asks for pct.ute_sequence.
 %
 % Use as:
 %   [parameters, info] = pct_ute_preset(parameters)
@@ -31,12 +35,15 @@ end
 
     info = struct('sequence', '', 'source', '');
     keys = {'skull_mapping', 'ute_normalisation', 'ute_invert'};
-    % yaml.load reads a quoted '' in a config file as the string "", which
-    % isempty does not catch: store it as '' so every later check sees it unset
+    % yaml.load reads a quoted '' in a config file as the string "", and a ~
+    % (config_default's pct.ute_invert) as a yaml.Null object; isempty catches
+    % neither: store them as '' and [] so every later check sees them unset
     for k = [keys, {'ute_sequence'}]
         v = get_field(parameters, {'pct', k{1}}, []);
         if isstring(v) && all(strlength(v) == 0)
             parameters.pct.(k{1}) = '';
+        elseif isa(v, 'yaml.Null')
+            parameters.pct.(k{1}) = [];
         end
     end
     pct = get_field(parameters, {'pct'}, struct());
@@ -53,13 +60,22 @@ end
             'pct.ute_sequence ''%s'' is not one of: auto, petra, zte', seq);
         info.source = 'pct.ute_sequence';
     end
+    if isempty(seq)
+        % sequence unknown: a set skull_mapping that is one of the two lines names it
+        line_seq = struct('cph2025', 'petra', 'miscouridou', 'zte');
+        mapping = lower(as_text(get_field(pct, {'skull_mapping'}, '')));
+        if isvarname(mapping) && isfield(line_seq, mapping)
+            seq = line_seq.(mapping);
+            info.source = sprintf('pct.skull_mapping ''%s''', mapping);
+        end
+    end
     info.sequence = seq;
     if isempty(seq)
         return
     end
 
     preset = struct('petra', {{'cph2025', 'image_histogram_peaks', 0}}, ...
-                    'zte',   {{'miscouridou', 'brain_percentile', 1}});
+                    'zte',   {{'miscouridou', 'brain_percentile', 0}});
     vals = preset.(seq);
     for i = find(unset)
         parameters.pct.(keys{i}) = vals{i};

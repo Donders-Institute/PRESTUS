@@ -117,8 +117,11 @@ end
         modules_to_load = cellstr(parameters.startup.modules_to_load);
     end
     % Inline form used for local bash -c execution
+    % Unload any loaded version of each module family first: a login profile
+    % can preload defaults (e.g. fsl/6.0.6), and some modulefiles abort when
+    % another version is loaded ("An fsl module is already loaded").
     if ~isempty(modules_to_load)
-        module_prefix = ['source /etc/profile && module load ' ...
+        module_prefix = ['source /etc/profile && ' module_unload_cmd(modules_to_load) ' && module load ' ...
             strjoin(cellfun(@shell_quote_arg, modules_to_load, 'UniformOutput', false), ' ') ' && '];
     else
         module_prefix = '';
@@ -200,6 +203,9 @@ end
         fprintf(fid, '#SBATCH --error=%s\n', ...
             fullfile(log_dir, sprintf('sub-%s_slurm_pct_error_%%j.log', subj_id_string)));
         fprintf(fid, 'source /etc/profile\n');
+        if ~isempty(modules_to_load)
+            fprintf(fid, '%s\n', module_unload_cmd(modules_to_load));
+        end
         for mi = 1:numel(modules_to_load)
             fprintf(fid, 'module load %s\n', shell_quote_arg(modules_to_load{mi}));
         end
@@ -256,6 +262,9 @@ end
         fprintf(fid, '#PBS -o %s\n', fullfile(log_dir, sprintf('sub-%s_qsub_pct_output.log', subj_id_string)));
         fprintf(fid, '#PBS -e %s\n', fullfile(log_dir, sprintf('sub-%s_qsub_pct_error.log', subj_id_string)));
         fprintf(fid, 'source /etc/profile\n');
+        if ~isempty(modules_to_load)
+            fprintf(fid, '%s\n', module_unload_cmd(modules_to_load));
+        end
         for mi = 1:numel(modules_to_load)
             fprintf(fid, 'module load %s\n', shell_quote_arg(modules_to_load{mi}));
         end
@@ -338,4 +347,16 @@ function write_pct_sidecar(pct_dir, parameters, pct_sig)
     if ~isempty(sidecar_path)
         fprintf('pseudoCT.json written to %s\n', sidecar_path);
     end
+end
+
+
+%% ─── Helper: unload loaded versions of the configured module families ──
+function cmd = module_unload_cmd(modules_to_load)
+% 'fsl/6.0.7' -> family 'fsl'. Unloading a family that is not loaded is a
+% no-op; errors are silenced so a module system without that family
+% still reaches the load, which then reports any real problem.
+    families = unique(cellfun(@(m) strtok(m, '/'), modules_to_load, 'UniformOutput', false), 'stable');
+    cmd = ['{ module unload ' ...
+        strjoin(cellfun(@shell_quote_arg, families, 'UniformOutput', false), ' ') ...
+        ' >/dev/null 2>&1 || true; }'];
 end

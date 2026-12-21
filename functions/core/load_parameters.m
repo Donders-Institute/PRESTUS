@@ -479,28 +479,30 @@ function parameters = load_parameters(varargin)
         end
     end
 
-    %% Deprecated pseudo-CT skull mapping
-    if isfield(parameters, 'pct') && isfield(parameters.pct, 'skull_mapping') && ...
-            strcmpi(char(string(parameters.pct.skull_mapping)), 'carpino')
-        warning('prestus:pct:deprecatedSkullMapping', ...
-            ['pct.skull_mapping ''carpino'' is deprecated and will be removed in a future release. ' ...
-             'Leave it empty for BabelBrain''s line for pct.ute_sequence, or reproduce it with skull_mapping ''custom'', ' ...
-             'custom_slope -2194 and custom_intercept 2236.']);
+    %% Deprecated pseudo-CT skull mappings
+    if isfield(parameters, 'pct') && isfield(parameters.pct, 'skull_mapping')
+        switch lower(char(string(parameters.pct.skull_mapping)))
+            case 'carpino'
+                warning('prestus:pct:deprecatedSkullMapping', ...
+                    ['pct.skull_mapping ''carpino'' is deprecated and will be removed in a future release. ' ...
+                     'Leave it empty for the line of the UTE sequence (pct.ute_sequence), or reproduce it with skull_mapping ''custom'', ' ...
+                     'custom_slope -2194 and custom_intercept 2236.']);
+            case 'kosciessa'
+                warning('prestus:pct:deprecatedSkullMapping', ...
+                    ['pct.skull_mapping ''kosciessa'' (line fitted per subject) is deprecated and will be removed in a future release. ' ...
+                     'Leave it empty for the line of the UTE sequence (pct.ute_sequence), or set skull_mapping ''custom'' with ' ...
+                     'custom_slope and custom_intercept (a subject''s fit: debug_pct/pCT_skull_mapping.txt, slope then intercept).']);
+        end
     end
 
-    %% Pseudo-CT UTE settings left empty: BabelBrain's values for the UTE sequence
+    %% Pseudo-CT UTE settings left empty: the published settings for the UTE sequence
     % (PCT_UTE_PRESET), resolved here so the medium stage and the report see them
     ct_pattern = get_field(parameters, {'path', 'ct_pattern'}, '');
     if isequal(get_field(parameters, {'pct', 'enabled'}, 0), 1) && ...
             (isempty(ct_pattern) || strlength(string(ct_pattern)) == 0)
-        invert_unset = isempty(get_field(parameters, {'pct', 'ute_invert'}, []));
         [parameters, ute_info] = pct_ute_preset(parameters);
         if ~isempty(ute_info.sequence) && ~strcmp(ute_info.source, 'pct.ute_sequence')
             fprintf('[load_parameters] UTE sequence %s, from the %s\n', upper(ute_info.sequence), ute_info.source);
-        end
-        if strcmp(ute_info.sequence, 'zte') && invert_unset
-            fprintf(['[load_parameters] ZTE: the UTE is inverted (pct.ute_invert 1, as BabelBrain); ' ...
-                     'set pct.ute_invert: 0 if bone is already dark in this image\n']);
         end
     end
 

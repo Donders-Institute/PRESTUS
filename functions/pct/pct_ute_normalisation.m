@@ -12,15 +12,25 @@ function value = pct_ute_normalisation(simnibs_folder, path_pct, method, ute_fil
 %   head_histogram_peak    petra2density (normalize_petra): head voxels that
 %                          are not bone (charm label > 0, not 7|8), 100 equal
 %                          bins over their range, centre of the fullest bin
-%   image_histogram_peaks  ucl-bug/petra-to-ct and BabelBrain's PETRA path:
-%                          whole image, unit-wide bins on the integer part of
-%                          the intensities without the first bin, the two
-%                          largest peaks at least peak_distance apart, the
-%                          right-most of them
-%   brain_percentile       Miscouridou et al. (2022) and BabelBrain's ZTE path:
+%   image_histogram_peaks  ucl-bug/petra-to-ct on the head-masked image
+%                          (PETRA default): voxels outside the head (charm
+%                          label 0) set to 0, unit-wide bins on the integer
+%                          part of the intensities without the first bin, the
+%                          two largest peaks at least peak_distance apart, the
+%                          right-most of them. The mask matters: a PETRA image
+%                          with a noisy, non-zero background otherwise peaks
+%                          on the background (sub-009, sub-101: divisor 278)
+%   brain_percentile       Miscouridou et al. (2022) (ZTE default):
 %                          the given percentile of brain and CSF (charm
 %                          1|2|3|9), linear interpolation between order
 %                          statistics (numpy's default)
+%
+% Plausibility check: every rule refers to brain or soft tissue, so the
+% median of grey and white matter (charm 1|2) divided by the divisor must
+% lie within [1/3, 3]; otherwise the run stops (prestus:pct:normalisationImplausible).
+% A rule that locks onto another intensity, e.g. a background-noise peak of
+% the whole-image histogram, would otherwise map the skull to air. Skipped
+% when the segmentation holds no grey or white matter.
 %
 % Use as:
 %   value = pct_ute_normalisation(simnibs_folder, path_pct, method)
@@ -50,25 +60,40 @@ arguments
     peak_distance  (1,1) double {mustBePositive} = 50
 end
 
+    ute = double(niftiread(fullfile(path_pct, ute_file)));
+    labels = niftiread(fullfile(simnibs_folder, 'final_tissues.nii.gz'));
+    assert(isequal(size(ute), size(labels)), 'prestus:pct:normalisationGrid', ...
+        'UTE %s and final_tissues.nii.gz are on different grids', ute_file);
     if strcmp(method, 'soft_tissue_peak')
         % rounded as pCT_soft_tissue_value.txt, which earlier pseudo-CTs used
         value = round(double(pct_soft_tissue_peak(simnibs_folder, path_pct, ute_file)), 2);
     else
-        ute = double(niftiread(fullfile(path_pct, ute_file)));
-        labels = niftiread(fullfile(simnibs_folder, 'final_tissues.nii.gz'));
-        assert(isequal(size(ute), size(labels)), 'prestus:pct:normalisationGrid', ...
-            'UTE %s and final_tissues.nii.gz are on different grids', ute_file);
         switch method
             case 'head_histogram_peak'
                 value = head_histogram_peak(ute(labels > 0 & labels ~= 7 & labels ~= 8));
             case 'image_histogram_peaks'
-                value = image_histogram_peaks(ute(:), peak_distance);
+                % Background to 0, so the dropped first bin holds it
+                masked = ute;
+                masked(labels == 0) = 0;
+                value = image_histogram_peaks(masked(:), peak_distance);
             case 'brain_percentile'
                 value = percentile_linear(ute(ismember(labels, [1 2 3 9])), percentile);
         end
     end
     assert(isfinite(value) && value > 0, 'prestus:pct:normalisationValue', ...
         'UTE normalisation %s gave %g; check the UTE image and the segmentation', method, value);
+
+    % Plausibility: grey and white matter must normalise to about 1
+    gm_wm = ute(ismember(labels, [1 2]));
+    if ~isempty(gm_wm)
+        ratio = median(gm_wm) / value;
+        fprintf('UTE normalisation (%s): grey/white matter median / divisor = %.2f\n', method, ratio);
+        assert(ratio >= 1/3 && ratio <= 3, 'prestus:pct:normalisationImplausible', ...
+            ['UTE normalisation %s gave divisor %g, but the grey/white matter median is %g (ratio %.2f, ' ...
+             'expected 1/3 to 3). The rule did not find brain or soft-tissue intensity in this image, and the ' ...
+             'skull would be mapped wrongly. Set pct.ute_normalisation to another rule (e.g. soft_tissue_peak), ' ...
+             'and check pct.ute_invert and the UTE image.'], method, value, median(gm_wm), ratio);
+    end
 
     fprintf('UTE normalisation (%s): divisor %.4f\n', method, value);
     fid = fopen(fullfile(path_pct, 'pCT_ute_norm_value.txt'), 'w');
@@ -85,7 +110,7 @@ function value = head_histogram_peak(x)
 end
 
 function value = image_histogram_peaks(x, peak_distance)
-    % Integer histogram as BabelBrain/petra-to-ct: values truncated to integers,
+    % Integer histogram as ucl-bug/petra-to-ct: values truncated to integers,
     % one bin per integer, the first bin dropped
     x = fix(x);
     lo = min(x); hi = max(x);

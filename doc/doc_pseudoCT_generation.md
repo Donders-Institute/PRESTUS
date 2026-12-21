@@ -6,7 +6,7 @@ The pseudo-CT is only as good as the line that turns UTE intensity into pseudo-H
 
 On this page:
 
-- [UTE Sequence Defaults](#ute-sequence-defaults): `pct.ute_sequence` and BabelBrain's settings for PETRA and ZTE.
+- [UTE Sequence Defaults](#ute-sequence-defaults): `pct.ute_sequence` and the default settings for PETRA and ZTE.
 - [Choosing the UTE-to-HU Mapping](#choosing-the-ute-to-hu-mapping): the `pct.skull_mapping` options and the generation steps.
 - [Normalising the UTE](#normalising-the-ute): `pct.ute_normalisation` and `pct.ute_invert`.
 - [Defining the Skull](#defining-the-skull): air cells next to bone, the floor in bone, and the boundary smoothing.
@@ -18,16 +18,16 @@ On this page:
 
 ## UTE Sequence Defaults
 
-`pct.skull_mapping`, `pct.ute_normalisation`, and `pct.ute_invert` are empty by default. PRESTUS then uses BabelBrain's settings for the UTE sequence in `pct.ute_sequence`:
+`pct.skull_mapping`, `pct.ute_normalisation`, and `pct.ute_invert` are empty by default. PRESTUS then uses the published line and normalisation for the UTE sequence in `pct.ute_sequence`:
 
 | `ute_sequence` | `skull_mapping` | `ute_normalisation` | `ute_invert` |
 |---|---|---|---|
-| `petra` | `cph2025` | `image_histogram_peaks` | `0` |
-| `zte` | `miscouridou` | `brain_percentile` | `1` |
+| `petra` | `cph2025` ([petra2density](https://github.com/simnibs/petra2density)) | `image_histogram_peaks` ([petra-to-ct](https://github.com/ucl-bug/petra-to-ct)) | `0` |
+| `zte` | `miscouridou` ([Miscouridou et al., 2022](https://doi.org/10.1109/TUFFC.2022.3198522)) | `brain_percentile` (Miscouridou et al., 2022) | `0` |
 
-With `ute_sequence: 'auto'` (default), PRESTUS reads the sequence from the UTE image in `path.t2_pattern`. It searches the image's JSON sidecar (as written by dcm2niix: `SequenceName`, `PulseSequenceName`, `PulseSequenceDetails`, `ProtocolName`, `SeriesDescription`), then the file name, for `petra` or `zte`. The run log and the Nexus name the sequence found and where. When neither or both names occur, set `ute_sequence` to `petra` or `zte`; without it, pseudo-CT generation stops. A key you set yourself is kept.
+With `ute_sequence: 'auto'` (default), PRESTUS reads the sequence from the UTE image in `path.t2_pattern`. It searches the image's JSON sidecar (as written by dcm2niix: `SequenceName`, `PulseSequenceName`, `PulseSequenceDetails`, `ProtocolName`, `SeriesDescription`), then the file name, for `petra` or `zte`. The run log and the Nexus name the sequence found and where. When neither or both names occur, set `ute_sequence` to `petra` or `zte`. Alternatively set `skull_mapping`: `cph2025` or `miscouridou` then also selects its sequence's normalisation, and any other line uses `soft_tissue_peak`. With neither set, pseudo-CT generation stops. Every key you set yourself is kept, so all three settings can be chosen independently.
 
-The lines expect bone darker than soft tissue, so the ZTE setting inverts the image, as BabelBrain does for GE ZTE. If your ZTE already shows bone dark, set `pct.ute_invert: 0`.
+The lines expect bone darker than soft tissue, as PETRA and ZTE images show it when acquired, so neither setting inverts the image. If your image was exported with bone brighter than soft tissue (an inverted, CT-like display), set `pct.ute_invert: 1`.
 
 ## Choosing the UTE-to-HU Mapping
 
@@ -35,7 +35,7 @@ The lines expect bone darker than soft tissue, so the ZTE setting inverts the im
 
 | `skull_mapping` | pHU |
 |---|---|
-| `kosciessa` | individualised: a line fitted per subject through three UTE histogram points set to 1900, 700, and 300 HU (see below) |
+| `kosciessa` (deprecated) | individualised: a line fitted per subject through three UTE histogram points set to 1900, 700, and 300 HU (see below). Warns `prestus:pct:deprecatedSkullMapping`; to keep a subject's fit, use `custom` with the slope and intercept in `debug_pct/pCT_skull_mapping.txt` |
 | `miscouridou` | pHU = −2085 UTE + 2329 ([Miscouridou et al., 2022](https://doi.org/10.1109/TUFFC.2022.3198522); fitted on GE ZTE) |
 | `cph2025` | pHU = −2080.02 UTE + 2133.23 ([petra2density](https://github.com/simnibs/petra2density); fitted on Siemens PETRA: use with `density_calibration: cph2025`) |
 | `carpino` (deprecated) | pHU = -2194 UTE + 2236. Warns `prestus:pct:deprecatedSkullMapping`; the same line is `custom` with `custom_slope: -2194`, `custom_intercept: 2236` |
@@ -60,14 +60,16 @@ A UTE→HU line holds on the UTE scale it was fitted on, so each line comes with
 |---|---|---|
 | `soft_tissue_peak` | peak of the log-intensity histogram of grey and white matter | `kosciessa`; Wiesinger et al. |
 | `head_histogram_peak` | fullest of 100 equal bins over the head voxels that are not bone | petra2density |
-| `image_histogram_peaks` | right-most of the two largest peaks of the whole-image histogram (unit-wide bins, at least `pct.ute_peak_distance` apart) | ucl-bug/petra-to-ct; BabelBrain for PETRA |
-| `brain_percentile` | `pct.ute_normalisation_percentile` (95) of brain and CSF intensities | Miscouridou et al.; BabelBrain for ZTE |
+| `image_histogram_peaks` | right-most of the two largest peaks of the image histogram, with voxels outside the head (charm label 0) set to 0 and the first bin dropped (unit-wide bins, at least `pct.ute_peak_distance` apart) | ucl-bug/petra-to-ct; PETRA default |
+| `brain_percentile` | `pct.ute_normalisation_percentile` (95) of brain and CSF intensities | Miscouridou et al.; ZTE default |
 
 `image_histogram_peaks` bins raw scanner intensities, so it needs an intensity range below 2^16 and a peak spacing on that scale.
 
-The lines expect bone darker than soft tissue. For an image delivered with bone brighter than soft tissue, set `pct.ute_invert: 1`: the UTE becomes its maximum minus its value before bias correction. BabelBrain inverts GE ZTE images this way.
+Every rule refers to brain or soft tissue, so after normalisation grey and white matter lie near 1. PRESTUS checks this: when the median of grey and white matter divided by the reference intensity falls outside 1/3 to 3, pseudo-CT generation stops (`prestus:pct:normalisationImplausible`). This happens, for example, when the two largest peaks of a histogram are background noise, which would map the skull to air. PETRA images often have a noisy background rather than a zero one, which is why `image_histogram_peaks` sets voxels outside the head to 0 first: on the whole image, two of our PETRA images peaked on the background (divisor 278 against brain near 9400). Choose another `pct.ute_normalisation`, such as `soft_tissue_peak`, and check `pct.ute_invert`.
 
-`pct.ute_normalisation` and `pct.ute_invert` follow the [UTE sequence](#ute-sequence-defaults) when empty. With a `skull_mapping` set and the sequence unknown, they fall back to `soft_tissue_peak` and no inversion.
+The lines expect bone darker than soft tissue. For an image delivered with bone brighter than soft tissue, set `pct.ute_invert: 1`: the UTE becomes its maximum minus its value before bias correction.
+
+`pct.ute_normalisation` and `pct.ute_invert` follow the [UTE sequence](#ute-sequence-defaults) when empty. With a `skull_mapping` set and the sequence unknown, `cph2025` and `miscouridou` take their own sequence's normalisation, other lines `soft_tissue_peak`; the image is not inverted.
 
 ## Defining the Skull
 
@@ -87,7 +89,7 @@ A UTE→HU line returns HU on the scale of the CT it was fitted to. That scale d
 
 | `skull_mapping` | CT the line was fitted to | `mapping_density` | `density_calibration` |
 |---|---|---|---|
-| `kosciessa`, `miscouridou`, `carpino` (deprecated), `wiesinger` | clinical CT, about 120 kVp (assumed; for `kosciessa` the anchors 1900/700/300 HU are assumed on this scale) | any | `''` ([k-Plan](https://k-plan.io/) default) |
+| `kosciessa` (deprecated), `miscouridou`, `carpino` (deprecated), `wiesinger` | clinical CT, about 120 kVp (assumed; for `kosciessa` the anchors 1900/700/300 HU are assumed on this scale) | any | `''` ([k-Plan](https://k-plan.io/) default) |
 | `treeby` | low-dose CT, 80 kVp, BONEPLUS kernel (UCL) | `k-plan` | `ucl_lowdose_80kvp` |
 | `cph2025` | the cph2025 phantom calibration | `k-plan` | `cph2025` |
 | `custom` with your own line | your CT (any scanner and kVp) | `k-plan` | path to that CT's phantom table |

@@ -2,8 +2,12 @@
 
 # Create a pseudoCT from a UTE image (PETRA or ZTE) and a SimNIBS 4 segmentation
 
-# Example usage:
-# pct_create_pseudoCT "001" "${rootpath}/data/simnibs" "/opt/matlab/R2023b/bin/matlab" "kosciessa" "1"
+# Example usage (argument 4, the skull mapping, is required). Skull mapping, UTE inversion (8), and UTE
+# normalisation (9) are independent arguments. Left empty, 8 is "0" (no inversion) and 9 is the
+# normalisation published with the mapping line (as pct_ute_preset.m):
+#   cph2025 (PETRA): image_histogram_peaks      miscouridou (ZTE): brain_percentile
+#   other mappings: soft_tissue_peak
+# pct_create_pseudoCT "001" "${rootpath}/data/simnibs" "/opt/matlab/R2023b/bin/matlab" "cph2025" "1" "${rootpath}/tools/PRESTUS/functions"
 
 function pct_create_pseudoCT()
 {
@@ -13,18 +17,34 @@ function pct_create_pseudoCT()
     local sub_id="$1"        # Subject ID (without 'sub-')
     local path_simnibs="$2"  # Path to SimNIBS folder
     local path_matlab="$3"   # Path to MATLAB executable (e.g., "/opt/matlab/R2023b/bin/matlab")
-    local skullmapping=${4:-"kosciessa"}  # Algorithm for linear skull mapping ["miscouridou"; "cph2025"; "carpino" (deprecated); "wiesinger"; "treeby"; "kosciessa" (default); "custom:<slope>:<intercept>"]
+    local skullmapping="${4:-}"  # Required. Linear UTE->HU skull mapping: "miscouridou"; "cph2025"; "wiesinger"; "treeby";
+                                 #   "custom:<slope>:<intercept>"; "carpino", "kosciessa" (deprecated)
     local debug=${5:-"1"}    # Save intermediate images [yes: "1" (default); no: "0"]
     local path_fun="${6:-$(dirname "$(realpath "$0")")}" # Path to PRESTUS/functions; specify when used in HPC job [default: Use path to this function]
     local path_pct_out="${7:-}"  # pCT output directory; empty = <parent of path_simnibs>/pct/sub-<id> (as get_pct_dir.m)
     local ute_invert="${8:-0}"   # Invert the UTE (maximum - value) before bias correction ["0" (default); "1"]
-    local ute_normalisation="${9:-soft_tissue_peak}"  # UTE divisor (pct_ute_normalisation.m) ["soft_tissue_peak" (default); "head_histogram_peak"; "image_histogram_peaks"; "brain_percentile"]
+    local ute_normalisation="${9:-}"  # UTE divisor (pct_ute_normalisation.m) ["soft_tissue_peak"; "head_histogram_peak";
+                                      #   "image_histogram_peaks"; "brain_percentile"]; empty: by mapping (see header)
     local ute_norm_percentile="${10:-95}"  # Percentile for brain_percentile
     local ute_peak_distance="${11:-50}"    # Minimum peak spacing for image_histogram_peaks [intensity units]
     local air_touching_bone="${12:-air}"   # Air voxels touching charm bone ["air" (default): -1000 HU, skull = charm bone dilated once;
                                            #   "bone": raw line values, skull = (bone + that air) dilated once]
     local bone_floor="${13:-1}"            # Clamp line values in charm bone at the soft-tissue value ["1" (default); "0"]
     local smoothing_sigma_mm="${14:-0.5}"  # Gaussian sigma of the boundary smoothing [mm]; 0 = no smoothing
+    # The skull mapping has no default (it was kosciessa, now deprecated)
+    case "$skullmapping" in
+    "")
+        echo "ERROR: argument 4 (skull mapping) is required: miscouridou, cph2025, wiesinger, treeby, custom:<slope>:<intercept>"
+        return 1 ;;
+    carpino|kosciessa)
+        echo "WARNING: skull mapping '$skullmapping' is deprecated and will be removed in a future release" ;;
+    esac
+    # Empty UTE normalisation: the one published with the mapping line (pct_ute_preset.m)
+    case "$skullmapping" in
+    cph2025)     ute_normalisation="${ute_normalisation:-image_histogram_peaks}" ;;
+    miscouridou) ute_normalisation="${ute_normalisation:-brain_percentile}" ;;
+    *)           ute_normalisation="${ute_normalisation:-soft_tissue_peak}" ;;
+    esac
     local path_fun_pct="${path_fun}/pct"
     local path_fun_head="${path_fun}/head"
 
@@ -59,7 +79,7 @@ function pct_create_pseudoCT()
     echo "Function path: $path_fun"
     echo "Function PCT path: $path_fun_pct"
     echo "Function Head path: $path_fun_head"
-    echo "UTE inversion: $ute_invert; normalisation: $ute_normalisation (percentile $ute_norm_percentile, peak distance $ute_peak_distance)"
+    echo "Skull mapping: $skullmapping; UTE inversion: $ute_invert; normalisation: $ute_normalisation (percentile $ute_norm_percentile, peak distance $ute_peak_distance)"
 
     # Key file names — final outputs land in path_pct_root, intermediates in path_pct (debug_pct/)
     segmentation="${path_simnibs}/final_tissues.nii.gz"
@@ -379,7 +399,7 @@ function pct_create_pseudoCT()
     case "$skullmapping" in
     miscouridou)
         fslmaths "$ute_norm" -mul -2085 -add 2329 -mul "$skull_line_mask" "$pCT_skull" ;;
-    # cph2025: petra2density's line (its default parameters), as BabelBrain's PETRA path
+    # cph2025: petra2density's line (its default parameters)
     cph2025)
         fslmaths "$ute_norm" -mul -2080.02235771 -add 2133.22867303 -mul "$skull_line_mask" "$pCT_skull" ;;
     carpino)

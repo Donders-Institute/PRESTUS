@@ -652,16 +652,16 @@ headmodel:
 
 pct:
   enabled: 0                    # Map skull properties from a CT: the measured CT in path.ct_pattern, else a pseudo-CT generated from the UTE image
-  ute_sequence: 'auto'          # Pseudo-CT only: UTE sequence; sets skull_mapping, ute_normalisation and ute_invert when they are empty, as BabelBrain:
+  ute_sequence: 'auto'          # Pseudo-CT only: UTE sequence; sets skull_mapping, ute_normalisation and ute_invert when they are empty:
                                 #   auto (from the UTE image's JSON sidecar, else its file name) / petra (cph2025, image_histogram_peaks, not inverted) /
-                                #   zte (miscouridou, brain_percentile, inverted)
-  skull_mapping: ''             # Pseudo-CT only: UTE→HU linear mapping algorithm: miscouridou/cph2025/wiesinger/treeby/kosciessa/custom (carpino: deprecated); '' = by ute_sequence
+                                #   zte (miscouridou, brain_percentile, not inverted); sequence unknown: a cph2025 or miscouridou skull_mapping names it
+  skull_mapping: ''             # Pseudo-CT only: UTE→HU linear mapping algorithm: miscouridou/cph2025/wiesinger/treeby/custom (carpino, kosciessa: deprecated); '' = by ute_sequence
   custom_slope: []              # skull_mapping 'custom': HU = custom_slope * normalised UTE + custom_intercept
   custom_intercept: []          # (skull voxels; soft tissue 42 HU, air -1000 HU as for the other mappings)
   ute_invert: ~                 # Pseudo-CT only: invert the UTE (maximum - value) before bias correction; 1 for images with bone brighter than soft tissue; ~ = by ute_sequence
   ute_normalisation: ''         # Pseudo-CT only: divisor of the UTE before the UTE→HU line ('' = by ute_sequence): soft_tissue_peak (grey/white matter peak) /
-                                #   head_histogram_peak (petra2density) / image_histogram_peaks (petra-to-ct, BabelBrain PETRA) /
-                                #   brain_percentile (Miscouridou, BabelBrain ZTE)
+                                #   head_histogram_peak (petra2density) / image_histogram_peaks (petra-to-ct, head-masked; PETRA default) /
+                                #   brain_percentile (Miscouridou; ZTE default)
   ute_normalisation_percentile: 95 # ute_normalisation 'brain_percentile': percentile of brain and CSF intensities
   ute_peak_distance: 50         # ute_normalisation 'image_histogram_peaks': minimum spacing of the two peaks [UTE intensity units]
   air_touching_bone: 'air'      # Pseudo-CT only: air voxels touching charm bone (sinus and mastoid air cells): 'air' (-1000 HU; skull = charm bone

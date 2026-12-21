@@ -1549,7 +1549,7 @@ choice_labels:
   headmodel.air_cavities.source: {none: 'Off', simnibs: SimNIBS air label, segmentation: Segmentation labels, hu: CT HU window}
   pct.ute_sequence: {auto: Auto (from the UTE image), petra: PETRA, zte: ZTE}
   pct.ute_normalisation: {'': By UTE sequence, soft_tissue_peak: Soft-tissue peak, head_histogram_peak: Head histogram peak, image_histogram_peaks: Image histogram peaks, brain_percentile: Brain percentile}
-  pct.skull_mapping: {'': By UTE sequence, miscouridou: Miscouridou, cph2025: CPH 2025, carpino: Carpino (deprecated), wiesinger: Wiesinger, treeby: Treeby, kosciessa: Kosciessa (fitted per subject), custom: Custom}
+  pct.skull_mapping: {'': By UTE sequence, miscouridou: Miscouridou, cph2025: CPH 2025, carpino: Carpino (deprecated), wiesinger: Wiesinger, treeby: Treeby, kosciessa: "Kosciessa (fitted per subject, deprecated)", custom: Custom}
   pct.mapping_density: {k-plan: k-Plan, k-wave: k-Wave, marsac: Marsac, marsac-babelbrain: Marsac (BabelBrain), aubry: Aubry, air-tissue: Air/tissue, none: None}
   pct.mapping_soundspeed: {k-plan: k-Plan, marsac: Marsac, aubry: Aubry, webb: Webb, pichardo: Pichardo, mcdannold: McDannold, none: None}
   pct.mapping_attenuation: {k-plan: k-Plan, mueller: Mueller, aubry: Aubry, webb: Webb, pichardo: Pichardo, mcdannold: McDannold, none: None}

@@ -161,6 +161,29 @@ classdef (SharedTestFixtures = {prestus_paths}, TestTags = {'unit'}) test_load_p
             tc.verifyFalse(isfield(p.headmodel, 'skull_wrap_radius'));
         end
 
+        function test_deprecated_skull_mappings_warn(tc)
+            % every deprecated UTE-to-HU mapping warns on load and is kept (still runs)
+            for m = {'carpino', 'kosciessa', 'Kosciessa'}
+                override = tc.quiet();
+                override.simulation.interactive = 0;
+                override.pct.skull_mapping = m{1};
+                p = tc.verifyWarning(@() load_parameters(override), 'prestus:pct:deprecatedSkullMapping');
+                tc.verifyEqual(char(string(p.pct.skull_mapping)), m{1});
+            end
+        end
+
+        function test_supported_skull_mappings_do_not_warn(tc)
+            % negative control: current mappings and the empty default load without the deprecation warning
+            ws = warning('error', 'prestus:pct:deprecatedSkullMapping'); %#ok<CTPCT>
+            tc.addTeardown(@() warning(ws));
+            for m = {'', 'miscouridou', 'cph2025', 'wiesinger', 'treeby', 'custom'}
+                override = tc.quiet();
+                override.simulation.interactive = 0;
+                override.pct.skull_mapping = m{1};
+                load_parameters(override);
+            end
+        end
+
     end
 
     methods (Test, TestTags = {'backends'})

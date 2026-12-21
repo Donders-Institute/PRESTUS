@@ -68,7 +68,7 @@ Outputs go to `<path.pct>/sub-XXX/`, or to `<parent of path.seg>/pct/sub-XXX/` w
 
 **Reuse.** An existing `pseudoCT.nii.gz` is used and not regenerated. Its `pseudoCT.json` must record the current `pct.skull_mapping`; otherwise the run stops with `prestus:cache:signatureMismatch` (see `io.cache_signature_check`). To regenerate, move the folder aside or set `path.pct` to another folder. A pseudo-CT without a sidecar is used with the warning `prestus:cache:unverified`. A pseudo-CT inside `m2m_sub-XXX/` is used with the warning `PRESTUS:pct:legacyLocation`; move it to the pseudo-CT folder. See [Starting from earlier stage outputs](doc_outputs_reuse.md#starting-from-earlier-stage-outputs).
 
-**Manual.** You can also run `pct_create_pseudoCT.sh` in bash before starting PRESTUS. An example wrapper is at `examples/createPseudoCT.sh`. Required modules: SimNIBS, FSL, ANTs.
+**Manual.** You can also run `pct_create_pseudoCT.sh` in bash before starting PRESTUS. Its fourth argument, the skull mapping, is required; the UTE inversion and normalisation are separate arguments (8 and 9). Left empty, the image is not inverted and the normalisation is the one published with the line, as `pct.ute_sequence` sets it: `image_histogram_peaks` for `cph2025` (PETRA), `brain_percentile` for `miscouridou` (ZTE), and `soft_tissue_peak` for the other mappings. An example wrapper is at `examples/createPseudoCT.sh`. Required modules: SimNIBS, FSL, ANTs.
 
 ??? note "Example PETRA UTE parameters"
     From Carpino et al. (2024):

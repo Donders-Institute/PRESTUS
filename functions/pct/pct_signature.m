@@ -33,8 +33,8 @@ arguments
     parameters (1,1) struct
 end
 
-    % Empty skull_mapping / ute_normalisation / ute_invert: BabelBrain's values for
-    % the UTE sequence (PCT_UTE_PRESET)
+    % Empty skull_mapping / ute_normalisation / ute_invert: the settings for the
+    % UTE sequence (PCT_UTE_PRESET)
     parameters = pct_ute_preset(parameters);
     skull_mapping = '';
     if isfield(parameters, 'pct') && isfield(parameters.pct, 'skull_mapping') ...
@@ -65,7 +65,8 @@ end
     ute = defaults;
     for f = fieldnames(keys)'
         key = keys.(f{1});
-        if isfield(parameters, 'pct') && isfield(parameters.pct, key) && ~isempty(parameters.pct.(key))
+        if isfield(parameters, 'pct') && isfield(parameters.pct, key) && ~isempty(parameters.pct.(key)) ...
+                && ~isa(parameters.pct.(key), 'yaml.Null')   % a YAML ~ is unset
             ute.(f{1}) = parameters.pct.(key);
         end
     end

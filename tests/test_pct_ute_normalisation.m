@@ -68,7 +68,7 @@ classdef (SharedTestFixtures = {prestus_paths}, TestTags = {'unit'}) test_pct_ut
             % 10 apart -> top two 400 and 430 -> the right-most, 430
             ute = [zeros(1, 9000), 10 * ones(1, 2000), 400 * ones(1, 3000), ...
                    430 * ones(1, 2500), 800 * ones(1, 1000)] + 0.3;   % truncated to integers
-            labels = ones(size(ute));
+            labels = [zeros(1, 9000), 5 * ones(1, 2000), 2 * ones(1, 6500)];  % background, scalp, brain
             [m2m, pct] = write_case(tc, ute, labels);
             tc.verifyEqual(run_rule(m2m, pct, 'image_histogram_peaks', 95, 50), 400);
             tc.verifyEqual(run_rule(m2m, pct, 'image_histogram_peaks', 95, 10), 430);
@@ -87,6 +87,46 @@ classdef (SharedTestFixtures = {prestus_paths}, TestTags = {'unit'}) test_pct_ut
             [m2m, pct] = write_case(tc, ute, labels);
             tc.verifyEqual(run_rule(m2m, pct, 'brain_percentile', 95), 95.05, 'AbsTol', 1e-9);
             tc.verifyEqual(run_rule(m2m, pct, 'brain_percentile', 50), 50.5, 'AbsTol', 1e-9);
+        end
+
+        function test_implausible_divisor_stops(tc, method)
+            % Every rule: a divisor far from grey/white matter stops the run. The image has
+            % grey/white matter at 400 but the rule's reference tissue elsewhere (x 0.05 or x 20)
+            rng(3);
+            for scale = [0.05 20]
+                labels = [ones(1, 2000), 2 * ones(1, 2000), 3 * ones(1, 4000), 5 * ones(1, 8000), 0 * ones(1, 20000)];
+                ute = [400 + randn(1, 4000), 400 * scale + randn(1, 4000), 400 * scale + randn(1, 8000), ...
+                       2 + abs(randn(1, 20000))];
+                [m2m, pct] = write_case(tc, ute, labels);
+                switch method
+                    case 'soft_tissue_peak'      % reads grey/white matter itself: cannot be off
+                        tc.verifyGreaterThan(run_rule(m2m, pct, method), 0);
+                    case 'image_histogram_peaks' % head only: GM/WM 400 and CSF/soft tissue 400 x scale
+                        if scale > 1
+                            tc.verifyError(@() run_rule(m2m, pct, method), 'prestus:pct:normalisationImplausible');
+                        end
+                    case 'head_histogram_peak'   % mode of non-bone head voxels: soft tissue at 400 x scale
+                        tc.verifyError(@() run_rule(m2m, pct, method), 'prestus:pct:normalisationImplausible');
+                    case 'brain_percentile'      % p95 of brain + CSF: CSF at 400 x scale dominates when larger
+                        if scale > 1
+                            tc.verifyError(@() run_rule(m2m, pct, method), 'prestus:pct:normalisationImplausible');
+                        end
+                end
+            end
+        end
+
+        function test_image_histogram_peaks_masks_background(tc)
+            % sub-009 and sub-101: PETRA background is noise, not zero; on the whole
+            % image the two largest peaks were background (divisor 278, brain about
+            % 9400). With the head mask the rule finds brain.
+            rng(4);
+            labels = [ones(1, 3000), 2 * ones(1, 3000), zeros(1, 40000)];
+            ute = [8900 + 30 * randn(1, 6000), 100 * ones(1, 1000), 180 * ones(1, 20000), 278 * ones(1, 19000)];
+            [m2m, pct] = write_case(tc, ute, labels);
+            tc.verifyLessThan(abs(run_rule(m2m, pct, 'image_histogram_peaks') / 8900 - 1), 0.02);
+            labels(labels == 0) = 5;                                   % negative control: the same noise
+            [m2m, pct] = write_case(tc, ute, labels);                 % inside the head -> guard stops
+            tc.verifyError(@() run_rule(m2m, pct, 'image_histogram_peaks'), 'prestus:pct:normalisationImplausible');
         end
 
         function test_unknown_rule_errors(tc)

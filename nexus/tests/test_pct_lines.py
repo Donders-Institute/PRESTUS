@@ -9,16 +9,17 @@ ROOT = Path(__file__).resolve().parents[2]
 
 
 def _fixed_branches():
-    """Names of the script's skull-mapping branches that apply a fixed fslmaths line."""
+    """Names of the script's skull-mapping branches that apply a fixed fslmaths line, from
+    every `case "$skullmapping"` block (the script also has others, e.g. for deprecation
+    warnings, which apply no line)."""
     text = (ROOT / SCRIPT).read_text(encoding="utf-8")
-    block = text[text.index('case "$skullmapping" in'):]
-    block = block[:block.index("esac")]
-    names = re.findall(r"^\s*([A-Za-z0-9_]+)\)\s*$", block, flags=re.M)
     fixed = []
-    for name in names:
-        body = block[block.index(f"{name})"):].split(";;")[0]
-        if re.search(r'fslmaths "\$ute_norm"\s+-(?:mul|add|sub|div)\s+-?[0-9]', body):
-            fixed.append(name)
+    for part in text.split('case "$skullmapping" in')[1:]:
+        block = part[:part.index("esac")]
+        for name in re.findall(r"^\s*([A-Za-z0-9_]+)\)\s*$", block, flags=re.M):
+            body = block[block.index(f"{name})"):].split(";;")[0]
+            if re.search(r'fslmaths "\$ute_norm"\s+-(?:mul|add|sub|div)\s+-?[0-9]', body):
+                fixed.append(name)
     return fixed
 
 
@@ -36,7 +37,7 @@ def test_known_coefficients():
     assert lines["wiesinger"] == (-2000.0, 2042.0)   # -2000 (UTE - 1) + 42
 
 
-# ── UTE sequence -> BabelBrain's defaults (functions/pct/pct_ute_preset.m) ──
+# ── UTE sequence -> its published settings (functions/pct/pct_ute_preset.m) ──
 
 import json
 
@@ -84,6 +85,31 @@ def test_explicit_values_win(schema, tmp_path):
     assert resolved(m, "pct.ute_invert") == 0
     m.set("pct.skull_mapping", "treeby")
     assert resolved(m, "pct.skull_mapping") == "treeby"
+
+
+def test_presets_do_not_invert():
+    # neither sequence inverts by default: the lines expect bone darker than soft tissue, as acquired
+    assert PRESETS["petra"]["pct.ute_invert"] == 0 and PRESETS["zte"]["pct.ute_invert"] == 0
+
+
+@pytest.mark.parametrize("mapping, norm", [
+    ("cph2025", "image_histogram_peaks"),     # PETRA line
+    ("miscouridou", "brain_percentile"),      # ZTE line
+    ("treeby", None),                         # negative control: no sequence of its own
+    ("wiesinger", None),
+])
+def test_line_names_sequence_when_unknown(schema, tmp_path, mapping, norm):
+    m = _model(schema, tmp_path, "sub-001_ute.nii.gz", pct__skull_mapping=mapping)
+    assert ute_sequence(m)[0] == ""
+    assert resolved(m, "pct.ute_normalisation") == norm
+    assert resolved(m, "pct.ute_invert") == (0 if norm else None)
+    m.set("pct.ute_normalisation", "soft_tissue_peak")                        # set: kept
+    assert resolved(m, "pct.ute_normalisation") == "soft_tissue_peak"
+
+
+def test_known_sequence_beats_line(schema, tmp_path):
+    m = _model(schema, tmp_path, "sub-001_acq-zte_T1w.nii.gz", pct__skull_mapping="cph2025")
+    assert resolved(m, "pct.ute_normalisation") == "brain_percentile"
 
 
 def test_unknown_sequence_has_no_line(schema, tmp_path, prestus_root):

@@ -1,7 +1,7 @@
 """The UTE -> pseudo-HU step of the pseudo-CT, read from functions/pct/pct_create_pseudoCT.sh
 (the code that applies it), so the Nexus never restates the coefficients:
 
-- the mapping: pct.skull_mapping, or when empty BabelBrain's for the UTE sequence (pct.ute_sequence,
+- the mapping: pct.skull_mapping, or when empty the one for the UTE sequence (pct.ute_sequence,
   read from the UTE image's JSON sidecar or file name with 'auto'; functions/pct/pct_ute_preset.m);
 - the linear map of each pct.skull_mapping, from the fslmaths chain of its 'case' branch
   (e.g. miscouridou: fslmaths "$ute_norm" -mul -2085 -add 2329 ...) as HU = slope * UTE + intercept
@@ -63,11 +63,14 @@ def read_script(prestus_root: str | Path) -> dict:
             "air": float(air.group(1)) if air else None}
 
 
-# BabelBrain's pseudo-CT settings per UTE sequence (functions/pct/pct_ute_preset.m)
+# Published pseudo-CT settings per UTE sequence (functions/pct/pct_ute_preset.m): PETRA, petra2density
+# line with the petra-to-ct normalisation; ZTE, Miscouridou et al. (2022), not inverted (bone is dark)
 PRESETS = {"petra": {"pct.skull_mapping": "cph2025", "pct.ute_normalisation": "image_histogram_peaks",
                      "pct.ute_invert": 0},
            "zte": {"pct.skull_mapping": "miscouridou", "pct.ute_normalisation": "brain_percentile",
-                   "pct.ute_invert": 1}}
+                   "pct.ute_invert": 0}}
+# Sequence unknown: a set skull_mapping that is one of these lines names it (pct_ute_preset.m)
+LINE_SEQUENCE = {"cph2025": "petra", "miscouridou": "zte"}
 SIDECAR_FIELDS = ("SequenceName", "PulseSequenceName", "PulseSequenceDetails", "ProtocolName", "SeriesDescription")
 
 
@@ -111,11 +114,15 @@ def ute_sequence(model) -> tuple[str, str]:
 
 def resolved(model, key: str):
     """pct.skull_mapping / pct.ute_normalisation / pct.ute_invert as PRESTUS runs it: the set
-    value, else the preset of the UTE sequence; None when neither is known."""
+    value, else the preset of the UTE sequence (when the sequence is unknown, of the sequence that a
+    set cph2025 or miscouridou line belongs to); None when neither is known."""
     value = model.get(key)
     if not is_empty(value):
         return value
     seq, _ = ute_sequence(model)
+    if not seq:
+        mapping = model.get("pct.skull_mapping")
+        seq = LINE_SEQUENCE.get(str(mapping).lower(), "") if not is_empty(mapping) else ""
     return PRESETS.get(seq, {}).get(key)
 
 
