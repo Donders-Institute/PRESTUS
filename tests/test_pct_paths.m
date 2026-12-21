@@ -89,6 +89,54 @@ classdef (SharedTestFixtures = {prestus_paths}, TestTags = {'unit'}) test_pct_pa
                 end
             end
         end
+
+        function test_bin_paths_from_yaml_strings(tc)
+            % yaml.loadFile returns text as string scalars. The startup.*_bin_path
+            % values must reach PATH on every platform; strjoin used to reject the
+            % cell of strings (MATLAB:strjoin:InvalidCellType, v0.6.1). The local
+            % command and the job scripts are captured; nothing runs or is submitted.
+            stubs = tc.applyFixture(matlab.unittest.fixtures.TemporaryFolderFixture).Folder;
+            capture = fullfile(stubs, 'local_call.txt');
+            write_function(stubs, 'run_shell_script', ...
+                'function [status, out] = run_shell_script(cmd)', ...
+                ['fid = fopen(''' strrep(capture, '''', '''''') ''', ''w''); ' ...
+                 'fprintf(fid, ''%s'', cmd); fclose(fid); status = 0; out = '''';']);
+            write_function(stubs, 'run_command', ...
+                'function [status, out] = run_command(varargin)', 'status = 0; out = sprintf(''4242\n'');');
+            write_function(stubs, 'hpc_wait_for_completion', 'function hpc_wait_for_completion(varargin)', '');
+            write_function(stubs, 'write_sidecar', 'function p = write_sidecar(varargin)', 'p = '''';');
+            write_function(stubs, 'pct_signature', 'function [sig, m, ute, skull] = pct_signature(varargin)', ...
+                ['sig = struct(''skull_mapping'', ''kosciessa''); m = ''kosciessa''; ute = struct(''invert'', 0, ' ...
+                 '''normalisation'', ''soft_tissue_peak'', ''percentile'', 95, ''peak_distance'', 50); ' ...
+                 'skull = struct(''air_touching_bone'', ''air'', ''bone_floor'', 1, ''smoothing_sigma_mm'', 0.5);']);
+            tc.applyFixture(matlab.unittest.fixtures.PathFixture(stubs));
+            rehash;
+            % quoted as the launcher quotes it (single quotes on POSIX, double on Windows)
+            expected = ['export PATH=' shell_quote_arg('/opt/fsl/bin:/opt/ants/bin:/opt/simnibs/bin') ':"$PATH"'];
+            for platform = {'matlab', 'slurm', 'qsub'}
+                p = base_params(fullfile(tc.TmpDir, platform{1}));
+                p.platform = platform{1};
+                p.startup.matlab_bin_path = "/opt/matlab/bin/matlab";
+                p.startup.fsl_bin_path = "/opt/fsl/bin";
+                p.startup.ants_bin_path = "/opt/ants/bin";
+                p.startup.simnibs_bin_path = "/opt/simnibs/bin";
+                p.startup.modules_to_load = [];
+                try
+                    evalc('pct_create_pCT_run(p)');
+                catch ME
+                    % HPC runs stop afterwards: the stubbed job writes no pseudoCT
+                    tc.verifyNotEqual(ME.identifier, 'MATLAB:strjoin:InvalidCellType', platform{1});
+                end
+                if strcmp(platform{1}, 'matlab')
+                    tc.verifySubstring(fileread(capture), expected, platform{1});
+                else
+                    scripts = dir(fullfile(get_pct_dir(p), 'log_hpc', '*.sh'));
+                    tc.assertNumElements(scripts, 1, platform{1});
+                    tc.verifySubstring(fileread(fullfile(scripts(1).folder, scripts(1).name)), ...
+                        expected, platform{1});
+                end
+            end
+        end
     end
 end
 

@@ -130,7 +130,9 @@ end
         for field = {'fsl_bin_path', 'ants_bin_path', 'simnibs_bin_path'}
             f = field{1};
             if isfield(parameters.startup, f) && ~isempty(parameters.startup.(f))
-                extra_paths{end+1} = parameters.startup.(f); %#ok<AGROW>
+                % char: yaml.loadFile returns string scalars, and strjoin
+                % rejects a cell of strings (MATLAB:strjoin:InvalidCellType)
+                extra_paths{end+1} = char(parameters.startup.(f)); %#ok<AGROW>
             end
         end
     end

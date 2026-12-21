@@ -234,6 +234,7 @@ Results from v0.6.x change if your runs used any of the following. Fixes to feat
     - HPC: `hpc_validate_parameters` returns the parameters, so batch jobs run with `simulation.interactive` off; qsub jobs write one log per job (`sub-XXX_qsub_output_<id>.log`); a second qsub wait in one MATLAB session no longer reports the job finished at once
     - `transducer_positioning_start`: `platform: matlab` runs locally without a scheduler, and waiting for the HPC job no longer errors after it ends
     - Pseudo-CT: the soft-tissue peak step runs with `matlab -batch`, so a MATLAB error ends the job instead of holding it to walltime; a missing `pseudoCT.nii.gz` error names the subject's own job
+    - Fixed: pseudo-CT generation stopped with `MATLAB:strjoin:InvalidCellType` when `startup.fsl_bin_path`, `ants_bin_path`, or `simnibs_bin_path` was set and `startup.modules_to_load` was empty (v0.6.1)
     - Placement: `neuronav_get_group_mean_mni` reads the `target` column that `neuronav_export_session_csv` writes; TUS_entry writes its target mask for int16 and uint8 T1s; heuristic placement stops with `PRESTUS:heuristic:noCandidate` when no candidate passes the expanded criterion
     - Head model: `smooth_img` box smoothing with a kernel below one voxel no longer fails, and anisotropic 2D box kernels keep the image size; `segmentation_run` no longer forces `charm --forcerun` when `path.seg` has no trailing separator
     - Uncertainty: the cleanup after the uncertainty report keeps the heating results (`heating_res`) and removes only the preprocessing caches
