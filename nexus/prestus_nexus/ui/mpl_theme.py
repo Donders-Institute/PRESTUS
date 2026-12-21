@@ -28,7 +28,8 @@ CARD_NAMES = {"Card", "SubGroup", "LoadFooter"}
 _ROLES: dict[str, str] = {}
 for _pal in (style.C_DARK, style.C):
     for _k, _v in _pal.items():
-        if _k != "on_brand":                      # same white as 'surface' in the light theme
+        if not _k.startswith("on_"):              # text-on-fill roles (on_brand, on_status) repeat other
+                                                  # colours, e.g. the white of 'surface': never a plot's role
             _ROLES[_v.lower()] = _k
 
 
