@@ -548,6 +548,7 @@ grid:
                       # Integer (e.g. 20): fixed thickness; may slow FFT if grid_N + 2*pml_size
                       #   has large prime factors.
   water_baseline_grid: 'beam' # Grid of the k-Wave free-water baseline: 'beam' (box around the source and beam: same free-field result, a fraction of the cost) | 'full' (the whole simulation grid)
+  water_baseline_time: 'beam' # Time axis of the k-Wave free-water baseline: 'beam' (start ramp + steady_state_transits diagonals of the baseline grid at the water sound speed + recording window, at most the head run's; kept when sim_time_us is set) | 'full' (the head run's)
   source_ppw: []      # Points Per Wavelength [default: calculated internally]
   min_ppw: 6          # Minimum acceptable PPW at the fundamental frequency; triggers a warning if violated
   source_cfl: 0.15    # Courant-Friedrichs-Lewy fraction

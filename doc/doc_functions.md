@@ -166,6 +166,7 @@ On this page:
 | `validate_transducer_library`           | Validate calibration library against equipment configs |
 | `water_baseline`                        | Measure free-water ISPPA at the current source amplitude |
 | `water_baseline_box`                    | Grid, source and sensor of the free-water baseline cropped to the beam |
+| `water_baseline_time_axis`              | Time axis of the free-water baseline sized to its own grid |
 | `write_axial_profiles`                  | Write axial profiles as a profile CSV plus YAML sidecar |
 
 #### CORE

@@ -8,7 +8,8 @@ function [kgrid_b, source_b, sensor_b, offset] = water_baseline_box(parameters, 
 % the geometric focus, widened by 10 mm, rounded up to a multiple of 8
 % voxels per axis (within the grid). The source signals are kept as they
 % are: k-Wave orders source points by linear index, and that order is the
-% same inside any sub-box. Same time axis, so the steady state is reached.
+% same inside any sub-box. Same time axis as the head run; with
+% grid.water_baseline_time 'beam', WATER_BASELINE_TIME_AXIS shortens it to the box.
 %
 % Returns the inputs unchanged (offset [0 0 0]) when the box would not save
 % at least 20 % of the voxels, for axisymmetric grids, and for sources other
@@ -21,7 +22,7 @@ function [kgrid_b, source_b, sensor_b, offset] = water_baseline_box(parameters, 
 %   offset - [1 x n_dims] voxel offset of the box in the grid (box voxel v
 %            is grid voxel v + offset)
 %
-% See also: WATER_BASELINE
+% See also: WATER_BASELINE, WATER_BASELINE_TIME_AXIS
 
 arguments
     parameters (1,1) struct

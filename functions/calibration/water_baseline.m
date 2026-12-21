@@ -104,6 +104,9 @@ end
                 strcmpi(char(parameters.grid.water_baseline_grid), 'beam')
             [kgrid, source, sensor, box_offset] = water_baseline_box(parameters, kgrid, source, sensor);
         end
+        % grid.water_baseline_time 'beam' (default): a time axis sized to this grid
+        % (WATER_BASELINE_TIME_AXIS); 'full' keeps the head run's
+        [kgrid, source, sensor] = water_baseline_time_axis(parameters, kgrid, source, sensor, wp.sound_speed);
         pml_range = [];
         if isfield(parameters.grid, 'pml_size_range'); pml_range = parameters.grid.pml_size_range; end
         input_args = struct( ...

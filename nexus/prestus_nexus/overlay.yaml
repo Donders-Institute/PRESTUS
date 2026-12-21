@@ -414,6 +414,7 @@ fields:
   time_reversal.placement_search.jitter_mm: {kind: yaml, unit: mm}
   time_reversal.placement_search.jitter_mode: {kind: str, choices: [grid, scalp]}
   grid.water_baseline_grid: {kind: str, choices: [beam, full]}
+  grid.water_baseline_time: {kind: str, choices: [beam, full], help: "'beam' runs the free-water baseline only as long as its own grid needs (start ramp, steady-state transits of its diagonal in water, recording window): the same result in about 60 % of the time steps. 'full' keeps the head run's duration."}
   time_reversal.pose_workflow.poses: {kind: yaml, help: "Pose ids of the pose table to verify as well, e.g. [12, 40]."}
   time_reversal.pose_workflow.aim: {kind: str, choices: [corrected, geometric, both]}
   time_reversal.pose_workflow.verify_fov: {kind: str, choices: [partial, full, config]}
@@ -1459,6 +1460,7 @@ display:
   transducer.combo: {label: "Device combination"}
   grid.water_margin_mm: {label: "Lateral water margin"}
   grid.water_baseline_grid: {label: "Free-water baseline grid"}
+  grid.water_baseline_time: {label: "Free-water baseline duration"}
   placement.tus_entry.exclu_mask: {label: "Exclusion mask"}
   placement.plantus.min_distance_mm: {label: "Min. distance"}
   placement.plantus.max_distance_mm: {label: "Max. distance"}
@@ -1507,6 +1509,7 @@ choice_labels:
   headmodel.crop_region: {skin: Outer skin, csf_expansion: CSF expansion (earlier)}
   grid.axisymmetric_output: {auto: Auto, '2d': 2D plane, '3d': 3D volume}
   grid.water_baseline_grid: {beam: Beam box, full: Full grid}
+  grid.water_baseline_time: {beam: Beam box, full: Head run}
   headmodel.smooth_method: {gaussian: Gaussian, box: Box, 'off': 'Off'}
   headmodel.skull_fill_method: {rubberwrap: Rubber wrap, imclose: Morphological closing, 'off': 'Off'}
   headmodel.air_cavities.source: {none: 'Off', simnibs: SimNIBS air label, segmentation: Segmentation labels, hu: CT HU window}

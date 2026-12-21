@@ -259,6 +259,18 @@ classdef CWSourceMatrix
             basis  = double([obj.cs_; -obj.sn_]);                     % 2 x Nt
         end
 
+        function obj = with_nt(obj, Nt)
+            % The same signals on the first Nt time steps, for a shorter run
+            % on the same time step (WATER_BASELINE_BOX)
+            if Nt < 1 || Nt > double(obj.Nt_) || Nt ~= round(Nt)
+                error('CWSourceMatrix:withNt', 'Nt must be a whole number from 1 to %d; got %g.', ...
+                    double(obj.Nt_), Nt);
+            end
+            obj.Nt_ = int32(Nt);
+            obj.cs_ = obj.cs_(1:Nt);
+            obj.sn_ = obj.sn_(1:Nt);
+        end
+
     end
 
     methods (Access = private)
