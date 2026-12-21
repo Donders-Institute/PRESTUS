@@ -48,7 +48,7 @@ Levels are attributed per `methods (Test, TestTags = ...)` block (its own plus t
 | [(top level)](#top-level) | 1 | 1 | 0 | 0 | 0 | 0 |
 | **all** | **628** | **407** | **182** | **0** | **1** | **38** |
 
-Nexus modules (131): direct 109, indirect only 21, MATLAB-marked tests only 0, none 1.
+Nexus modules (132): direct 109, indirect only 22, MATLAB-marked tests only 0, none 1.
 
 ## acoustic
 
@@ -852,137 +852,138 @@ A pytest file counts as direct when it imports the module, indirect when it impo
 
 | Module | Status | Direct tests | Indirect tests |
 |---|---|---|---|
-| `__init__` | direct | `test_acoustic_fov`, `test_affix_lookup`, `test_beam_model`, `test_beam_view`, `test_bridge`, `test_bridge_pages` +85 more | - |
+| `__init__` | direct | `test_accessibility`, `test_acoustic_fov`, `test_affix_lookup`, `test_beam_model`, `test_beam_view`, `test_bridge` +86 more | - |
 | `__main__` | none | - | - |
 | `app` | direct | `test_remote`, `test_update` | - |
 | `askpass` | direct | `test_remote` | 1: `test_update` |
-| `beam_model` | direct | `test_beam_model` | 40: `test_acoustic_fov`, `test_affix_lookup`, `test_beam_view` +37 more |
-| `bridge` | direct | `test_bridge`, `test_bridge_pages`, `test_bridge_pages_matlab (matlab)`, `test_launcher`, `test_uncertainty` | 38: `test_acoustic_fov`, `test_affix_lookup`, `test_beam_view` +35 more |
-| `calibration` | direct | `test_calibration_logic` | 39: `test_acoustic_fov`, `test_affix_lookup`, `test_bridge_pages` +36 more |
-| `carbon` | direct | `test_carbon` | 41: `test_acoustic_fov`, `test_affix_lookup`, `test_bridge_pages` +38 more |
-| `checks` | direct | `test_acoustic_fov`, `test_checks`, `test_checks_cache`, `test_drive`, `test_equipment`, `test_followup` +10 more | 38: `test_affix_lookup`, `test_beam_view`, `test_bridge_pages` +35 more |
-| `coupling` | direct | `test_coupling` | 40: `test_acoustic_fov`, `test_affix_lookup`, `test_bridge_pages` +37 more |
-| `demo` | direct | `test_water_demo` | 38: `test_acoustic_fov`, `test_affix_lookup`, `test_bridge_pages` +35 more |
-| `docs` | direct | `test_docs` | 46: `test_acoustic_fov`, `test_affix_lookup`, `test_beam_view` +43 more |
-| `equipment` | direct | `test_acoustic_fov`, `test_beam_model`, `test_beam_view`, `test_bridge_pages`, `test_bridge_pages_matlab (matlab)`, `test_calibration_logic` +12 more | 57: `test_affix_lookup`, `test_carbon`, `test_checks` +54 more |
-| `equipment_editor` | direct | `test_equipment_editor` | 39: `test_acoustic_fov`, `test_affix_lookup`, `test_bridge_pages` +36 more |
-| `estimate` | direct | `test_estimate` | 42: `test_acoustic_fov`, `test_affix_lookup`, `test_bridge_pages` +39 more |
-| `focal_widths` | direct | `test_focal_widths` | 39: `test_acoustic_fov`, `test_affix_lookup`, `test_bridge_pages` +36 more |
-| `followup` | direct | `test_followup` | 53: `test_acoustic_fov`, `test_affix_lookup`, `test_beam_view` +50 more |
-| `fov` | direct | `test_acoustic_fov`, `test_choice_icons` | 75: `test_affix_lookup`, `test_beam_model`, `test_beam_view` +72 more |
-| `fsio` | direct | `test_fsio` | 80: `test_acoustic_fov`, `test_affix_lookup`, `test_beam_model` +77 more |
-| `heuristic_import` | direct | `test_heuristic_import` | 42: `test_acoustic_fov`, `test_affix_lookup`, `test_beam_view` +39 more |
-| `itrusst_report` | direct | `test_focal_widths`, `test_itrusst_risk_status`, `test_results` | 37: `test_acoustic_fov`, `test_affix_lookup`, `test_bridge_pages` +34 more |
-| `jobs` | direct | `test_jobs`, `test_login_node_guard`, `test_progress`, `test_remote`, `test_run_page_jobs` | 35: `test_acoustic_fov`, `test_affix_lookup`, `test_bridge_pages` +32 more |
-| `labels` | direct | `test_hover_labels`, `test_schema` | 57: `test_acoustic_fov`, `test_affix_lookup`, `test_beam_view` +54 more |
-| `launcher` | direct | `test_bridge_pages_matlab (matlab)`, `test_followup`, `test_heuristic_segmentation`, `test_launcher`, `test_remote`, `test_sequence` +1 more | 40: `test_acoustic_fov`, `test_affix_lookup`, `test_beam_view` +37 more |
+| `beam_model` | direct | `test_beam_model` | 41: `test_accessibility`, `test_acoustic_fov`, `test_affix_lookup` +38 more |
+| `bridge` | direct | `test_bridge`, `test_bridge_pages`, `test_bridge_pages_matlab (matlab)`, `test_launcher`, `test_uncertainty` | 39: `test_accessibility`, `test_acoustic_fov`, `test_affix_lookup` +36 more |
+| `calibration` | direct | `test_calibration_logic` | 40: `test_accessibility`, `test_acoustic_fov`, `test_affix_lookup` +37 more |
+| `carbon` | direct | `test_carbon` | 57: `test_accessibility`, `test_acoustic_fov`, `test_affix_lookup` +54 more |
+| `checks` | direct | `test_accessibility`, `test_acoustic_fov`, `test_checks`, `test_checks_cache`, `test_drive`, `test_equipment` +11 more | 38: `test_affix_lookup`, `test_beam_view`, `test_bridge_pages` +35 more |
+| `coupling` | direct | `test_coupling` | 41: `test_accessibility`, `test_acoustic_fov`, `test_affix_lookup` +38 more |
+| `demo` | direct | `test_water_demo` | 39: `test_accessibility`, `test_acoustic_fov`, `test_affix_lookup` +36 more |
+| `docs` | direct | `test_docs` | 47: `test_accessibility`, `test_acoustic_fov`, `test_affix_lookup` +44 more |
+| `equipment` | direct | `test_acoustic_fov`, `test_beam_model`, `test_beam_view`, `test_bridge_pages`, `test_bridge_pages_matlab (matlab)`, `test_calibration_logic` +12 more | 58: `test_accessibility`, `test_affix_lookup`, `test_carbon` +55 more |
+| `equipment_editor` | direct | `test_equipment_editor` | 40: `test_accessibility`, `test_acoustic_fov`, `test_affix_lookup` +37 more |
+| `estimate` | direct | `test_estimate` | 58: `test_accessibility`, `test_acoustic_fov`, `test_affix_lookup` +55 more |
+| `focal_widths` | direct | `test_focal_widths` | 40: `test_accessibility`, `test_acoustic_fov`, `test_affix_lookup` +37 more |
+| `followup` | direct | `test_followup` | 54: `test_accessibility`, `test_acoustic_fov`, `test_affix_lookup` +51 more |
+| `fov` | direct | `test_acoustic_fov`, `test_choice_icons` | 76: `test_accessibility`, `test_affix_lookup`, `test_beam_model` +73 more |
+| `fsio` | direct | `test_fsio` | 81: `test_accessibility`, `test_acoustic_fov`, `test_affix_lookup` +78 more |
+| `heuristic_import` | direct | `test_heuristic_import` | 43: `test_accessibility`, `test_acoustic_fov`, `test_affix_lookup` +40 more |
+| `itrusst_report` | direct | `test_accessibility`, `test_focal_widths`, `test_itrusst_risk_status`, `test_results` | 37: `test_acoustic_fov`, `test_affix_lookup`, `test_bridge_pages` +34 more |
+| `jobs` | direct | `test_accessibility`, `test_jobs`, `test_login_node_guard`, `test_progress`, `test_remote`, `test_run_page_jobs` | 50: `test_acoustic_fov`, `test_affix_lookup`, `test_beam_view` +47 more |
+| `labels` | direct | `test_hover_labels`, `test_schema` | 58: `test_accessibility`, `test_acoustic_fov`, `test_affix_lookup` +55 more |
+| `launcher` | direct | `test_bridge_pages_matlab (matlab)`, `test_followup`, `test_heuristic_segmentation`, `test_launcher`, `test_remote`, `test_sequence` +1 more | 41: `test_accessibility`, `test_acoustic_fov`, `test_affix_lookup` +38 more |
 | `launcher_icon` | direct | `test_launcher_icon` | - |
-| `localcopy` | direct | `test_localcopy` | 82: `test_acoustic_fov`, `test_affix_lookup`, `test_beam_model` +79 more |
-| `localite` | direct | `test_localite_file_import` | 54: `test_acoustic_fov`, `test_affix_lookup`, `test_beam_view` +51 more |
-| `matlab_log` | direct | `test_matlab_log` | 38: `test_acoustic_fov`, `test_affix_lookup`, `test_bridge_pages` +35 more |
-| `merge` | indirect only | - | 78: `test_acoustic_fov`, `test_affix_lookup`, `test_beam_model` +75 more |
-| `mesh3d` | direct | `test_mesh3d`, `test_plantus` | 40: `test_acoustic_fov`, `test_affix_lookup`, `test_beam_view` +37 more |
-| `model` | direct | `test_acoustic_fov`, `test_affix_lookup`, `test_beam_model`, `test_beam_view`, `test_bridge_pages`, `test_bridge_pages_matlab (matlab)` +64 more | 5: `test_export`, `test_field_labels`, `test_itrusst_risk_status` +2 more |
-| `multitransducer` | direct | `test_multitransducer` | 45: `test_acoustic_fov`, `test_affix_lookup`, `test_beam_view` +42 more |
-| `neuronav_import` | direct | `test_neuronav_import` | 65: `test_acoustic_fov`, `test_affix_lookup`, `test_beam_view` +62 more |
-| `outputs` | direct | `test_affix_lookup`, `test_checks`, `test_heuristic_import`, `test_heuristic_segmentation`, `test_isppa_checks`, `test_run_plan` | 43: `test_acoustic_fov`, `test_beam_view`, `test_bridge_pages` +40 more |
-| `paths` | direct | `test_checks`, `test_localcopy`, `test_quickstart` | 80: `test_acoustic_fov`, `test_affix_lookup`, `test_beam_model` +77 more |
-| `pct_lines` | direct | `test_pct_lines`, `test_run_plan` | 55: `test_acoustic_fov`, `test_affix_lookup`, `test_beam_view` +52 more |
-| `placement` | direct | `test_acoustic_fov`, `test_equipment`, `test_matlab_roundtrip (matlab)`, `test_mesh3d`, `test_placement`, `test_viewer` | 58: `test_affix_lookup`, `test_beam_view`, `test_bridge_pages` +55 more |
-| `plantus` | direct | `test_plantus` | 39: `test_acoustic_fov`, `test_affix_lookup`, `test_bridge_pages` +36 more |
-| `predict_outputs` | direct | `test_predict_outputs`, `test_run_plan` | 48: `test_acoustic_fov`, `test_affix_lookup`, `test_beam_view` +45 more |
-| `presets` | direct | `test_presets` | 39: `test_acoustic_fov`, `test_affix_lookup`, `test_bridge_pages` +36 more |
-| `proctree` | direct | `test_bridge`, `test_run_page_jobs` | 41: `test_acoustic_fov`, `test_affix_lookup`, `test_beam_view` +38 more |
-| `progress` | direct | `test_progress` | 39: `test_acoustic_fov`, `test_affix_lookup`, `test_bridge_pages` +36 more |
-| `project_defaults` | direct | `test_project_defaults`, `test_undo` | 39: `test_acoustic_fov`, `test_affix_lookup`, `test_bridge_pages` +36 more |
-| `quickstart` | direct | `test_quickstart` | 38: `test_acoustic_fov`, `test_affix_lookup`, `test_bridge_pages` +35 more |
-| `remote` | direct | `test_checks`, `test_jobs`, `test_launcher`, `test_remote`, `test_remote_paths`, `test_simnibs` | 36: `test_acoustic_fov`, `test_affix_lookup`, `test_bridge_pages` +33 more |
-| `results` | direct | `test_focal_widths`, `test_followup`, `test_results` | 37: `test_acoustic_fov`, `test_affix_lookup`, `test_bridge_pages` +34 more |
-| `run_plan` | direct | `test_run_plan`, `test_workload` | 40: `test_acoustic_fov`, `test_affix_lookup`, `test_bridge_pages` +37 more |
-| `schema` | direct | `test_choice_icons`, `test_docs`, `test_project_defaults`, `test_schema` | 74: `test_acoustic_fov`, `test_affix_lookup`, `test_beam_model` +71 more |
-| `segmentation` | direct | `test_heuristic_segmentation` | 38: `test_acoustic_fov`, `test_affix_lookup`, `test_bridge_pages` +35 more |
-| `sequence` | direct | `test_sequence`, `test_sequence_card` | 54: `test_acoustic_fov`, `test_affix_lookup`, `test_beam_view` +51 more |
-| `session` | direct | `test_acoustic_fov`, `test_bridge_pages`, `test_bridge_pages_matlab (matlab)`, `test_calibration_selection`, `test_choice_icons`, `test_combo_widths` +28 more | 5: `test_affix_lookup`, `test_focal_widths`, `test_results` +2 more |
-| `simnibs` | direct | `test_checks`, `test_infrastructure`, `test_simnibs` | 52: `test_acoustic_fov`, `test_affix_lookup`, `test_beam_view` +49 more |
-| `study` | direct | `test_affix_lookup`, `test_calibration_logic`, `test_isppa_checks`, `test_study` | 62: `test_acoustic_fov`, `test_beam_view`, `test_bridge_pages` +59 more |
-| `telemetry` | direct | `test_telemetry` | 38: `test_acoustic_fov`, `test_affix_lookup`, `test_bridge_pages` +35 more |
-| `timing` | direct | `test_duration_fields`, `test_sequence`, `test_timing` | 53: `test_acoustic_fov`, `test_affix_lookup`, `test_beam_view` +50 more |
-| `tissue_census` | direct | `test_tissue_census` | 39: `test_acoustic_fov`, `test_affix_lookup`, `test_bridge_pages` +36 more |
-| `ui.__init__` | direct | `test_acoustic_fov`, `test_affix_lookup`, `test_beam_view`, `test_bridge_pages`, `test_bridge_pages_matlab (matlab)`, `test_calibration_plots` +51 more | 27: `test_beam_model`, `test_bridge`, `test_calibration_logic` +24 more |
-| `ui.beam_view` | direct | `test_beam_view` | 39: `test_acoustic_fov`, `test_affix_lookup`, `test_bridge_pages` +36 more |
-| `ui.calibration_page` | direct | `test_bridge_pages` | 38: `test_acoustic_fov`, `test_affix_lookup`, `test_bridge_pages_matlab` +35 more |
-| `ui.calibration_plots` | direct | `test_calibration_plots`, `test_calibration_selection`, `test_export` | 38: `test_acoustic_fov`, `test_affix_lookup`, `test_bridge_pages` +35 more |
-| `ui.changed_dot` | direct | `test_ui_tabs` | 40: `test_acoustic_fov`, `test_affix_lookup`, `test_bridge_pages` +37 more |
-| `ui.charm_report` | direct | `test_ui_tabs` | 38: `test_acoustic_fov`, `test_affix_lookup`, `test_bridge_pages` +35 more |
-| `ui.choice_icons` | direct | `test_choice_icons` | 52: `test_acoustic_fov`, `test_affix_lookup`, `test_beam_view` +49 more |
-| `ui.coupling_view` | direct | `test_export`, `test_sequence_card` | 38: `test_acoustic_fov`, `test_affix_lookup`, `test_bridge_pages` +35 more |
-| `ui.empty_state` | indirect only | - | 44: `test_acoustic_fov`, `test_affix_lookup`, `test_beam_view` +41 more |
-| `ui.equipment_page` | indirect only | - | 39: `test_acoustic_fov`, `test_affix_lookup`, `test_bridge_pages` +36 more |
-| `ui.errors` | direct | `test_errors`, `test_main_window_wiring` | 78: `test_acoustic_fov`, `test_affix_lookup`, `test_beam_model` +75 more |
-| `ui.export` | direct | `test_export`, `test_mpl_theme` | 44: `test_acoustic_fov`, `test_affix_lookup`, `test_beam_view` +41 more |
-| `ui.field_search` | direct | `test_ui_tabs` | 38: `test_acoustic_fov`, `test_affix_lookup`, `test_bridge_pages` +35 more |
-| `ui.fields` | direct | `test_choice_icons`, `test_duration_fields`, `test_hover_labels`, `test_main_window_wiring`, `test_nested_list_fields`, `test_stage_checkboxes` | 36: `test_acoustic_fov`, `test_affix_lookup`, `test_bridge_pages` +33 more |
-| `ui.file_badge` | indirect only | - | 42: `test_acoustic_fov`, `test_affix_lookup`, `test_bridge_pages` +39 more |
-| `ui.followup_dialog` | direct | `test_followup` | 38: `test_acoustic_fov`, `test_affix_lookup`, `test_bridge_pages` +35 more |
-| `ui.fov_selector` | direct | `test_acoustic_fov` | 41: `test_affix_lookup`, `test_beam_view`, `test_bridge_pages` +38 more |
-| `ui.head_sketch` | indirect only | - | 42: `test_acoustic_fov`, `test_affix_lookup`, `test_bridge_pages` +39 more |
-| `ui.heat_view` | indirect only | - | 39: `test_acoustic_fov`, `test_affix_lookup`, `test_bridge_pages` +36 more |
-| `ui.heuristic_page` | direct | `test_heuristic_segmentation` | 38: `test_acoustic_fov`, `test_affix_lookup`, `test_bridge_pages` +35 more |
-| `ui.icons` | direct | `test_checks`, `test_choice_icons`, `test_main_window_wiring`, `test_run_plan`, `test_section_relevance`, `test_tabbar` +1 more | 46: `test_acoustic_fov`, `test_affix_lookup`, `test_beam_view` +43 more |
-| `ui.io_preview` | direct | `test_checks` | 39: `test_acoustic_fov`, `test_affix_lookup`, `test_bridge_pages` +36 more |
-| `ui.isppa_sweep` | direct | `test_followup` | 41: `test_acoustic_fov`, `test_affix_lookup`, `test_bridge_pages` +38 more |
-| `ui.jobs_view` | direct | `test_progress` | 38: `test_acoustic_fov`, `test_affix_lookup`, `test_bridge_pages` +35 more |
-| `ui.live_field` | direct | `test_progress` | 38: `test_acoustic_fov`, `test_affix_lookup`, `test_bridge_pages` +35 more |
-| `ui.load_footer` | indirect only | - | 39: `test_acoustic_fov`, `test_affix_lookup`, `test_bridge_pages` +36 more |
-| `ui.localite_import` | direct | `test_ui_tabs` | 38: `test_acoustic_fov`, `test_affix_lookup`, `test_bridge_pages` +35 more |
-| `ui.localite_page` | direct | `test_bridge_pages` | 38: `test_acoustic_fov`, `test_affix_lookup`, `test_bridge_pages_matlab` +35 more |
-| `ui.main_window` | direct | `test_acoustic_fov`, `test_bridge_pages`, `test_bridge_pages_matlab (matlab)`, `test_calibration_selection`, `test_choice_icons`, `test_combo_widths` +27 more | 6: `test_affix_lookup`, `test_focal_widths`, `test_followup` +3 more |
-| `ui.matlab_status` | indirect only | - | 39: `test_acoustic_fov`, `test_affix_lookup`, `test_bridge_pages` +36 more |
-| `ui.medium_selector` | direct | `test_choice_icons` | 38: `test_acoustic_fov`, `test_affix_lookup`, `test_bridge_pages` +35 more |
-| `ui.medium_table` | indirect only | - | 39: `test_acoustic_fov`, `test_affix_lookup`, `test_bridge_pages` +36 more |
-| `ui.mpl_theme` | direct | `test_export`, `test_mpl_theme` | 44: `test_acoustic_fov`, `test_affix_lookup`, `test_beam_view` +41 more |
-| `ui.notify` | indirect only | - | 39: `test_acoustic_fov`, `test_affix_lookup`, `test_bridge_pages` +36 more |
-| `ui.ortho_view` | direct | `test_hover_labels` | 41: `test_acoustic_fov`, `test_affix_lookup`, `test_beam_view` +38 more |
-| `ui.partial_run` | indirect only | - | 39: `test_acoustic_fov`, `test_affix_lookup`, `test_bridge_pages` +36 more |
-| `ui.path_map_editor` | indirect only | - | 39: `test_acoustic_fov`, `test_affix_lookup`, `test_bridge_pages` +36 more |
-| `ui.pct_flow` | indirect only | - | 39: `test_acoustic_fov`, `test_affix_lookup`, `test_bridge_pages` +36 more |
-| `ui.pct_formulas` | indirect only | - | 42: `test_acoustic_fov`, `test_affix_lookup`, `test_bridge_pages` +39 more |
-| `ui.pct_page` | direct | `test_affix_lookup`, `test_uncertainty` | 37: `test_acoustic_fov`, `test_bridge_pages`, `test_bridge_pages_matlab` +34 more |
-| `ui.pipeline_options` | direct | `test_followup` | 38: `test_acoustic_fov`, `test_affix_lookup`, `test_bridge_pages` +35 more |
-| `ui.placement_viewer` | direct | `test_acoustic_fov`, `test_beam_view`, `test_isppa_checks`, `test_mesh3d`, `test_viewer` | 37: `test_affix_lookup`, `test_bridge_pages`, `test_bridge_pages_matlab` +34 more |
-| `ui.plantus_page` | direct | `test_ui_tabs` | 38: `test_acoustic_fov`, `test_affix_lookup`, `test_bridge_pages` +35 more |
-| `ui.pose_table` | indirect only | - | 39: `test_acoustic_fov`, `test_affix_lookup`, `test_bridge_pages` +36 more |
-| `ui.progress_panel` | direct | `test_progress` | 38: `test_acoustic_fov`, `test_affix_lookup`, `test_bridge_pages` +35 more |
-| `ui.readout` | indirect only | - | 46: `test_acoustic_fov`, `test_affix_lookup`, `test_beam_view` +43 more |
-| `ui.results_page` | direct | `test_focal_widths`, `test_followup`, `test_results` | 36: `test_acoustic_fov`, `test_affix_lookup`, `test_bridge_pages` +33 more |
-| `ui.run_page` | direct | `test_bridge_pages`, `test_login_node_guard`, `test_progress`, `test_ui_tabs` | 35: `test_acoustic_fov`, `test_affix_lookup`, `test_bridge_pages_matlab` +32 more |
-| `ui.run_plan_card` | direct | `test_run_plan` | 39: `test_acoustic_fov`, `test_affix_lookup`, `test_bridge_pages` +36 more |
-| `ui.run_profile` | indirect only | - | 39: `test_acoustic_fov`, `test_affix_lookup`, `test_bridge_pages` +36 more |
-| `ui.section` | direct | `test_duration_fields`, `test_field_labels`, `test_hover_labels`, `test_main_window_wiring`, `test_section_relevance`, `test_sequence_card` +2 more | 33: `test_acoustic_fov`, `test_affix_lookup`, `test_bridge_pages` +30 more |
-| `ui.segmentation_panel` | direct | `test_heuristic_segmentation` | 38: `test_acoustic_fov`, `test_affix_lookup`, `test_bridge_pages` +35 more |
+| `localcopy` | direct | `test_localcopy` | 83: `test_accessibility`, `test_acoustic_fov`, `test_affix_lookup` +80 more |
+| `localite` | direct | `test_localite_file_import` | 55: `test_accessibility`, `test_acoustic_fov`, `test_affix_lookup` +52 more |
+| `matlab_log` | direct | `test_matlab_log` | 39: `test_accessibility`, `test_acoustic_fov`, `test_affix_lookup` +36 more |
+| `merge` | indirect only | - | 79: `test_accessibility`, `test_acoustic_fov`, `test_affix_lookup` +76 more |
+| `mesh3d` | direct | `test_mesh3d`, `test_plantus` | 41: `test_accessibility`, `test_acoustic_fov`, `test_affix_lookup` +38 more |
+| `model` | direct | `test_accessibility`, `test_acoustic_fov`, `test_affix_lookup`, `test_beam_model`, `test_beam_view`, `test_bridge_pages` +65 more | 5: `test_export`, `test_field_labels`, `test_itrusst_risk_status` +2 more |
+| `multitransducer` | direct | `test_multitransducer` | 46: `test_accessibility`, `test_acoustic_fov`, `test_affix_lookup` +43 more |
+| `neuronav_import` | direct | `test_neuronav_import` | 66: `test_accessibility`, `test_acoustic_fov`, `test_affix_lookup` +63 more |
+| `outputs` | direct | `test_affix_lookup`, `test_checks`, `test_heuristic_import`, `test_heuristic_segmentation`, `test_isppa_checks`, `test_run_plan` | 55: `test_accessibility`, `test_acoustic_fov`, `test_beam_view` +52 more |
+| `paths` | direct | `test_checks`, `test_localcopy`, `test_quickstart` | 81: `test_accessibility`, `test_acoustic_fov`, `test_affix_lookup` +78 more |
+| `pct_lines` | direct | `test_pct_lines`, `test_run_plan` | 56: `test_accessibility`, `test_acoustic_fov`, `test_affix_lookup` +53 more |
+| `placement` | direct | `test_acoustic_fov`, `test_equipment`, `test_matlab_roundtrip (matlab)`, `test_mesh3d`, `test_placement`, `test_viewer` | 59: `test_accessibility`, `test_affix_lookup`, `test_beam_view` +56 more |
+| `plantus` | direct | `test_plantus` | 40: `test_accessibility`, `test_acoustic_fov`, `test_affix_lookup` +37 more |
+| `predict_outputs` | direct | `test_predict_outputs`, `test_run_plan` | 60: `test_accessibility`, `test_acoustic_fov`, `test_affix_lookup` +57 more |
+| `presets` | direct | `test_presets` | 40: `test_accessibility`, `test_acoustic_fov`, `test_affix_lookup` +37 more |
+| `proctree` | direct | `test_bridge`, `test_run_page_jobs` | 42: `test_accessibility`, `test_acoustic_fov`, `test_affix_lookup` +39 more |
+| `progress` | direct | `test_progress` | 55: `test_accessibility`, `test_acoustic_fov`, `test_affix_lookup` +52 more |
+| `project_defaults` | direct | `test_project_defaults`, `test_undo` | 40: `test_accessibility`, `test_acoustic_fov`, `test_affix_lookup` +37 more |
+| `quickstart` | direct | `test_quickstart` | 39: `test_accessibility`, `test_acoustic_fov`, `test_affix_lookup` +36 more |
+| `remote` | direct | `test_checks`, `test_jobs`, `test_launcher`, `test_remote`, `test_remote_paths`, `test_simnibs` | 37: `test_accessibility`, `test_acoustic_fov`, `test_affix_lookup` +34 more |
+| `results` | direct | `test_focal_widths`, `test_followup`, `test_results` | 38: `test_accessibility`, `test_acoustic_fov`, `test_affix_lookup` +35 more |
+| `run_plan` | direct | `test_run_plan`, `test_workload` | 56: `test_accessibility`, `test_acoustic_fov`, `test_affix_lookup` +53 more |
+| `schema` | direct | `test_choice_icons`, `test_docs`, `test_project_defaults`, `test_schema` | 75: `test_accessibility`, `test_acoustic_fov`, `test_affix_lookup` +72 more |
+| `segmentation` | direct | `test_heuristic_segmentation` | 39: `test_accessibility`, `test_acoustic_fov`, `test_affix_lookup` +36 more |
+| `sequence` | direct | `test_sequence`, `test_sequence_card` | 55: `test_accessibility`, `test_acoustic_fov`, `test_affix_lookup` +52 more |
+| `session` | direct | `test_accessibility`, `test_acoustic_fov`, `test_bridge_pages`, `test_bridge_pages_matlab (matlab)`, `test_calibration_selection`, `test_choice_icons` +29 more | 5: `test_affix_lookup`, `test_focal_widths`, `test_results` +2 more |
+| `simnibs` | direct | `test_checks`, `test_infrastructure`, `test_simnibs` | 53: `test_accessibility`, `test_acoustic_fov`, `test_affix_lookup` +50 more |
+| `study` | direct | `test_affix_lookup`, `test_calibration_logic`, `test_isppa_checks`, `test_study` | 63: `test_accessibility`, `test_acoustic_fov`, `test_beam_view` +60 more |
+| `telemetry` | direct | `test_telemetry` | 39: `test_accessibility`, `test_acoustic_fov`, `test_affix_lookup` +36 more |
+| `timing` | direct | `test_duration_fields`, `test_sequence`, `test_timing` | 54: `test_accessibility`, `test_acoustic_fov`, `test_affix_lookup` +51 more |
+| `tissue_census` | direct | `test_tissue_census` | 40: `test_accessibility`, `test_acoustic_fov`, `test_affix_lookup` +37 more |
+| `ui.__init__` | direct | `test_accessibility`, `test_acoustic_fov`, `test_affix_lookup`, `test_beam_view`, `test_bridge_pages`, `test_bridge_pages_matlab (matlab)` +52 more | 27: `test_beam_model`, `test_bridge`, `test_calibration_logic` +24 more |
+| `ui.a11y` | indirect only | - | 55: `test_accessibility`, `test_acoustic_fov`, `test_affix_lookup` +52 more |
+| `ui.beam_view` | direct | `test_beam_view` | 40: `test_accessibility`, `test_acoustic_fov`, `test_affix_lookup` +37 more |
+| `ui.calibration_page` | direct | `test_bridge_pages` | 39: `test_accessibility`, `test_acoustic_fov`, `test_affix_lookup` +36 more |
+| `ui.calibration_plots` | direct | `test_calibration_plots`, `test_calibration_selection`, `test_export` | 39: `test_accessibility`, `test_acoustic_fov`, `test_affix_lookup` +36 more |
+| `ui.changed_dot` | direct | `test_ui_tabs` | 41: `test_accessibility`, `test_acoustic_fov`, `test_affix_lookup` +38 more |
+| `ui.charm_report` | direct | `test_ui_tabs` | 39: `test_accessibility`, `test_acoustic_fov`, `test_affix_lookup` +36 more |
+| `ui.choice_icons` | direct | `test_choice_icons` | 53: `test_accessibility`, `test_acoustic_fov`, `test_affix_lookup` +50 more |
+| `ui.coupling_view` | direct | `test_export`, `test_sequence_card` | 39: `test_accessibility`, `test_acoustic_fov`, `test_affix_lookup` +36 more |
+| `ui.empty_state` | indirect only | - | 45: `test_accessibility`, `test_acoustic_fov`, `test_affix_lookup` +42 more |
+| `ui.equipment_page` | indirect only | - | 40: `test_accessibility`, `test_acoustic_fov`, `test_affix_lookup` +37 more |
+| `ui.errors` | direct | `test_errors`, `test_main_window_wiring` | 79: `test_accessibility`, `test_acoustic_fov`, `test_affix_lookup` +76 more |
+| `ui.export` | direct | `test_export`, `test_mpl_theme` | 45: `test_accessibility`, `test_acoustic_fov`, `test_affix_lookup` +42 more |
+| `ui.field_search` | direct | `test_ui_tabs` | 39: `test_accessibility`, `test_acoustic_fov`, `test_affix_lookup` +36 more |
+| `ui.fields` | direct | `test_choice_icons`, `test_duration_fields`, `test_hover_labels`, `test_main_window_wiring`, `test_nested_list_fields`, `test_stage_checkboxes` | 37: `test_accessibility`, `test_acoustic_fov`, `test_affix_lookup` +34 more |
+| `ui.file_badge` | indirect only | - | 43: `test_accessibility`, `test_acoustic_fov`, `test_affix_lookup` +40 more |
+| `ui.followup_dialog` | direct | `test_followup` | 39: `test_accessibility`, `test_acoustic_fov`, `test_affix_lookup` +36 more |
+| `ui.fov_selector` | direct | `test_acoustic_fov` | 42: `test_accessibility`, `test_affix_lookup`, `test_beam_view` +39 more |
+| `ui.head_sketch` | indirect only | - | 43: `test_accessibility`, `test_acoustic_fov`, `test_affix_lookup` +40 more |
+| `ui.heat_view` | indirect only | - | 40: `test_accessibility`, `test_acoustic_fov`, `test_affix_lookup` +37 more |
+| `ui.heuristic_page` | direct | `test_heuristic_segmentation` | 39: `test_accessibility`, `test_acoustic_fov`, `test_affix_lookup` +36 more |
+| `ui.icons` | direct | `test_checks`, `test_choice_icons`, `test_main_window_wiring`, `test_run_plan`, `test_section_relevance`, `test_tabbar` +1 more | 47: `test_accessibility`, `test_acoustic_fov`, `test_affix_lookup` +44 more |
+| `ui.io_preview` | direct | `test_checks` | 40: `test_accessibility`, `test_acoustic_fov`, `test_affix_lookup` +37 more |
+| `ui.isppa_sweep` | direct | `test_followup` | 42: `test_accessibility`, `test_acoustic_fov`, `test_affix_lookup` +39 more |
+| `ui.jobs_view` | direct | `test_progress` | 39: `test_accessibility`, `test_acoustic_fov`, `test_affix_lookup` +36 more |
+| `ui.live_field` | direct | `test_progress` | 39: `test_accessibility`, `test_acoustic_fov`, `test_affix_lookup` +36 more |
+| `ui.load_footer` | indirect only | - | 40: `test_accessibility`, `test_acoustic_fov`, `test_affix_lookup` +37 more |
+| `ui.localite_import` | direct | `test_ui_tabs` | 39: `test_accessibility`, `test_acoustic_fov`, `test_affix_lookup` +36 more |
+| `ui.localite_page` | direct | `test_bridge_pages` | 39: `test_accessibility`, `test_acoustic_fov`, `test_affix_lookup` +36 more |
+| `ui.main_window` | direct | `test_accessibility`, `test_acoustic_fov`, `test_bridge_pages`, `test_bridge_pages_matlab (matlab)`, `test_calibration_selection`, `test_choice_icons` +28 more | 6: `test_affix_lookup`, `test_focal_widths`, `test_followup` +3 more |
+| `ui.matlab_status` | indirect only | - | 40: `test_accessibility`, `test_acoustic_fov`, `test_affix_lookup` +37 more |
+| `ui.medium_selector` | direct | `test_choice_icons` | 39: `test_accessibility`, `test_acoustic_fov`, `test_affix_lookup` +36 more |
+| `ui.medium_table` | indirect only | - | 40: `test_accessibility`, `test_acoustic_fov`, `test_affix_lookup` +37 more |
+| `ui.mpl_theme` | direct | `test_export`, `test_mpl_theme` | 45: `test_accessibility`, `test_acoustic_fov`, `test_affix_lookup` +42 more |
+| `ui.notify` | indirect only | - | 40: `test_accessibility`, `test_acoustic_fov`, `test_affix_lookup` +37 more |
+| `ui.ortho_view` | direct | `test_hover_labels` | 42: `test_accessibility`, `test_acoustic_fov`, `test_affix_lookup` +39 more |
+| `ui.partial_run` | indirect only | - | 40: `test_accessibility`, `test_acoustic_fov`, `test_affix_lookup` +37 more |
+| `ui.path_map_editor` | indirect only | - | 40: `test_accessibility`, `test_acoustic_fov`, `test_affix_lookup` +37 more |
+| `ui.pct_flow` | indirect only | - | 40: `test_accessibility`, `test_acoustic_fov`, `test_affix_lookup` +37 more |
+| `ui.pct_formulas` | indirect only | - | 43: `test_accessibility`, `test_acoustic_fov`, `test_affix_lookup` +40 more |
+| `ui.pct_page` | direct | `test_affix_lookup`, `test_uncertainty` | 38: `test_accessibility`, `test_acoustic_fov`, `test_bridge_pages` +35 more |
+| `ui.pipeline_options` | direct | `test_followup` | 39: `test_accessibility`, `test_acoustic_fov`, `test_affix_lookup` +36 more |
+| `ui.placement_viewer` | direct | `test_acoustic_fov`, `test_beam_view`, `test_isppa_checks`, `test_mesh3d`, `test_viewer` | 38: `test_accessibility`, `test_affix_lookup`, `test_bridge_pages` +35 more |
+| `ui.plantus_page` | direct | `test_ui_tabs` | 39: `test_accessibility`, `test_acoustic_fov`, `test_affix_lookup` +36 more |
+| `ui.pose_table` | indirect only | - | 40: `test_accessibility`, `test_acoustic_fov`, `test_affix_lookup` +37 more |
+| `ui.progress_panel` | direct | `test_progress` | 39: `test_accessibility`, `test_acoustic_fov`, `test_affix_lookup` +36 more |
+| `ui.readout` | indirect only | - | 47: `test_accessibility`, `test_acoustic_fov`, `test_affix_lookup` +44 more |
+| `ui.results_page` | direct | `test_focal_widths`, `test_followup`, `test_results` | 37: `test_accessibility`, `test_acoustic_fov`, `test_affix_lookup` +34 more |
+| `ui.run_page` | direct | `test_bridge_pages`, `test_login_node_guard`, `test_progress`, `test_ui_tabs` | 36: `test_accessibility`, `test_acoustic_fov`, `test_affix_lookup` +33 more |
+| `ui.run_plan_card` | direct | `test_run_plan` | 40: `test_accessibility`, `test_acoustic_fov`, `test_affix_lookup` +37 more |
+| `ui.run_profile` | indirect only | - | 40: `test_accessibility`, `test_acoustic_fov`, `test_affix_lookup` +37 more |
+| `ui.section` | direct | `test_accessibility`, `test_duration_fields`, `test_field_labels`, `test_hover_labels`, `test_main_window_wiring`, `test_section_relevance` +3 more | 33: `test_acoustic_fov`, `test_affix_lookup`, `test_bridge_pages` +30 more |
+| `ui.segmentation_panel` | direct | `test_heuristic_segmentation` | 39: `test_accessibility`, `test_acoustic_fov`, `test_affix_lookup` +36 more |
 | `ui.selectable` | direct | `test_selectable` | 2: `test_remote`, `test_update` |
-| `ui.sequence_card` | direct | `test_sequence_card` | 38: `test_acoustic_fov`, `test_affix_lookup`, `test_bridge_pages` +35 more |
-| `ui.simnibs_panel` | direct | `test_simnibs` | 39: `test_acoustic_fov`, `test_affix_lookup`, `test_bridge_pages` +36 more |
-| `ui.start_page` | direct | `test_quickstart` | 38: `test_acoustic_fov`, `test_affix_lookup`, `test_bridge_pages` +35 more |
-| `ui.study_page` | indirect only | - | 39: `test_acoustic_fov`, `test_affix_lookup`, `test_bridge_pages` +36 more |
-| `ui.style` | direct | `test_calibration_selection`, `test_combo_widths`, `test_export`, `test_launcher_icon`, `test_mpl_theme`, `test_quickstart` +7 more | 41: `test_acoustic_fov`, `test_affix_lookup`, `test_beam_view` +38 more |
-| `ui.tabbar` | direct | `test_tabbar`, `test_ui_tabs` | 37: `test_acoustic_fov`, `test_affix_lookup`, `test_bridge_pages` +34 more |
-| `ui.timing_view` | direct | `test_duration_fields`, `test_export`, `test_sequence_card`, `test_timing` | 37: `test_acoustic_fov`, `test_affix_lookup`, `test_bridge_pages` +34 more |
-| `ui.tooltip` | direct | `test_choice_icons`, `test_docs`, `test_hover_labels` | 44: `test_acoustic_fov`, `test_affix_lookup`, `test_beam_view` +41 more |
-| `ui.transducer_panel` | direct | `test_device_panel` | 41: `test_acoustic_fov`, `test_affix_lookup`, `test_bridge_pages` +38 more |
-| `ui.transducer_view` | direct | `test_export` | 39: `test_acoustic_fov`, `test_affix_lookup`, `test_bridge_pages` +36 more |
-| `ui.transducers_page` | direct | `test_transducers_page` | 39: `test_acoustic_fov`, `test_affix_lookup`, `test_bridge_pages` +36 more |
-| `ui.tus_entry_page` | indirect only | - | 39: `test_acoustic_fov`, `test_affix_lookup`, `test_bridge_pages` +36 more |
-| `ui.tx_picker` | indirect only | - | 41: `test_acoustic_fov`, `test_affix_lookup`, `test_beam_view` +38 more |
-| `ui.uncertainty_view` | indirect only | - | 39: `test_acoustic_fov`, `test_affix_lookup`, `test_bridge_pages` +36 more |
-| `ui.update_dialog` | direct | `test_update` | 38: `test_acoustic_fov`, `test_affix_lookup`, `test_bridge_pages` +35 more |
-| `ui.view3d` | direct | `test_beam_view`, `test_hover_labels`, `test_mesh3d` | 38: `test_acoustic_fov`, `test_affix_lookup`, `test_bridge_pages` +35 more |
-| `ui.web_position` | direct | `test_web_position` | 39: `test_acoustic_fov`, `test_affix_lookup`, `test_bridge_pages` +36 more |
-| `uncertainty` | direct | `test_ui_tabs`, `test_uncertainty` | 59: `test_acoustic_fov`, `test_affix_lookup`, `test_beam_view` +56 more |
-| `undo` | direct | `test_undo` | 42: `test_acoustic_fov`, `test_affix_lookup`, `test_beam_view` +39 more |
-| `update` | direct | `test_update` | 38: `test_acoustic_fov`, `test_affix_lookup`, `test_bridge_pages` +35 more |
-| `workload` | direct | `test_acoustic_fov`, `test_carbon`, `test_run_plan`, `test_workload` | 38: `test_affix_lookup`, `test_bridge_pages`, `test_bridge_pages_matlab` +35 more |
-| `yamlio` | direct | `test_bridge_pages_matlab (matlab)`, `test_calibration_plots`, `test_equipment`, `test_equipment_editor`, `test_equipment_page`, `test_fsio` +9 more | 65: `test_acoustic_fov`, `test_affix_lookup`, `test_beam_model` +62 more |
+| `ui.sequence_card` | direct | `test_sequence_card` | 39: `test_accessibility`, `test_acoustic_fov`, `test_affix_lookup` +36 more |
+| `ui.simnibs_panel` | direct | `test_simnibs` | 40: `test_accessibility`, `test_acoustic_fov`, `test_affix_lookup` +37 more |
+| `ui.start_page` | direct | `test_accessibility`, `test_quickstart` | 38: `test_acoustic_fov`, `test_affix_lookup`, `test_bridge_pages` +35 more |
+| `ui.study_page` | indirect only | - | 40: `test_accessibility`, `test_acoustic_fov`, `test_affix_lookup` +37 more |
+| `ui.style` | direct | `test_accessibility`, `test_calibration_selection`, `test_combo_widths`, `test_export`, `test_launcher_icon`, `test_mpl_theme` +8 more | 41: `test_acoustic_fov`, `test_affix_lookup`, `test_beam_view` +38 more |
+| `ui.tabbar` | direct | `test_tabbar`, `test_ui_tabs` | 38: `test_accessibility`, `test_acoustic_fov`, `test_affix_lookup` +35 more |
+| `ui.timing_view` | direct | `test_duration_fields`, `test_export`, `test_sequence_card`, `test_timing` | 38: `test_accessibility`, `test_acoustic_fov`, `test_affix_lookup` +35 more |
+| `ui.tooltip` | direct | `test_choice_icons`, `test_docs`, `test_hover_labels` | 45: `test_accessibility`, `test_acoustic_fov`, `test_affix_lookup` +42 more |
+| `ui.transducer_panel` | direct | `test_device_panel` | 42: `test_accessibility`, `test_acoustic_fov`, `test_affix_lookup` +39 more |
+| `ui.transducer_view` | direct | `test_export` | 40: `test_accessibility`, `test_acoustic_fov`, `test_affix_lookup` +37 more |
+| `ui.transducers_page` | direct | `test_transducers_page` | 40: `test_accessibility`, `test_acoustic_fov`, `test_affix_lookup` +37 more |
+| `ui.tus_entry_page` | indirect only | - | 40: `test_accessibility`, `test_acoustic_fov`, `test_affix_lookup` +37 more |
+| `ui.tx_picker` | indirect only | - | 42: `test_accessibility`, `test_acoustic_fov`, `test_affix_lookup` +39 more |
+| `ui.uncertainty_view` | indirect only | - | 40: `test_accessibility`, `test_acoustic_fov`, `test_affix_lookup` +37 more |
+| `ui.update_dialog` | direct | `test_update` | 39: `test_accessibility`, `test_acoustic_fov`, `test_affix_lookup` +36 more |
+| `ui.view3d` | direct | `test_beam_view`, `test_hover_labels`, `test_mesh3d` | 39: `test_accessibility`, `test_acoustic_fov`, `test_affix_lookup` +36 more |
+| `ui.web_position` | direct | `test_web_position` | 40: `test_accessibility`, `test_acoustic_fov`, `test_affix_lookup` +37 more |
+| `uncertainty` | direct | `test_ui_tabs`, `test_uncertainty` | 60: `test_accessibility`, `test_acoustic_fov`, `test_affix_lookup` +57 more |
+| `undo` | direct | `test_undo` | 43: `test_accessibility`, `test_acoustic_fov`, `test_affix_lookup` +40 more |
+| `update` | direct | `test_update` | 39: `test_accessibility`, `test_acoustic_fov`, `test_affix_lookup` +36 more |
+| `workload` | direct | `test_accessibility`, `test_acoustic_fov`, `test_carbon`, `test_run_plan`, `test_workload` | 53: `test_affix_lookup`, `test_beam_view`, `test_bridge_pages` +50 more |
+| `yamlio` | direct | `test_bridge_pages_matlab (matlab)`, `test_calibration_plots`, `test_equipment`, `test_equipment_editor`, `test_equipment_page`, `test_fsio` +9 more | 66: `test_accessibility`, `test_acoustic_fov`, `test_affix_lookup` +63 more |
 
 ## Test classes and their levels
 
