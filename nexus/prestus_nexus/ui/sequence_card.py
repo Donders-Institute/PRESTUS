@@ -581,6 +581,7 @@ class SequenceCard(QFrame):
         from . import icons
         self.toggle.setIcon(icons.icon("collapse" if shown else "expand"))
         self.toggle.setToolTip("Collapse this card" if shown else "Expand this card")
+        self.toggle.setAccessibleName(f"{'Collapse' if shown else 'Expand'} Stances and firing")
 
     # ── refresh ─────────────────────────────────────────────────────────
     def refresh(self) -> None:

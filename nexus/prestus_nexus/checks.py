@@ -166,7 +166,7 @@ def _subject_issues(model: ConfigModel) -> list[Issue]:
 
     sim = g("path.sim")
     if is_empty(sim):
-        issues.append(Issue("error", "path.sim", "Output folder is required (get_output_dir.m)"))
+        issues.append(Issue("error", "path.sim", "Choose a folder for the results"))
     elif not os.path.isabs(sim):
         issues.append(Issue("warning", "path.sim",
                             "Relative path: PRESTUS resolves it against MATLAB's working folder"))
@@ -178,7 +178,7 @@ def _subject_issues(model: ConfigModel) -> list[Issue]:
     anat = g("path.anat")
     if layered:
         if is_empty(anat):
-            issues.append(Issue("error", "path.anat", "Anatomy folder is required for layered simulations"))
+            issues.append(Issue("error", "path.anat", "Choose the participant's T1 image (it sets this folder)"))
         elif not Path(anat).is_dir():
             issues.append(Issue("error", "path.anat", f"Folder not found: {anat}"))
         elif sid is not None:
@@ -1207,6 +1207,36 @@ def sequence_issues(model: ConfigModel) -> list[Issue]:
     """A sonication sequence (sequence.py) that cannot run as planned automatically."""
     from .sequence import sequence_issues as _seq
     return _seq(model)
+
+
+def gpu_issues(model: ConfigModel, remote: bool = False) -> list[Issue]:
+    """A GPU code type (simulation.code_type, default matlab_gpu) for a run on this computer
+    that has no NVIDIA GPU: MATLAB would stop at the start of the run (check_tool_availability.m).
+    The run is local with platform 'matlab', or 'auto' where no scheduler is found, unless
+    it is submitted over SSH (`remote`). The fix offered is matlab_cpu."""
+    from . import jobs, labels, workload
+    code = str(model.get("simulation.code_type") or "")
+    if ("gpu" not in code or remote or not is_empty(model.get("hpc.gpu"))
+            or not str(model.get("acoustic_backend") or "kwave").startswith("kwave")):
+        return []
+    platform = str(model.get("platform") or "auto")
+    if not (platform == "matlab" or (platform == "auto" and jobs.scheduler() is None)):
+        return []
+    if workload.local_gpu() is not None:
+        return []
+    node = model.schema.get("simulation.code_type")
+    return [Issue("error", "simulation.code_type",
+                  f"This computer has no NVIDIA GPU, so “{labels.choice(node, code)}” cannot run here: "
+                  f"use “{labels.choice(node, 'matlab_cpu')}”, or submit the run to a cluster",
+                  fix=("simulation.code_type", "matlab_cpu"))]
+
+
+def not_started(model: ConfigModel) -> bool:
+    """A new study nobody has filled in yet: no config file, not the free-water demo, and no
+    value set (no T1, transducer, or target). Its missing paths are expected then, so the
+    window shows "Not set up yet" instead of colouring the header and tabs."""
+    return (model.path is None and not model.overrides
+            and not any(t for t in model.tx) and model.get("simulation.medium") != "water")
 
 
 def all_issues(model: ConfigModel) -> list[Issue]:

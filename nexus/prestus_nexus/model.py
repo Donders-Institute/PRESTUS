@@ -166,6 +166,7 @@ class Issue:
     path: str           # dotted key ('' for general)
     message: str
     transducer: int | None = None   # 0-based transducer index, if any
+    fix: tuple[str, Any] | None = None  # (key, value) that resolves it, offered as a one-click fix
 
     def where(self) -> str:
         if self.transducer is not None and self.path.startswith(TX + "."):

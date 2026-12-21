@@ -16,7 +16,7 @@ from .. import checks
 from ..fsio import copy_atomic
 from .. import telemetry
 from ..undo import History
-from ..labels import plural
+from ..labels import label as field_label, plural
 from ..model import TX, ConfigModel, is_empty, iter_leaves
 from ..paths import DEFAULT_NAME, base_default_for, toolbox_default
 from ..project_defaults import carry_pinned_values, replace_project_default
@@ -1577,6 +1577,7 @@ class MainWindow(QMainWindow):
         return sum(1 for _ in iter_leaves(value)) if isinstance(value, dict) else int(value is not None)
 
     def _update_tab_counts(self) -> None:
+        fresh = checks.not_started(self.model)        # a new, empty study: no colours yet
         for i in range(self.tabs.count()):
             tab = self.tabs.widget(i)
             if not isinstance(tab, TabPage):
@@ -1586,12 +1587,12 @@ class MainWindow(QMainWindow):
             # What needs attention (errors, else warnings) colours the tab label (the icon in
             # compact mode); the count sits by the tab's Advanced button. The number of
             # changed values, which needs none, is in the tab's tooltip.
-            mine = [iss for iss in self.issues if self._issue_tab(iss) == tab.key]
+            mine = [] if fresh else [iss for iss in self.issues if self._issue_tab(iss) == tab.key]
             n_err = sum(1 for iss in mine if iss.level == "error")
             n_warn = sum(1 for iss in mine if iss.level == "warning")
             level, count = ("red", n_err) if n_err else ("amber", n_warn) if n_warn else (None, 0)
             tip = [f"{plural(n_err, 'error')}, {plural(n_warn, 'warning')}" if n_err or n_warn
-                   else "No problems found"]
+                   else "Not set up yet" if fresh else "No problems found"]
             if n:
                 tip.append(f"{plural(n, 'value')} changed from the defaults")
             colour = style.active()[level] if level else None
@@ -1600,7 +1601,9 @@ class MainWindow(QMainWindow):
                 short_icon=icons.icon(TAB_ICONS.get(tab.key, "advanced"), colour), color=colour)
             tab.issue_badge.setVisible(bool(count))
             if count:
-                tab.issue_badge.setText(f"●  {count}")      # plain text, as the header's
+                glyph = LEVEL_ICON["error" if n_err else "warning"]     # shape as well as colour
+                tab.issue_badge.setText(f"{glyph}  {count}")      # plain text, as the header's
+                tab.issue_badge.setAccessibleName(f"{tip[0]} on this tab")
                 tab.issue_badge.setStyleSheet(f"QPushButton {{ color: {colour}; font-weight: 600; }}")
                 tab.issue_badge.setToolTip(f"{tip[0]} on this tab. Show the issues (Ctrl+Shift+I)")
 
@@ -1695,13 +1698,16 @@ class MainWindow(QMainWindow):
     def _refresh_issues(self) -> None:
         self.maybe_scan_cluster()
         self.issues = checks.all_issues(self.model)
+        remote = bool(self.session.get("remote_enabled", False) and str(self.session.get("remote_host", "") or "").strip())
+        self.issues[:0] = checks.gpu_issues(self.model, remote=remote)      # errors first, as all_issues sorts
         if VIEWER in self.pages:
             self.issues += self.pages[VIEWER].qc_issues()
         self.issue_tree.clear()
         palette = style.active()
         for issue in self.issues:
-            item = QTreeWidgetItem([LEVEL_ICON.get(issue.level, ""), issue.where(), issue.message])
+            item = QTreeWidgetItem([LEVEL_ICON.get(issue.level, ""), self.issue_label(issue), issue.message])
             item.setData(0, Qt.ItemDataRole.UserRole, issue)
+            item.setToolTip(1, f"Config key: {issue.where()}")      # the label first, the key on hover
             item.setToolTip(2, issue.message)
             key = LEVEL_COLOR_KEY.get(issue.level)
             if key:
@@ -1711,16 +1717,24 @@ class MainWindow(QMainWindow):
         n_warn = sum(1 for i in self.issues if i.level == "warning")
         counts = f"{plural(n_err, 'error')} · {plural(n_warn, 'warning')}"
         level = "red" if n_err else "amber" if n_warn else "green"
-        dots = [f"<span style='color:{style.C[k]}'>●</span>&nbsp;{n}"
-                for k, n in (("red", n_err), ("amber", n_warn)) if n]
-        self._header_dots.setText("<b>" + ("&nbsp;&nbsp;&nbsp;".join(dots) or
-                                           f"<span style='color:{style.C['green']}'>●</span>")
-                                  + "&nbsp;&nbsp;▾</b>")
+        # errors and warnings differ in shape (✗, ⚠) as well as colour; a new, empty study
+        # shows no counts: its missing paths are what the QuickStart steps ask for
+        fresh = checks.not_started(self.model)
+        dots = [f"<span style='color:{style.C[k]}'>{LEVEL_ICON[lv]}</span>&nbsp;{n}"
+                for k, lv, n in (("red", "error", n_err), ("amber", "warning", n_warn)) if n]
+        if fresh:
+            text, summary = f"<span style='color:{style.C['ink3']}'>Not set up yet</span>", "Not set up yet"
+        else:
+            text = "&nbsp;&nbsp;&nbsp;".join(dots) or f"<span style='color:{style.C['green']}'>✓</span>"
+            summary = counts if n_err or n_warn else "No problems found"
+        self._header_dots.setText(f"<b>{text}&nbsp;&nbsp;▾</b>")
         self.header_issues.setMinimumWidth(self._header_dots.sizeHint().width() + 16)
         self.header_issues.setToolTip(
-            (counts if n_err or n_warn else "No problems found") + ". Show the issues (Ctrl+Shift+I)")
+            ("A new study: fill in the QuickStart steps" if fresh else summary) + ". Show the issues (Ctrl+Shift+I)")
+        self.header_issues.setAccessibleName(f"Issues: {summary}")
+        glyph = {"red": LEVEL_ICON["error"], "amber": LEVEL_ICON["warning"]}.get(level, "✓")
         self.issue_counts_lbl.setText(
-            f"<b>Issues</b>  <span style='color:{palette[level]}'>●</span> {counts}")
+            f"<b>Issues</b>  <span style='color:{palette[level]}'>{glyph}</span> {counts}")
         self._update_tab_counts()
         review = self.pages.get(REVIEW)
         if review is not None and review.isVisible():
@@ -1728,6 +1742,16 @@ class MainWindow(QMainWindow):
         start = self.pages.get(START)
         if start is not None and self.tabs.currentWidget() is start:
             start.refresh()
+
+    def issue_label(self, issue) -> str:
+        """The field's label as the forms show it ("Transducer 2 · Focal depth"), or the config
+        key when the field has no label (the key itself is in the item's tooltip)."""
+        node = self.model.schema.get(issue.path)
+        if node is None:
+            return issue.where()
+        name = field_label(node)
+        return f"Transducer {issue.transducer + 1} · {name}" if issue.transducer is not None and \
+            issue.path.startswith(TX + ".") else name
 
     def _update_title(self) -> None:
         name = self.model.path.name if self.model.path else "untitled"

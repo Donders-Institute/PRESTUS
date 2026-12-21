@@ -6,11 +6,14 @@ from pathlib import Path
 
 from PyQt6.QtCore import QEvent, QObject, QSize, Qt
 from PyQt6.QtGui import QColor, QFont, QFontDatabase, QIcon, QPainter, QPainterPath, QPalette, QPixmap
-from PyQt6.QtWidgets import QApplication, QComboBox, QStyle, QStyleOptionComboBox
+from PyQt6.QtWidgets import QApplication, QComboBox, QLabel, QStyle, QStyleOptionComboBox
 
 from ..paths import package_dir
 
-# Palette of the report skin (functions/report/css_styles_base.m, light theme).
+# Palette of the report skin (functions/report/css_styles_base.m, light theme), with darker
+# status colours (green, amber, red, info) and grey inks (ink3, ink4): they are text colours too
+# (tab labels, hints, messages), so each reaches 4.5:1 on white and on "bg" (WCAG AA), except
+# ink4 (4.1:1 on "bg"), which only placeholder, disabled and small-badge text uses.
 # "accent" is the acoustic-content colour (acoustic = cool/blue, thermal = warm) and stays
 # reserved for acoustic data (transducer_view, timing_view) — it is not the brand colour.
 # "brand" (the logo's teal) is for chrome: the header, active tab, primary button, focus ring.
@@ -20,22 +23,23 @@ from ..paths import package_dir
 # mode too. Anything else should read from the active palette (style.active()), not C.
 C = {
     "bg": "#e9edf1", "bg2": "#dfe5ec", "surface": "#ffffff", "surface2": "#f5f7fa", "surface3": "#eef2f6",
-    "ink": "#10161d", "ink2": "#3d4956", "ink3": "#6b7886", "ink4": "#9aa7b4",
+    "ink": "#10161d", "ink2": "#3d4956", "ink3": "#5d6976", "ink4": "#687480",
     "line": "#dde3ea", "line2": "#cdd6df",
     "accent": "#1f6fb2", "accent_soft": "#e7f1f9", "thermal": "#d9482a", "thermal_soft": "#fceee9",
-    "brand": "#097b9a", "brand_soft": "#e2f0f3", "on_brand": "#ffffff",
-    "green": "#1f9d57", "amber": "#d98a1f", "red": "#d63b3b", "info": "#2f7fd1",
+    "brand": "#097b9a", "brand_soft": "#e2f0f3", "on_brand": "#ffffff", "on_status": "#ffffff",
+    "green": "#157a44", "amber": "#9a5c0c", "red": "#bd2f2f", "info": "#2563b0",
 }
 
 # Dark theme, same roles as C, tuned to keep the same brand/green/amber/red/info hues legible
 # on a dark surface.
 C_DARK = {
     "bg": "#181d22", "bg2": "#12161a", "surface": "#20262c", "surface2": "#272e35", "surface3": "#2f373f",
-    "ink": "#e8edf2", "ink2": "#c2cbd4", "ink3": "#8fa0ac", "ink4": "#647680",
+    "ink": "#e8edf2", "ink2": "#c2cbd4", "ink3": "#8fa0ac", "ink4": "#83939f",
     "line": "#39424a", "line2": "#49535c",
     "accent": "#5aa8e6", "accent_soft": "#1d3040", "thermal": "#e8815e", "thermal_soft": "#3a2820",
     "brand": "#2bb6d6", "brand_soft": "#173239", "on_brand": "#06222a",   # dark text: white on this teal is ~2.3:1
-    "green": "#3fcb7c", "amber": "#e3a63e", "red": "#e2685f", "info": "#5b9fe6",
+    "on_status": "#06222a",     # text on a green/amber/red fill: these are light here, so dark text
+    "green": "#3fcb7c", "amber": "#e3a63e", "red": "#ef7a70", "info": "#5b9fe6",
 }
 
 _dark = False
@@ -249,11 +253,28 @@ def fit_combo(combo: QComboBox) -> None:
         combo.setMinimumWidth(want)
 
 
+def _has_link_handler(label: QLabel) -> bool:
+    """Whether Python connected a handler to the label's linkActivated. PyQt refuses
+    receivers() on a label Qt made itself (e.g. inside a QMessageBox): no Python handler
+    there. An exception in an event filter aborts the whole application, so none escapes."""
+    try:
+        return label.receivers(label.linkActivated) > 0
+    except RuntimeError:
+        return False
+
+
 class _ComboFit(QObject):
     """App-wide event filter: every QComboBox is fitted when first shown and whenever its items
-    change (labels such as '(needs setup)' are set after construction)."""
+    change (labels such as '(needs setup)' are set after construction). It also lets the
+    keyboard reach the links of every QLabel that acts on them (a linkActivated handler, or
+    external links): QLabel links are mouse-only by default (a11y.keyboard_links)."""
 
     def eventFilter(self, obj, event):
+        if event.type() == QEvent.Type.Show and isinstance(obj, QLabel) and not obj.property("_nexus_links"):
+            if obj.openExternalLinks() or _has_link_handler(obj):
+                from .a11y import keyboard_links
+                obj.setProperty("_nexus_links", True)
+                keyboard_links(obj)
         if event.type() == QEvent.Type.Show and isinstance(obj, QComboBox):
             if not obj.property("_nexus_fit"):
                 obj.setProperty("_nexus_fit", True)

@@ -192,7 +192,8 @@ def test_target_space_selectable_for_other_placement(schema, prestus_root, tmp_p
 
 
 def test_step_state_is_the_dot_colour():
-    """Done, warning, problem, to do: shown by the numbered dot's colour, the words on hover."""
+    """Done, warning, problem, to do: shown by the numbered dot's colour, the details on hover;
+    a warning or a problem is also named in words beside the title (test_accessibility)."""
     import os
     os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
     from PyQt6.QtWidgets import QApplication
@@ -204,7 +205,8 @@ def test_step_state_is_the_dot_colour():
     for state, key in (("done", "green"), ("warn", "amber"), ("error", "red"), ("todo", "brand")):
         s.set_state(state, f"{state} words")
         assert c[key] in s.badge.styleSheet(), state
-        assert s.badge.toolTip() == f"{state} words" and s.status.isHidden(), state
+        assert s.badge.toolTip() == f"{state} words", state
+        assert s.status.isHidden() == (state in ("done", "todo")), state
     assert s.badge.text() in ("1", "")
     s.set_state("error", "1 problem", "Placement method: cannot run")
     assert s.badge.toolTip() == "1 problem\nPlacement method: cannot run"      # the problem itself

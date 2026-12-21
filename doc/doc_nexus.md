@@ -124,7 +124,7 @@ The Nexus opens on *QuickStart*, which asks for four things and keeps every othe
 3. **Target:** where to focus, in MNI coordinates. Give the target alone and PRESTUS finds a transducer position, or give both.
 4. **Check and run:** where the simulation runs, and any errors still to fix.
 
-Each step shows *Done* once it is complete. *Continue to Run* saves the study and opens the Run tab. The other tabs hold every setting, with the same values the QuickStart tab wrote.
+A finished step's number turns into a green ✓; a step with a warning or a problem names it beside its title (*⚠ 1 warning*, *✗ 2 problems*), and hovering over the number lists them. *Continue to Run* saves the study and opens the Run tab. The other tabs hold every setting, with the same values the QuickStart tab wrote.
 
 ### 2. Check the Transducer
 
@@ -144,7 +144,7 @@ To change a manual placement, choose under *Click sets* whether a click moves th
 
 ![Nexus Issues panel listing one warning and three notes](https://github.com/jkosciessa/PRESTUS_bin/raw/main/img/nexus_issues-popup_screenshot.png)
 
-The error and warning counts in the header open the Issues panel. It lists what MATLAB would otherwise report only when the run starts: misspelt keys, missing files, intensities that cannot be reached, and the placement viewer's red flags. Clicking an issue opens the field it refers to. Fix the errors; read the warnings and notes.
+The error (✗) and warning (⚠) counts in the header open the Issues panel; a new, empty study shows *Not set up yet* there instead, until you fill in a step. It lists what MATLAB would otherwise report only when the run starts: misspelt keys, missing files, intensities that cannot be reached, and the placement viewer's red flags. Each issue names its field as the forms do (the config key shows on hover); clicking it opens the field. Fix the errors; read the warnings and notes.
 
 ### 5. Run the Simulation
 

@@ -132,11 +132,12 @@ def _num(v) -> float | None:
 
 
 def fmt(x: float | None, unit: str = "", scale: float = 1.0) -> str:
-    """x / scale at 4 significant digits with its unit; NA when there is no number."""
+    """x / scale at 3 significant digits with its unit (the Results overview and its Markdown;
+    the Data table keeps 4); NA when there is no number."""
     if x is None:
         return NA
     v = x / scale
-    s = f"{v:.4g}"
+    s = f"{v:.3g}"
     return f"{s} {unit}".rstrip() if unit else s
 
 

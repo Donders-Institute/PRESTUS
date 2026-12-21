@@ -19,7 +19,7 @@ from .. import quickstart as qs
 from .. import remote as rmt
 from ..model import TX, ConfigModel, is_empty
 from ..paths import m2m_dir, resolve_pattern
-from . import icons, style
+from . import a11y, icons, style
 
 CONTENT_WIDTH = 920
 # Which issues belong to which step (prefixes of Issue.path)
@@ -76,13 +76,16 @@ class _Step(QFrame):
         self.learn.setVisible(False)
         self.learn.setToolTip("Open documentation")
         self.learn.linkActivated.connect(docs.open_doc)
+        a11y.keyboard_links(self.learn)
         head.addWidget(self.learn)
-        self.more = QLabel()                    # set_tab: link to the tab with the remaining settings
+        self.more = a11y.keyboard_links(QLabel())   # set_tab: link to the tab with the remaining settings
         self.more.setVisible(False)
         head.addWidget(self.more)
-        self.status = QLabel()
+        self.status = QLabel()                  # a warning or a problem, in words (not colour alone)
+        self.status.setObjectName("StepStatus")
         head.addWidget(self.status)
         v.addLayout(head)
+        self._title = title
         t.setToolTip(subtitle)                  # what the step is for: on hover
         self.badge.setToolTip(subtitle)
         self.body = QVBoxLayout()
@@ -109,16 +112,24 @@ class _Step(QFrame):
 
     def set_state(self, state: str, text: str, detail: str = "") -> None:
         """The numbered dot shows the state by its colour (green done, amber warning, red
-        problem, neutral to do); the words are its hover text, not a label beside it."""
+        problem, neutral to do) and a done step by ✓; a warning or a problem is also named
+        in words beside the title ("⚠ 1 warning", "✗ 2 problems"), so colour is never the
+        only sign. The details are the dot's hover text; the step's accessible name says
+        all of it, for screen readers."""
         c = style.active()
         fill = {"done": c["green"], "todo": c["brand"], "warn": c["amber"], "error": c["red"]}[state]
-        ink = c["on_brand"] if state == "todo" else "#ffffff"
+        ink = c["on_brand"] if state == "todo" else c["on_status"]
         self.badge.setStyleSheet(f"background: {fill}; color: {ink}; border-radius: 13px; font-weight: 600;")
         self.badge.setText("✓" if state == "done" else self.badge.property("n") or self.badge.text())
         self.badge.setToolTip(text + (f"\n{detail}" if detail else ""))
-        self.status.setText("")
-        self.status.setVisible(False)
+        words = {"warn": f"⚠ {text}", "error": f"✗ {text}"}.get(state, "")
+        self.status.setText(words)
+        self.status.setStyleSheet(f"color: {fill}; font-weight: 600;" if words else "")
+        self.status.setVisible(bool(words))
+        self.status.setToolTip(detail)
         self.state = state
+        self.setAccessibleName(f"Step {self.badge.property('n') or ''}: {self._title}. {text}"
+                               + (f". {detail}" if detail else ""))
 
 
 def _value_label(links: bool = False) -> QLabel:
@@ -214,6 +225,7 @@ class StartPage(QWidget):
         self.demo_lbl.setObjectName("CardSub")
         self.demo_lbl.setWordWrap(True)
         self.demo_lbl.linkActivated.connect(lambda _: self.window.new_water_demo())
+        a11y.keyboard_links(self.demo_lbl)
         self.col.addWidget(self.demo_lbl)
         self.infra = self._build_infrastructure()
         self.col.addWidget(self.infra)
@@ -276,7 +288,7 @@ class StartPage(QWidget):
         lab.setObjectName("CardSub")
         row.addWidget(lab)
         self.infra_host = QLineEdit()
-        self.infra_host.setPlaceholderText("user@mentat005.dccn.nl, or an alias from ~/.ssh/config")
+        self.infra_host.setPlaceholderText("user@login.your-cluster.org, or an alias from ~/.ssh/config")
         self.infra_host.editingFinished.connect(self._infra_host_set)
         row.addWidget(self.infra_host, 1)
         self.infra_connect = QPushButton("Connect…")
@@ -435,7 +447,12 @@ class StartPage(QWidget):
                   (" (it is already there: you are asked before it is replaced)" if m.path.exists() else "")
         else:
             cfg = f"study config {m.path.name}"
-        self.folder_files.setText(f"Results go to {sim_txt}; {cfg}.")
+        note = ""
+        home = self.window.cluster_home_share() if folder is not None else None
+        if home is not None and Path(folder).resolve().is_relative_to(Path(home[0]).resolve()):
+            note = (" This folder is in your cluster home, so Submit over SSH can run it there. "
+                    "The cluster home has a limited quota: keep large studies on a project drive.")
+        self.folder_files.setText(f"Results go to {sim_txt}; {cfg}.{note}")
         self.step_folder.set_state("done" if folder is not None else "todo", "Done" if folder else "To do")
 
     # ── step 1: head image ──────────────────────────────────────────────
@@ -461,7 +478,7 @@ class StartPage(QWidget):
         self.sid = QSpinBox()
         self.sid.setRange(0, 999)
         self.sid.setKeyboardTracking(False)
-        self.sid.setToolTip("subject_id: names the outputs (sub-XXX) and the segmentation folder (m2m_sub-XXX)")
+        self.sid.setToolTip("Names the outputs (sub-XXX) and the segmentation folder (m2m_sub-XXX).\nConfig key: subject_id")
         self.sid.valueChanged.connect(self._sid_changed)
         self.t2_lbl = _value_label()
         self.seg_lbl = _value_label()
@@ -493,6 +510,10 @@ class StartPage(QWidget):
                                                                else Qt.AlignmentFlag(0)))
             if btn is not None:
                 g.addWidget(btn, r, 2, Qt.AlignmentFlag.AlignTop)
+                for b in btn.findChildren(QPushButton) if not isinstance(btn, QPushButton) else [btn]:
+                    b.setAccessibleName(f"{b.text().rstrip('…')}: {name}")   # 'Change: Results folder'
+            lab.setBuddy(w)
+            a11y.name(w, name)
         s.body.addWidget(self.image_details)
         return s
 
@@ -623,8 +644,8 @@ class StartPage(QWidget):
         self.isppa.setDecimals(1)
         self.isppa.setSuffix(" W/cm²")
         self.isppa.setKeyboardTracking(False)
-        self.isppa.setToolTip("transducer.target_isppa_wcm2: the free-water spatial-peak pulse-average "
-                              "intensity the results are scaled to")
+        self.isppa.setToolTip("The intensity in free water (spatial-peak pulse-average) that the results are "
+                              "scaled to.\nConfig key: transducer.target_isppa_wcm2")
         self.isppa.valueChanged.connect(self._isppa_changed)
         self.ep = QDoubleSpinBox()
         self.ep.setRange(0, 200)
@@ -632,12 +653,12 @@ class StartPage(QWidget):
         self.ep.setSuffix(" mm")
         self.ep.setSpecialValueText("Not set")
         self.ep.setKeyboardTracking(False)
-        self.ep.setToolTip("transducer.focal_distance_ep: the depth the device is set to focus at, "
-                           "measured from its exit plane. The calibration is looked up at this depth.")
+        self.ep.setToolTip("The depth the device is set to focus at, measured from its exit plane (its front "
+                           "face). The calibration is looked up at this depth.\nConfig key: transducer.focal_distance_ep")
         self.ep.valueChanged.connect(self._ep_changed)
         self.ep_hint = QLabel()
         self.ep_hint.setObjectName("CardSub")
-        self.ep_hint.setTextInteractionFlags(Qt.TextInteractionFlag.LinksAccessibleByMouse)
+        a11y.keyboard_links(self.ep_hint)
         self.ep_hint.linkActivated.connect(self._cal_link)       # 'Calibration available' → its tab
         ep_row = QHBoxLayout()
         ep_row.setSpacing(10)
@@ -649,6 +670,7 @@ class StartPage(QWidget):
             lab = QLabel(name)
             lab.setObjectName("CardSub")
             g.addWidget(lab, r, 0)
+            a11y.name(self.ep if isinstance(w, QHBoxLayout) else w, name)
             if isinstance(w, QHBoxLayout):
                 g.addLayout(w, r, 1)
             else:
@@ -840,8 +862,9 @@ class StartPage(QWidget):
         self.space_combo = QComboBox()
         for key, text in SPACES.items():
             self.space_combo.addItem(text, key)
-        self.space_combo.setToolTip("MNI: placement.mode heuristic or mni. This participant's T1: "
-                                    "placement.mode manual with placement.manual.coordinate_space ras or voxel")
+        self.space_combo.setToolTip("MNI: template coordinates, mapped into this head. This participant's T1: used as "
+                                    "given.\nConfig keys: placement.mode (heuristic or mni for MNI; manual for the T1), "
+                                    "placement.manual.coordinate_space (ras or voxel)")
         self.space_combo.currentIndexChanged.connect(self._space_chosen)
         space_row.addWidget(self.space_combo)
         space_row.addStretch(1)
@@ -874,7 +897,7 @@ class StartPage(QWidget):
         g.setHorizontalSpacing(10)
         self.target_name = QLineEdit()
         self.target_name.setPlaceholderText("e.g. left_amygdala")
-        self.target_name.setToolTip("placement.heuristic.target_name: used in the output file names")
+        self.target_name.setToolTip("A short name for the target, used in the output file names.\nConfig key: placement.heuristic.target_name")
         self.target_name.setMaximumWidth(320)
         self.target_name.editingFinished.connect(self._name_changed)
         self.focus = _coord_spins()
@@ -892,6 +915,7 @@ class StartPage(QWidget):
             g.addWidget(lab, r, 0)
             for k, w in enumerate(ws):
                 g.addWidget(w, r, 1 + k, 1, 3 if len(ws) == 1 else 1)
+                a11y.name(w, lab.text() + (f" {'xyz'[k]}" if len(ws) > 1 else ""))
         g.setColumnStretch(4, 1)
         self.target_grid = QWidget()
         self.target_grid.setLayout(g)
@@ -988,11 +1012,12 @@ class StartPage(QWidget):
         self.space_combo.setCurrentIndex(max(self.space_combo.findData(shown_space), 0))
         self.space_combo.setEnabled(True)            # also for 'other': pick a space, then an option
         self.rb_auto.setEnabled(shown_space == "mni")
-        self.rb_auto.setToolTip("placement.mode: heuristic (searches the scalp for a good entry point)"
+        self.rb_auto.setToolTip("PRESTUS searches the scalp for a good entry point.\nConfig key: placement.mode: heuristic"
                                 if space == "mni" else "Needs MNI coordinates")
-        self.rb_entry.setToolTip("placement.mode: mni (the transducer point is moved onto the scalp)"
+        self.rb_entry.setToolTip("The transducer point is moved onto the scalp.\nConfig key: placement.mode: mni"
                                  if space == "mni" else
-                                 f"placement.mode: manual, coordinate_space: {space} (used as given)")
+                                 "The transducer position is used as given.\nConfig keys: placement.mode: manual, "
+                                 f"placement.manual.coordinate_space: {space}")
         self.mode_group.setExclusive(False)
         self.rb_auto.setChecked(choice == "auto")
         self.rb_entry.setChecked(choice == "entry")
@@ -1020,7 +1045,7 @@ class StartPage(QWidget):
                 gap = m.get("placement.skin_gap_mm")
                 gap = f" ({gap:g} mm)" if isinstance(gap, (int, float)) else ""
                 help_ += (" The transducer point is a point on the scalp: PRESTUS moves it onto the scalp "
-                          f"and places the transducer's exit plane placement.skin_gap_mm{gap} outside it.")
+                          f"and places the transducer's exit plane a small gap{gap} outside it.")
             elif choice == "entry":
                 help_ += (" The transducer point is the apex of the transducer bowl (the centre of its "
                           "curved surface), not a point on the scalp; it is not moved.")
@@ -1051,8 +1076,8 @@ class StartPage(QWidget):
         self.where.addItem("This computer (MATLAB)", "matlab")
         self.where.addItem("The cluster, SLURM", "slurm")
         self.where.addItem("The cluster, qsub", "qsub")
-        self.where.setToolTip("platform: 'auto' submits to SLURM/qsub when a scheduler is found and "
-                              "runs here otherwise; 'matlab' always runs in MATLAB on this computer")
+        self.where.setToolTip("Automatic submits to the cluster's scheduler (SLURM or qsub) when one is found and runs "
+                              "here otherwise; This computer always runs in MATLAB here.\nConfig key: platform")
         self.where.currentIndexChanged.connect(self._where_chosen)
         where.addWidget(self.where)
         where.addStretch(1)
@@ -1061,16 +1086,16 @@ class StartPage(QWidget):
         solver.setHorizontalSpacing(14)
         solver.setColumnStretch(2, 1)
         self.backend = QComboBox()
-        self.backend.setToolTip("acoustic_backend: the acoustic solver. k-Wave is the default and the "
-                                "validated one; the others are experimental")
+        self.backend.setToolTip("The acoustic solver. k-Wave is the default and the validated one; the others are "
+                                "experimental.\nConfig key: acoustic_backend")
         node = self.window.model.schema.get("acoustic_backend")
         for v in (node.choices if node is not None else ["kwave"]):
             self.backend.addItem(labels.choice(node, v), v)
         self.backend.currentIndexChanged.connect(self._backend_chosen)
         self.code_type = QComboBox()
-        self.code_type.setToolTip("simulation.code_type: where k-Wave computes. The C++ binaries are fastest; "
-                                  "the live view shows the pressure field only with the MATLAB solvers. "
-                                  "A GPU choice also requests a GPU for cluster jobs")
+        self.code_type.setToolTip("Where k-Wave computes. The C++ binaries are fastest; the live view shows the pressure "
+                                  "field only with the MATLAB solvers. A GPU choice needs an NVIDIA GPU, and requests "
+                                  "one for cluster jobs.\nConfig key: simulation.code_type")
         node = self.window.model.schema.get("simulation.code_type")
         for v in (node.choices if node is not None else []):
             self.code_type.addItem(labels.choice(node, v), v)
@@ -1085,6 +1110,7 @@ class StartPage(QWidget):
         self.problems = QLabel()
         self.problems.setWordWrap(True)
         self.problems.setTextFormat(Qt.TextFormat.RichText)
+        self.problems.setTextInteractionFlags(Qt.TextInteractionFlag.TextBrowserInteraction)   # Tab reaches links
         self.problems.linkActivated.connect(self._goto_problem)
         s.body.addWidget(self.problems)
         buttons = QHBoxLayout()
@@ -1120,8 +1146,16 @@ class StartPage(QWidget):
             self.window.on_model_edited()
 
     def _goto_problem(self, link: str) -> None:
+        fix = link.startswith("fix:")
+        link = link.removeprefix("fix:")
         issue = next((i for i in self.window.issues if f"{i.path}#{i.transducer}" == link), None)
-        if issue is not None:
+        if issue is None:
+            return
+        if fix and issue.fix:                 # the one-click fix: set the value, as the field would
+            key, value = issue.fix
+            self.model.set(key, value, issue.transducer or 0)
+            self.window.on_model_edited()
+        else:
             self.window.goto_issue(issue)
 
     def _continue(self) -> None:
@@ -1139,9 +1173,15 @@ class StartPage(QWidget):
         self.code_type_lab.setVisible(kwave)
         errors = [i for i in self.window.issues if i.level == "error"]
         c = style.active()
-        if errors:
+        if checks.not_started(self.model):
+            # a new, empty study: its missing paths are the steps above, not problems yet
+            self.problems.setText("Fill in the steps above; anything left to fix shows here.")
+        elif errors:
             items = "".join(f"<li><a href='{i.path}#{i.transducer}' style='color:{c['red']}'>"
-                            f"{self._friendly(i)}</a>: {i.message}</li>" for i in errors[:5])
+                            f"{self._friendly(i)}</a>: {i.message}"
+                            + (f" · <a href='fix:{i.path}#{i.transducer}'>Use "
+                               f"{labels.choice(self.model.schema.get(i.fix[0]), i.fix[1])}</a>" if i.fix else "")
+                            + "</li>" for i in errors[:5])
             extra = f"<br>…and {len(errors) - 5} more under Issues in the header." if len(errors) > 5 else ""
             self.problems.setText(f"<b>Settings to fix:</b>"
                                   f"<ul style='margin:4px 0'>{items}</ul>{extra}")

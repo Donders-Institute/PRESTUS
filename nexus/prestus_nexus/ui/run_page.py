@@ -27,6 +27,7 @@ from .. import sequence as sq
 from ..labels import plural
 from ..model import ConfigModel
 from . import icons, style
+from .empty_state import EmptyStack
 from .jobs_view import JobsView, JobsWindow
 from .path_map_editor import PathMapEditor, path_problem_box
 from .notify import notify
@@ -78,9 +79,9 @@ class RunPage(QWidget):
         title = QLabel("Run in MATLAB")
         title.setObjectName("CardTitle")
         v.addWidget(title)
-        intro = QLabel("Runs the saved study config in MATLAB on this computer, or submits it to the "
-                       "cluster (on a login node with sbatch/qsub, or over SSH) and follows the jobs. "
-                       "Validate first: it only loads the config with <tt>load_parameters</tt>.")
+        intro = QLabel("Runs the saved study in MATLAB on this computer, or submits it to the cluster "
+                       "(from a cluster login node, or over SSH) and follows the jobs. To check the "
+                       "study without running it, use More ▾ › Check the study in MATLAB.")
         intro.setWordWrap(True)
         v.addWidget(intro)
 
@@ -109,7 +110,7 @@ class RunPage(QWidget):
         form.setContentsMargins(18, 0, 0, 0)
         sess = window.session
         self.r_host = QLineEdit(sess.get("remote_host", ""))
-        self.r_host.setPlaceholderText("user@mentat005.dccn.nl, or an alias from ~/.ssh/config")
+        self.r_host.setPlaceholderText("user@login.your-cluster.org, or an alias from ~/.ssh/config")
         self.r_host.textChanged.connect(lambda _t: self.refresh())
         self.r_map = PathMapEditor(rmt.session_path_map(sess))
         self.r_map.changed.connect(lambda: rmt.set_session_path_map(window.session, self.r_map.rows()))
@@ -172,15 +173,18 @@ class RunPage(QWidget):
         more = QMenu(self.b_more)
         self.act_alt = more.addAction("Submit to cluster")
         self.act_alt.triggered.connect(lambda: (self.submit if self.b_run.property("primary") else self.run)())
+        self.act_validate = more.addAction("Check the study in MATLAB (no run)", self.validate)
+        self.act_validate.setToolTip("Loads the study config in MATLAB (load_parameters) and reports "
+                                     "its problems, without simulating anything")
         more.addSeparator()
         more.addAction("Write launcher (run_<study>.m)", self.write_launcher)
         more.addAction("Save log…", self._save_log)
         self.b_more.setMenu(more)
-        for b in (self.b_run, self.b_submit, self.b_validate, self.b_stop):
+        for b in (self.b_run, self.b_submit, self.b_stop):
             buttons.addWidget(b)
         buttons.addStretch(1)
         buttons.addWidget(self.b_more)
-        for b in (self.b_write, self.b_save_log):    # reachable from 'More'; kept for scripting
+        for b in (self.b_write, self.b_validate, self.b_save_log):    # reachable from 'More'; kept for scripting
             b.setVisible(False)
             buttons.addWidget(b)
         v.addLayout(buttons)
@@ -206,7 +210,12 @@ class RunPage(QWidget):
         self.log = QTextEdit(readOnly=True)
         mono = style.mono_font()
         self.log.setFont(mono)
-        v.addWidget(self.log, 1)
+        # Until something runs, one line on what will appear here instead of an empty box
+        self.log_stack = EmptyStack(self.log)
+        self.log_stack.show_empty("Nothing has run yet",
+                                  "Start the run with the button above; its progress and MATLAB's "
+                                  "output appear here.")
+        v.addWidget(self.log_stack, 1)
 
         # Submitted jobs (see jobs.py): polled every 30 s while any is open, with the
         # scheduler and (for SSH submissions) the host they were submitted on
@@ -238,6 +247,7 @@ class RunPage(QWidget):
         running = self.proc is not None
         for b in (self.b_write, self.b_validate, self.b_run):
             b.setEnabled(not running)
+        self.act_validate.setEnabled(not running)
         self.b_submit.setEnabled(not running and (self.scheduler is not None or self._remote_on()))
         for b in (self.b_probe, self.b_disconnect):
             b.setEnabled(not running)
@@ -508,6 +518,8 @@ class RunPage(QWidget):
             # pre-wrap keeps runs of spaces (k-Wave's progress table stays aligned)
             css = f"white-space:pre-wrap;color:{c}" if c else "white-space:pre-wrap"
             self.log.append(f"<span style='{css}'>{safe}</span>")
+        if self.log_stack.is_empty():
+            self.log_stack.show_content()
         self.log.moveCursor(QTextCursor.MoveOperation.End)
 
     def _start(self, task: str, argv: list[str], cwd: Path, env: dict[str, str] | None = None) -> None:

@@ -162,6 +162,7 @@ class PctFormulas(QFrame):
         self.toggle = QToolButton()
         self.toggle.setCheckable(True)
         self.toggle.setToolTip("Show the equations of the selected mappings")
+        self.toggle.setAccessibleName("Show the mapping equations")
         self.toggle.toggled.connect(self._toggled)
         head.addWidget(self.toggle)
         v.addLayout(head)

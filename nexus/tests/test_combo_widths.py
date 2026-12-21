@@ -94,3 +94,19 @@ def test_combo_refits_when_items_change(app):
     app.processEvents()
     assert _item_area(c) >= _text_need(c) + MIN_SLACK
     c.close()
+
+
+def test_link_filter_survives_labels_qt_made(app):
+    """The app-wide filter asks each shown QLabel for link handlers; PyQt refuses that for a
+    label Qt made itself (inside a QMessageBox), and an exception there aborts the app."""
+    from PyQt6.QtWidgets import QLabel, QMessageBox
+    style.apply(app)
+    box = QMessageBox(QMessageBox.Icon.Warning, "t", "<a href='x'>link</a>")
+    box.show()
+    app.processEvents()                                  # aborted the process before the fix
+    inner = [lb for lb in box.findChildren(QLabel) if lb.text()]
+    assert inner and not any(style._has_link_handler(lb) for lb in inner)
+    own = QLabel("<a href='x'>link</a>")
+    own.linkActivated.connect(lambda _h: None)
+    assert style._has_link_handler(own)                  # negative control: a Python handler counts
+    box.close()

@@ -10,7 +10,7 @@ from .. import docs, labels
 from ..checks import check_value, placement_mode_status
 from ..model import TX, ConfigModel, is_empty
 from ..schema import Node
-from . import changed_dot, icons, style
+from . import a11y, changed_dot, icons, style
 from .fields import CheckEditor, FieldEditor, display_text, is_duration, make_editor
 from .transducer_panel import DevicePanel
 
@@ -273,6 +273,8 @@ class SectionPage(QFrame):
 
         editor = make_editor(node)
         editor.setToolTip(tip)
+        name = labels.label(node)
+        a11y.name(editor, name)                  # what a screen reader announces (not the tooltip)
         editor.setEnabled(not node.derived)
         # Stages: the checkbox leads its label; the other rows keep the slot empty so labels align
         check_first = self.section in CHECK_FIRST
@@ -305,11 +307,13 @@ class SectionPage(QFrame):
         helpb = QToolButton()
         helpb.setIcon(icons.icon("help", style.active()["ink3"]))
         helpb.setToolTip("What is this?")
+        helpb.setAccessibleName(f"What is {name}?")
         helpb.clicked.connect(lambda _=False, n=node: _help_popup(n, self.model.schema, helpb))
         h.addWidget(helpb, 0, Qt.AlignmentFlag.AlignTop)
         reset = QToolButton()
         reset.setIcon(icons.icon("reset", style.active()["ink3"]))
         reset.setToolTip("Reset to default")
+        reset.setAccessibleName(f"Reset {name} to its default")
         sp = reset.sizePolicy()
         sp.setRetainSizeWhenHidden(True)        # help icons stay in one column, set or not
         reset.setSizePolicy(sp)
@@ -411,6 +415,7 @@ class SectionPage(QFrame):
         self.body.setVisible(shown)
         self.toggle.setIcon(icons.icon("collapse" if shown else "expand"))
         self.toggle.setToolTip("Collapse this card" if shown else "Expand this card")
+        self.toggle.setAccessibleName(f"{'Collapse' if shown else 'Expand'} {self.title.text()}")
 
     def _transducer_bar(self) -> QHBoxLayout:
         bar = QHBoxLayout()
@@ -420,10 +425,12 @@ class SectionPage(QFrame):
         self.tx_combo.currentIndexChanged.connect(self._select_transducer)
         add = QPushButton("+")
         add.setToolTip("Add a transducer")
+        add.setAccessibleName("Add a transducer")
         add.setProperty("compact", True)
         add.clicked.connect(self._add_transducer)
         self.tx_remove = QPushButton("−")
         self.tx_remove.setToolTip("Remove this transducer")
+        self.tx_remove.setAccessibleName("Remove this transducer")
         self.tx_remove.setProperty("compact", True)
         self.tx_remove.clicked.connect(self._remove_transducer)
         self.tx_note = QLabel()
@@ -698,6 +705,9 @@ class SectionPage(QFrame):
         self.adv_button.setIcon(icons.icon("advanced", c["accent"] if self.show_advanced else None))
         self.adv_button.setText("" if self.show_advanced or not n_hidden else str(n_hidden))
         self.adv_button.setStyleSheet(f"QToolButton {{ color: {c['ink4']}; }}")
+        self.adv_button.setAccessibleName(      # its text is only the count ("2")
+            f"{'Hide' if self.show_advanced else 'Show'} advanced settings of {self.title.text()}"
+            + (f" ({n_hidden} hidden)" if n_hidden and not self.show_advanced else ""))
         self.adv_button.setToolTip(
             "Hide this card's advanced settings" if self.show_advanced else
             f"Show this card's {n_hidden} advanced setting{'s' if n_hidden != 1 else ''}: the ones most "

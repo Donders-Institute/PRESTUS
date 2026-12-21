@@ -39,7 +39,9 @@ def test_tabs_span_the_window(window):
 
 def test_tab_problems_colour_the_label_and_count_by_advanced(window):
     """A tab with problems keeps its plain label in the status colour; the count sits next
-    to the tab's Advanced button."""
+    to the tab's Advanced button. (A new, empty study shows none: test_accessibility.)"""
+    window.model.set("subject_id", 3)                   # a started study
+    window._refresh_issues()
     bar = window.tabs.tabBar()
     flagged = 0
     for i in range(window.tabs.count()):
@@ -55,7 +57,7 @@ def test_tab_problems_colour_the_label_and_count_by_advanced(window):
         if n:
             flagged += 1
             assert tab.issue_badge.text().split()[-1].isdigit()
-    assert flagged                          # an untitled study has problems (no subject, paths)
+    assert flagged                          # a started, unsaved study has problems (paths)
 
 
 def test_placement_opens_on_settings_first(window):
