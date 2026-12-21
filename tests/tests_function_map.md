@@ -22,14 +22,14 @@ Levels are attributed per `methods (Test, TestTags = ...)` block (its own plus t
 
 | Folder | Files | direct-unit | indirect-unit only | physics only (weekly CI) | non-CI levels only | none |
 |---|---:|---:|---:|---:|---:|---:|
-| [acoustic](#acoustic) | 46 | 33 | 12 | 0 | 0 | 1 |
+| [acoustic](#acoustic) | 47 | 33 | 13 | 0 | 0 | 1 |
 | [babelbrain](#babelbrain) | 22 | 14 | 8 | 0 | 0 | 0 |
 | [calibration](#calibration) | 80 | 50 | 22 | 0 | 0 | 8 |
 | [core](#core) | 31 | 21 | 8 | 0 | 0 | 2 |
 | [group](#group) | 8 | 8 | 0 | 0 | 0 | 0 |
 | [gui](#gui) | 10 | 5 | 3 | 0 | 0 | 2 |
 | [head](#head) | 40 | 31 | 9 | 0 | 0 | 0 |
-| [helper](#helper) | 104 | 67 | 33 | 0 | 0 | 4 |
+| [helper](#helper) | 106 | 69 | 33 | 0 | 0 | 4 |
 | [hpc](#hpc) | 23 | 16 | 7 | 0 | 0 | 0 |
 | [jwave](#jwave) | 1 | 0 | 1 | 0 | 0 | 0 |
 | [legacy](#legacy) | 9 | 6 | 3 | 0 | 0 | 0 |
@@ -38,7 +38,7 @@ Levels are attributed per `methods (Test, TestTags = ...)` block (its own plus t
 | [nifti](#nifti) | 15 | 6 | 9 | 0 | 0 | 0 |
 | [pct](#pct) | 23 | 15 | 3 | 0 | 0 | 5 |
 | [plot](#plot) | 11 | 4 | 7 | 0 | 0 | 0 |
-| [report](#report) | 22 | 16 | 5 | 0 | 0 | 1 |
+| [report](#report) | 29 | 19 | 9 | 0 | 0 | 1 |
 | [source](#source) | 12 | 9 | 3 | 0 | 0 | 0 |
 | [telemetry](#telemetry) | 15 | 10 | 4 | 0 | 0 | 1 |
 | [thermal](#thermal) | 17 | 14 | 3 | 0 | 0 | 0 |
@@ -46,13 +46,13 @@ Levels are attributed per `methods (Test, TestTags = ...)` block (its own plus t
 | [transform](#transform) | 23 | 16 | 5 | 0 | 0 | 2 |
 | [uncertainty](#uncertainty) | 7 | 6 | 1 | 0 | 0 | 0 |
 | [(top level)](#top-level) | 1 | 1 | 0 | 0 | 0 | 0 |
-| **all** | **617** | **399** | **179** | **0** | **1** | **38** |
+| **all** | **627** | **404** | **184** | **0** | **1** | **38** |
 
 Nexus modules (130): direct 108, indirect only 21, MATLAB-marked tests only 0, none 1.
 
 ## acoustic
 
-direct-unit: 33 | indirect-unit only: 12 | none: 1
+direct-unit: 33 | indirect-unit only: 13 | none: 1
 
 | File | Status | Direct tests | Indirect tests | Levels |
 |---|---|---|---|---|
@@ -87,6 +87,7 @@ direct-unit: 33 | indirect-unit only: 12 | none: 1
 | `acoustic/plot_axial_profile.m` | direct-unit | `test_focal_reference` | 15: `test_babelbrain_modes`, `test_handoff_guards`, `test_integration_demo` +12 more | acoustic, demo_acoustic, demo_thermal, standalone, thermal, unit, water |
 | `acoustic/predict_focal_shift.m` | direct-unit | `test_time_reversal` | 15: `test_babelbrain_modes`, `test_handoff_guards`, `test_integration_demo` +12 more | acoustic, demo_acoustic, demo_thermal, standalone, thermal, unit, water |
 | `acoustic/prepare_thermal_domain.m` | none | - | - | - |
+| `acoustic/region_metrics.m` | indirect-unit only | - | 17: `test_babelbrain_modes`, `test_handoff_guards`, `test_integration_demo` +14 more<br>via `test_region_metrics` → `targeting_analysis` → `region_metrics` | acoustic, demo_acoustic, demo_thermal, standalone, thermal, unit, water |
 | `acoustic/remap_acoustic_field.m` | direct-unit | `test_grid_remap` | 16: `test_babelbrain_modes`, `test_handoff_guards`, `test_integration_demo` +13 more | acoustic, demo_acoustic, demo_thermal, standalone, thermal, unit, water |
 | `acoustic/remap_complex_field.m` | direct-unit | `test_remap_complex_field` | 16: `test_babelbrain_modes`, `test_handoff_guards`, `test_integration_demo` +13 more | acoustic, demo_acoustic, demo_thermal, standalone, thermal, unit, water |
 | `acoustic/resolve_acoustic_fov_params.m` | direct-unit | `test_acoustic_fov_crop`, `test_multitransducer_fov` | 15: `test_babelbrain_modes`, `test_handoff_guards`, `test_integration_demo` +12 more | acoustic, demo_acoustic, demo_thermal, standalone, thermal, unit, water |
@@ -94,7 +95,7 @@ direct-unit: 33 | indirect-unit only: 12 | none: 1
 | `acoustic/simultaneous_peaks.m` | direct-unit | `test_simultaneous_peaks` | 16: `test_babelbrain_modes`, `test_handoff_guards`, `test_integration_demo` +13 more | acoustic, demo_acoustic, demo_thermal, standalone, thermal, unit, water |
 | `acoustic/steady_state_complex_amplitude.m` | direct-unit | `test_steady_state_complex_amplitude` | 19: `test_babelbrain_modes`, `test_fit_complex_recording`, `test_handoff_guards` +16 more | acoustic, demo_acoustic, demo_thermal, physics_axisym, standalone, thermal, unit, water |
 | `acoustic/superpose_complex_fields.m` | direct-unit | `test_multitransducer_fov` | - | unit |
-| `acoustic/targeting_analysis.m` | direct-unit | `test_study`, `test_targeting_6db` | 14: `test_babelbrain_modes`, `test_handoff_guards`, `test_integration_demo` +11 more | acoustic, demo_acoustic, demo_thermal, standalone, thermal, unit, water |
+| `acoustic/targeting_analysis.m` | direct-unit | `test_region_metrics`, `test_study`, `test_targeting_6db` | 14: `test_babelbrain_modes`, `test_handoff_guards`, `test_integration_demo` +11 more | acoustic, demo_acoustic, demo_thermal, standalone, thermal, unit, water |
 | `acoustic/tic_beam_diameter_mm.m` | direct-unit | `test_tic_itrusst` | 15: `test_babelbrain_modes`, `test_handoff_guards`, `test_integration_demo` +12 more | acoustic, demo_acoustic, demo_thermal, standalone, thermal, unit, water |
 | `acoustic/time_reversal_pose_metrics.m` | indirect-unit only | - | 15: `test_babelbrain_modes`, `test_handoff_guards`, `test_integration_demo` +12 more<br>via `test_legacy_bridge` → `prestus_pipeline` → `pose_workflow_pipeline` → `time_reversal_pose_metrics` | acoustic, demo_acoustic, demo_thermal, standalone, thermal, unit, water |
 | `acoustic/time_reversal_pose_parameters.m` | direct-unit | `test_time_reversal` | 15: `test_babelbrain_modes`, `test_handoff_guards`, `test_integration_demo` +12 more | acoustic, demo_acoustic, demo_thermal, standalone, thermal, unit, water |
@@ -267,7 +268,7 @@ direct-unit: 8
 | `group/discover_group_subjects.m` | direct-unit | `test_group` | 16: `test_babelbrain_modes`, `test_handoff_guards`, `test_integration_demo` +13 more | acoustic, demo_acoustic, demo_thermal, standalone, thermal, unit, water |
 | `group/study_read_manifest.m` | direct-unit | `test_study` | - | unit |
 | `group/study_row_parameters.m` | direct-unit | `test_study` | - | unit |
-| `group/study_run_descriptors.m` | direct-unit | `test_group` | 16: `test_babelbrain_modes`, `test_handoff_guards`, `test_integration_demo` +13 more | acoustic, demo_acoustic, demo_thermal, standalone, thermal, unit, water |
+| `group/study_run_descriptors.m` | direct-unit | `test_group` | 17: `test_babelbrain_modes`, `test_handoff_guards`, `test_integration_demo` +14 more | acoustic, demo_acoustic, demo_thermal, standalone, thermal, unit, water |
 | `group/study_run_files.m` | direct-unit | `test_study` | 15: `test_babelbrain_modes`, `test_handoff_guards`, `test_integration_demo` +12 more | acoustic, demo_acoustic, demo_thermal, standalone, thermal, unit, water |
 | `group/study_run_table.m` | direct-unit | `test_study` | - | unit |
 | `group/study_setup.m` | direct-unit | `test_study` | - | unit |
@@ -338,7 +339,7 @@ direct-unit: 31 | indirect-unit only: 9
 
 ## helper
 
-direct-unit: 67 | indirect-unit only: 33 | none: 4
+direct-unit: 69 | indirect-unit only: 33 | none: 4
 
 | File | Status | Direct tests | Indirect tests | Levels |
 |---|---|---|---|---|
@@ -363,33 +364,33 @@ direct-unit: 67 | indirect-unit only: 33 | none: 4
 | `helper/confirm_overwriting.m` | indirect-unit only | - | 26: `test_axisymmetric_phantom`, `test_babelbrain_modes`, `test_get_t1_mni_file` +23 more<br>via `test_get_t1_mni_file` → `simnibs_t1_to_mni` → `confirm_overwriting` | acoustic, demo_acoustic, demo_head, demo_thermal, head, standalone, thermal, unit, water |
 | `helper/confirmation_dlg.m` | indirect-unit only | - | 53: `test_acoustic_nifti_types`, `test_air_cavity`, `test_air_pressure_off` +50 more<br>via `test_acoustic_nifti_types` → `load_parameters` → `confirmation_dlg` | acoustic, demo_acoustic, demo_config, demo_head, demo_inputs, demo_localite, demo_pct, demo_thermal, head, itrusst, physics_3d, physics_axisym, standalone, thermal, unit, water |
 | `helper/debug_on.m` | direct-unit | `test_debug_reports` | 47: `test_axisymmetric_phantom`, `test_babelbrain`, `test_babelbrain_modes` +44 more | acoustic, demo_acoustic, demo_head, demo_thermal, head, standalone, thermal, unit, water |
-| `helper/debug_register.m` | direct-unit | `test_debug_reports` | 45: `test_axisymmetric_phantom`, `test_babelbrain`, `test_babelbrain_modes` +42 more | acoustic, demo_acoustic, demo_head, demo_thermal, head, standalone, thermal, unit, water |
-| `helper/debug_save_figure.m` | direct-unit | `test_debug_reports` | 44: `test_axisymmetric_phantom`, `test_babelbrain_modes`, `test_crop_region` +41 more | acoustic, demo_acoustic, demo_head, demo_thermal, head, standalone, thermal, unit, water |
+| `helper/debug_register.m` | direct-unit | `test_debug_reports` | 46: `test_axisymmetric_phantom`, `test_babelbrain`, `test_babelbrain_modes` +43 more | acoustic, demo_acoustic, demo_head, demo_thermal, head, standalone, thermal, unit, water |
+| `helper/debug_save_figure.m` | direct-unit | `test_debug_reports` | 45: `test_axisymmetric_phantom`, `test_babelbrain_modes`, `test_crop_region` +42 more | acoustic, demo_acoustic, demo_head, demo_thermal, head, standalone, thermal, unit, water |
 | `helper/debug_stages.m` | direct-unit | `test_debug_reports` | 47: `test_axisymmetric_phantom`, `test_babelbrain`, `test_babelbrain_modes` +44 more | acoustic, demo_acoustic, demo_head, demo_thermal, head, standalone, thermal, unit, water |
 | `helper/default_log_file.m` | indirect-unit only | - | 21: `test_babelbrain_modes`, `test_handoff_guards`, `test_integration_demo` +18 more<br>via `test_legacy_bridge` → `prestus_pipeline_start` → `default_log_file` | acoustic, demo_acoustic, demo_thermal, standalone, thermal, unit, water |
-| `helper/distribution_stats.m` | indirect-unit only | - | 19: `test_babelbrain_modes`, `test_handoff_guards`, `test_integration_demo` +16 more<br>via `test_pct_uncertainty` → `pct_predict_skull_properties` → `distribution_stats` | acoustic, demo_acoustic, demo_thermal, standalone, thermal, unit, water |
+| `helper/distribution_stats.m` | indirect-unit only | - | 20: `test_babelbrain_modes`, `test_handoff_guards`, `test_integration_demo` +17 more<br>via `test_pct_uncertainty` → `pct_predict_skull_properties` → `distribution_stats` | acoustic, demo_acoustic, demo_thermal, standalone, thermal, unit, water |
 | `helper/ensure_hdf5_plugin_path.m` | indirect-unit only | - | 20: `test_babelbrain`, `test_babelbrain_modes`, `test_handoff_guards` +17 more<br>via `test_babelbrain_modes` → `babelbrain_thermal_wrapper` → `ensure_hdf5_plugin_path` | acoustic, demo_acoustic, demo_thermal, physics_axisym, standalone, thermal, unit, water |
 | `helper/fetch_submodules_direct.m` | direct-unit | `test_install_check` | - | unit |
 | `helper/fft_grid_size.m` | direct-unit | `test_fft_grid_size` | 15: `test_axisymmetric_phantom`, `test_babelbrain_modes`, `test_crop_region` +12 more | acoustic, demo_acoustic, demo_head, demo_thermal, head, standalone, thermal, unit, water |
 | `helper/fft_pml_size.m` | direct-unit | `test_fft_grid_size`, `test_kwave_pml_settings` | 18: `test_axisymmetric_phantom`, `test_babelbrain_modes`, `test_crop_region` +15 more | acoustic, demo_acoustic, demo_head, demo_thermal, head, standalone, thermal, unit, water |
 | `helper/find_min_factor.m` | direct-unit | `test_fft_grid_size`, `test_helper` | 15: `test_axisymmetric_phantom`, `test_babelbrain_modes`, `test_crop_region` +12 more | acoustic, demo_acoustic, demo_head, demo_thermal, head, standalone, thermal, unit, water |
 | `helper/find_nexus_python.m` | direct-unit | `test_install_check` | 2: `test_prestus_check_install`, `test_simnibs4_only` | unit |
-| `helper/find_pseudoct_dir.m` | direct-unit | `test_pct_paths` | 22: `test_axisymmetric_phantom`, `test_babelbrain`, `test_babelbrain_modes` +19 more | acoustic, demo_acoustic, demo_head, demo_thermal, head, standalone, thermal, unit, water |
+| `helper/find_pseudoct_dir.m` | direct-unit | `test_pct_paths` | 23: `test_axisymmetric_phantom`, `test_babelbrain`, `test_babelbrain_modes` +20 more | acoustic, demo_acoustic, demo_head, demo_thermal, head, standalone, thermal, unit, water |
 | `helper/find_sidecar.m` | direct-unit | `test_stage_sidecars` | 16: `test_babelbrain_modes`, `test_handoff_guards`, `test_integration_demo` +13 more | acoustic, demo_acoustic, demo_thermal, standalone, thermal, unit, water |
 | `helper/get_crop_dims.m` | direct-unit | `test_head_preprocessing`, `test_helper`, `test_integration_headpreproc` | 15: `test_axisymmetric_phantom`, `test_babelbrain_modes`, `test_crop_region` +12 more | acoustic, demo_acoustic, demo_head, demo_thermal, head, standalone, thermal, unit, water |
-| `helper/get_field.m` | direct-unit | `test_helper`, `test_uncertainty_fov`, `test_uncertainty_nesting` | 69: `test_acoustic_nifti_types`, `test_acoustic_store_key`, `test_air_cavity` +66 more | acoustic, demo_acoustic, demo_config, demo_head, demo_inputs, demo_localite, demo_pct, demo_thermal, head, itrusst, physics_3d, physics_axisym, standalone, thermal, unit, water |
+| `helper/get_field.m` | direct-unit | `test_helper`, `test_uncertainty_fov`, `test_uncertainty_nesting` | 70: `test_acoustic_nifti_types`, `test_acoustic_store_key`, `test_air_cavity` +67 more | acoustic, demo_acoustic, demo_config, demo_head, demo_inputs, demo_localite, demo_pct, demo_thermal, head, itrusst, physics_3d, physics_axisym, standalone, thermal, unit, water |
 | `helper/get_flhm_center_position.m` | direct-unit | `test_helper` | 15: `test_babelbrain`, `test_babelbrain_modes`, `test_handoff_guards` +12 more | acoustic, demo_acoustic, demo_thermal, standalone, thermal, unit, water |
 | `helper/get_nonempty_field.m` | direct-unit | `test_helper` | 57: `test_acoustic_nifti_types`, `test_air_cavity`, `test_air_pressure_off` +54 more | acoustic, demo_acoustic, demo_config, demo_head, demo_inputs, demo_localite, demo_pct, demo_thermal, head, itrusst, physics_3d, physics_axisym, standalone, thermal, unit, water |
-| `helper/get_output_dir.m` | direct-unit | `test_output_dirs_char`, `test_uncertainty_nesting` | 28: `test_axisymmetric_phantom`, `test_babelbrain_modes`, `test_cleanup_uncertainty_intermediates` +25 more | acoustic, demo_acoustic, demo_head, demo_thermal, head, standalone, thermal, unit, water |
-| `helper/get_pct_dir.m` | direct-unit | `test_pct_paths` | 28: `test_axisymmetric_phantom`, `test_babelbrain`, `test_babelbrain_modes` +25 more | acoustic, demo_acoustic, demo_head, demo_thermal, head, standalone, thermal, unit, water |
+| `helper/get_output_dir.m` | direct-unit | `test_output_dirs_char`, `test_uncertainty_nesting` | 29: `test_axisymmetric_phantom`, `test_babelbrain_modes`, `test_cleanup_uncertainty_intermediates` +26 more | acoustic, demo_acoustic, demo_head, demo_thermal, head, standalone, thermal, unit, water |
+| `helper/get_pct_dir.m` | direct-unit | `test_pct_paths` | 29: `test_axisymmetric_phantom`, `test_babelbrain`, `test_babelbrain_modes` +26 more | acoustic, demo_acoustic, demo_head, demo_thermal, head, standalone, thermal, unit, water |
 | `helper/get_placement_dir.m` | direct-unit | `test_placement_paths` | 22: `test_babelbrain_modes`, `test_handoff_guards`, `test_heuristic_candidate` +19 more | acoustic, demo_acoustic, demo_thermal, standalone, thermal, unit, water |
 | `helper/get_prestus_path.m` | direct-unit | `test_config_layering`, `test_resolve_geometric_entry`, `test_transducer_library`, `test_uncertainty_medium_layer`, `test_uncertainty_nesting` | 68: `test_acoustic_nifti_types`, `test_acoustic_store_key`, `test_air_cavity` +65 more | acoustic, demo_acoustic, demo_config, demo_head, demo_inputs, demo_localite, demo_pct, demo_thermal, head, itrusst, physics_3d, physics_axisym, standalone, telemetry_live, thermal, unit, water |
 | `helper/get_slice_by_label.m` | none | - | - | - |
 | `helper/get_xyz_mesh.m` | direct-unit | `test_helper` | 14: `test_axisymmetric_phantom`, `test_babelbrain_modes`, `test_handoff_guards` +11 more | acoustic, demo_acoustic, demo_head, demo_thermal, head, standalone, thermal, unit, water |
-| `helper/getidx.m` | direct-unit | `test_crop_region`, `test_medium_mask_unclaimed`, `test_preproc_crop_eCSF` | 30: `test_axisymmetric_phantom`, `test_babelbrain`, `test_babelbrain_modes` +27 more | acoustic, demo_acoustic, demo_head, demo_thermal, head, standalone, thermal, unit, water |
+| `helper/getidx.m` | direct-unit | `test_crop_region`, `test_medium_mask_unclaimed`, `test_preproc_crop_eCSF` | 31: `test_axisymmetric_phantom`, `test_babelbrain`, `test_babelbrain_modes` +28 more | acoustic, demo_acoustic, demo_head, demo_thermal, head, standalone, thermal, unit, water |
 | `helper/grid_cache_filename.m` | direct-unit | `test_grid_cache_fingerprint` | 15: `test_babelbrain_modes`, `test_handoff_guards`, `test_integration_demo` +12 more | acoustic, demo_acoustic, demo_thermal, standalone, thermal, unit, water |
 | `helper/grid_cache_fingerprint.m` | direct-unit | `test_grid_cache_fingerprint` | 15: `test_babelbrain_modes`, `test_handoff_guards`, `test_integration_demo` +12 more | acoustic, demo_acoustic, demo_thermal, standalone, thermal, unit, water |
-| `helper/head_cache_filename.m` | indirect-unit only | - | 19: `test_axisymmetric_phantom`, `test_babelbrain_modes`, `test_cleanup_uncertainty_intermediates` +16 more<br>via `test_babelbrain_modes` → `uncertainty_pipeline` → `head_cache_filename` | acoustic, demo_acoustic, demo_head, demo_thermal, head, standalone, thermal, unit, water |
+| `helper/head_cache_filename.m` | indirect-unit only | - | 20: `test_axisymmetric_phantom`, `test_babelbrain_modes`, `test_cleanup_uncertainty_intermediates` +17 more<br>via `test_babelbrain_modes` → `uncertainty_pipeline` → `head_cache_filename` | acoustic, demo_acoustic, demo_head, demo_thermal, head, standalone, thermal, unit, water |
 | `helper/iff.m` | indirect-unit only | - | 16: `test_babelbrain_modes`, `test_handoff_guards`, `test_integration_demo` +13 more<br>via `test_reports` → `generate_simulation_report` → `iff` | acoustic, demo_acoustic, demo_thermal, standalone, thermal, unit, water |
 | `helper/imfill_holes_3d.m` | indirect-unit only | - | 19: `test_babelbrain_modes`, `test_handoff_guards`, `test_integration_demo` +16 more<br>via `test_transducer_positioning_start` → `transducer_positioning` → `tp_evaluate_candidate_positions` → `tp_candidate_mesh` → `imfill_holes_3d` | acoustic, demo_acoustic, demo_thermal, standalone, thermal, unit, water |
 | `helper/kwave_version.m` | indirect-unit only | - | 21: `test_babelbrain_modes`, `test_handoff_guards`, `test_integration_demo` +18 more<br>via `test_legacy_bridge` → `prestus_pipeline` → `path_log_setup` → `kwave_version` | acoustic, demo_acoustic, demo_thermal, standalone, thermal, unit, water |
@@ -401,7 +402,7 @@ direct-unit: 67 | indirect-unit only: 33 | none: 4
 | `helper/matlab_escape_quotes.m` | direct-unit | `test_command_injection` | 21: `test_babelbrain_modes`, `test_handoff_guards`, `test_integration_demo` +18 more | acoustic, demo_acoustic, demo_thermal, standalone, thermal, unit, water |
 | `helper/matlab_gpu_advice.m` | direct-unit | `test_matlab_gpu_checks` | 19: `test_babelbrain_modes`, `test_check_tool_availability`, `test_handoff_guards` +16 more | acoustic, demo_acoustic, demo_thermal, physics_axisym, standalone, thermal, unit, water |
 | `helper/matlab_mig_bug_note.m` | direct-unit | `test_matlab_gpu_checks` | 19: `test_babelbrain_modes`, `test_check_tool_availability`, `test_handoff_guards` +16 more | acoustic, demo_acoustic, demo_thermal, physics_axisym, standalone, thermal, unit, water |
-| `helper/mergestruct.m` | indirect-unit only | - | 46: `test_acoustic_nifti_types`, `test_air_cavity`, `test_air_pressure_off` +43 more<br>via `test_acoustic_nifti_types` → `load_parameters` → `mergestruct` | acoustic, demo_acoustic, demo_config, demo_head, demo_inputs, demo_localite, demo_pct, demo_thermal, head, itrusst, physics_3d, physics_axisym, standalone, thermal, unit, water |
+| `helper/mergestruct.m` | indirect-unit only | - | 47: `test_acoustic_nifti_types`, `test_air_cavity`, `test_air_pressure_off` +44 more<br>via `test_acoustic_nifti_types` → `load_parameters` → `mergestruct` | acoustic, demo_acoustic, demo_config, demo_head, demo_inputs, demo_localite, demo_pct, demo_thermal, head, itrusst, physics_3d, physics_axisym, standalone, thermal, unit, water |
 | `helper/morph_close_sphere.m` | direct-unit | `test_head_preprocessing` | 14: `test_axisymmetric_phantom`, `test_babelbrain_modes`, `test_debug_reports` +11 more | acoustic, demo_acoustic, demo_head, demo_thermal, head, standalone, thermal, unit, water |
 | `helper/nearest_fill_nan.m` | indirect-unit only | - | 16: `test_babelbrain_modes`, `test_handoff_guards`, `test_integration_demo` +13 more<br>via `test_legacy_bridge` → `prestus_pipeline` → `nifti_acoustic` → `nifti_to_t1w` → `nearest_fill_nan` | acoustic, demo_acoustic, demo_thermal, standalone, thermal, unit, water |
 | `helper/outputs_follow_recompute.m` | direct-unit | `test_outputs_follow_recompute` | 15: `test_babelbrain_modes`, `test_handoff_guards`, `test_integration_demo` +12 more | acoustic, demo_acoustic, demo_thermal, standalone, thermal, unit, water |
@@ -415,6 +416,7 @@ direct-unit: 67 | indirect-unit only: 33 | none: 4
 | `helper/read_ini_file.m` | none | - | - | - |
 | `helper/read_sidecar.m` | direct-unit | `test_stage_sidecars` | 22: `test_babelbrain_modes`, `test_handoff_guards`, `test_integration_demo` +19 more | acoustic, demo_acoustic, demo_thermal, standalone, thermal, unit, water |
 | `helper/record_planned_t1_positions.m` | direct-unit | `test_posthoc_water_placement` | 15: `test_babelbrain_modes`, `test_handoff_guards`, `test_integration_demo` +12 more | acoustic, demo_acoustic, demo_thermal, standalone, thermal, unit, water |
+| `helper/region_stats.m` | direct-unit | `test_region_metrics` | 16: `test_babelbrain_modes`, `test_handoff_guards`, `test_integration_demo` +13 more | acoustic, demo_acoustic, demo_thermal, standalone, thermal, unit, water |
 | `helper/resolve_chained_overwrite.m` | indirect-unit only | - | 15: `test_babelbrain_modes`, `test_handoff_guards`, `test_integration_demo` +12 more<br>via `test_babelbrain_modes` → `multi_isppa_pipeline` → `resolve_chained_overwrite` | acoustic, demo_acoustic, demo_thermal, standalone, thermal, unit, water |
 | `helper/resolve_io_dirs.m` | direct-unit | `test_debug_reports`, `test_uncertainty_fov` | 20: `test_babelbrain_modes`, `test_handoff_guards`, `test_integration_demo` +17 more | acoustic, demo_acoustic, demo_thermal, standalone, thermal, unit, water |
 | `helper/resolve_jwave_pml_size.m` | direct-unit | `test_acoustic_fov_crop`, `test_helper` | 18: `test_babelbrain_modes`, `test_handoff_guards`, `test_integration_demo` +15 more | acoustic, demo_acoustic, demo_thermal, physics_axisym, standalone, thermal, unit, water |
@@ -438,6 +440,7 @@ direct-unit: 67 | indirect-unit only: 33 | none: 4
 | `helper/simnibs_version.m` | indirect-unit only | - | 16: `test_babelbrain_modes`, `test_handoff_guards`, `test_integration_demo` +13 more<br>via `test_simnibs_selection` → `segmentation_check_existing` → `simnibs_version` | acoustic, demo_acoustic, demo_thermal, standalone, thermal, unit, water |
 | `helper/struct_md5.m` | direct-unit | `test_acoustic_store_key` | 15: `test_babelbrain_modes`, `test_handoff_guards`, `test_integration_demo` +12 more | acoustic, demo_acoustic, demo_thermal, standalone, thermal, unit, water |
 | `helper/subset_fields.m` | direct-unit | `test_helper` | - | unit |
+| `helper/tissue_summary_columns.m` | direct-unit | `test_region_metrics` | 15: `test_babelbrain_modes`, `test_handoff_guards`, `test_integration_demo` +12 more | acoustic, demo_acoustic, demo_thermal, standalone, thermal, unit, water |
 | `helper/tissuemask_binary.m` | indirect-unit only | - | 23: `test_air_pressure_off`, `test_axisymmetric_phantom`, `test_babelbrain` +20 more<br>via `test_axisymmetric_phantom` → `grid_tissue_setup` → `tissuemask_binary` | acoustic, demo_acoustic, demo_thermal, physics_axisym, standalone, thermal, unit, water |
 | `helper/trans_suffix.m` | indirect-unit only | - | 22: `test_axisymmetric_phantom`, `test_babelbrain_modes`, `test_handoff_guards` +19 more<br>via `test_babelbrain_modes` → `posthoc_water_parameters` → `trans_suffix` | acoustic, demo_acoustic, demo_head, demo_thermal, head, standalone, thermal, unit, water |
 | `helper/upsample_to_grid.m` | none | - | - | - |
@@ -512,13 +515,13 @@ direct-unit: 11 | indirect-unit only: 3
 | `medium/get_alpha_coeff.m` | direct-unit | `test_medium` | - | unit |
 | `medium/medium_absorption_layer.m` | indirect-unit only | - | 45: `test_acoustic_nifti_types`, `test_air_cavity`, `test_air_pressure_off` +42 more<br>via `test_acoustic_nifti_types` → `load_parameters` → `medium_absorption_layer` | acoustic, demo_acoustic, demo_config, demo_head, demo_inputs, demo_localite, demo_pct, demo_thermal, head, itrusst, physics_3d, physics_axisym, standalone, thermal, unit, water |
 | `medium/medium_elastic_properties.m` | direct-unit | `test_elastic_backend` | 20: `test_air_pressure_off`, `test_babelbrain`, `test_babelbrain_modes` +17 more | acoustic, demo_acoustic, demo_thermal, physics_axisym, standalone, thermal, unit, water |
-| `medium/medium_pct_attenuation.m` | direct-unit | `test_pct_hu_reference_limit` | 19: `test_babelbrain_modes`, `test_handoff_guards`, `test_integration_demo` +16 more | acoustic, demo_acoustic, demo_thermal, standalone, thermal, unit, water |
-| `medium/medium_pct_density.m` | direct-unit | `test_pct_density_calibration`, `test_pct_hu_reference_limit`, `test_pct_uncertainty` | 18: `test_babelbrain_modes`, `test_handoff_guards`, `test_integration_demo` +15 more | acoustic, demo_acoustic, demo_thermal, standalone, thermal, unit, water |
-| `medium/medium_pct_density_calibration.m` | direct-unit | `test_pct_density_calibration` | 21: `test_babelbrain_modes`, `test_handoff_guards`, `test_integration_demo` +18 more | acoustic, demo_acoustic, demo_thermal, standalone, thermal, unit, water |
-| `medium/medium_pct_hu_max.m` | indirect-unit only | - | 20: `test_babelbrain_modes`, `test_handoff_guards`, `test_integration_demo` +17 more<br>via `test_pct_density_calibration` → `medium_pct_density` → `medium_pct_hu_max` | acoustic, demo_acoustic, demo_thermal, standalone, thermal, unit, water |
-| `medium/medium_pct_pichardo_load.m` | indirect-unit only | - | 19: `test_babelbrain_modes`, `test_handoff_guards`, `test_integration_demo` +16 more<br>via `test_pct_hu_reference_limit` → `medium_pct_attenuation` → `medium_pct_pichardo_load` | acoustic, demo_acoustic, demo_thermal, standalone, thermal, unit, water |
-| `medium/medium_pct_porosity.m` | direct-unit | `test_pct_hu_reference_limit` | 19: `test_babelbrain_modes`, `test_handoff_guards`, `test_integration_demo` +16 more | acoustic, demo_acoustic, demo_thermal, standalone, thermal, unit, water |
-| `medium/medium_pct_soundspeed.m` | direct-unit | `test_pct_hu_reference_limit`, `test_pct_uncertainty` | 18: `test_babelbrain_modes`, `test_handoff_guards`, `test_integration_demo` +15 more | acoustic, demo_acoustic, demo_thermal, standalone, thermal, unit, water |
+| `medium/medium_pct_attenuation.m` | direct-unit | `test_pct_hu_reference_limit` | 20: `test_babelbrain_modes`, `test_handoff_guards`, `test_integration_demo` +17 more | acoustic, demo_acoustic, demo_thermal, standalone, thermal, unit, water |
+| `medium/medium_pct_density.m` | direct-unit | `test_pct_density_calibration`, `test_pct_hu_reference_limit`, `test_pct_uncertainty` | 19: `test_babelbrain_modes`, `test_handoff_guards`, `test_integration_demo` +16 more | acoustic, demo_acoustic, demo_thermal, standalone, thermal, unit, water |
+| `medium/medium_pct_density_calibration.m` | direct-unit | `test_pct_density_calibration` | 22: `test_babelbrain_modes`, `test_handoff_guards`, `test_integration_demo` +19 more | acoustic, demo_acoustic, demo_thermal, standalone, thermal, unit, water |
+| `medium/medium_pct_hu_max.m` | indirect-unit only | - | 21: `test_babelbrain_modes`, `test_handoff_guards`, `test_integration_demo` +18 more<br>via `test_pct_density_calibration` → `medium_pct_density` → `medium_pct_hu_max` | acoustic, demo_acoustic, demo_thermal, standalone, thermal, unit, water |
+| `medium/medium_pct_pichardo_load.m` | indirect-unit only | - | 20: `test_babelbrain_modes`, `test_handoff_guards`, `test_integration_demo` +17 more<br>via `test_pct_hu_reference_limit` → `medium_pct_attenuation` → `medium_pct_pichardo_load` | acoustic, demo_acoustic, demo_thermal, standalone, thermal, unit, water |
+| `medium/medium_pct_porosity.m` | direct-unit | `test_pct_hu_reference_limit` | 20: `test_babelbrain_modes`, `test_handoff_guards`, `test_integration_demo` +17 more | acoustic, demo_acoustic, demo_thermal, standalone, thermal, unit, water |
+| `medium/medium_pct_soundspeed.m` | direct-unit | `test_pct_hu_reference_limit`, `test_pct_uncertainty` | 19: `test_babelbrain_modes`, `test_handoff_guards`, `test_integration_demo` +16 more | acoustic, demo_acoustic, demo_thermal, standalone, thermal, unit, water |
 | `medium/medium_setup.m` | direct-unit | `test_stage_drivers` | 15: `test_babelbrain_modes`, `test_handoff_guards`, `test_integration_demo` +12 more | acoustic, demo_acoustic, demo_thermal, standalone, thermal, unit, water |
 | `medium/skull_property_stats.m` | direct-unit | `test_skull_property_stats` | 16: `test_babelbrain_modes`, `test_handoff_guards`, `test_integration_demo` +13 more | acoustic, demo_acoustic, demo_thermal, standalone, thermal, unit, water |
 
@@ -603,25 +606,25 @@ direct-unit: 15 | indirect-unit only: 3 | none: 5
 | File | Status | Direct tests | Indirect tests | Levels |
 |---|---|---|---|---|
 | `pct/check_pct_sidecar.m` | direct-unit | `test_stage_sidecars` | 15: `test_babelbrain_modes`, `test_handoff_guards`, `test_integration_demo` +12 more | acoustic, demo_acoustic, demo_thermal, standalone, thermal, unit, water |
-| `pct/fit_pairwiselinear.m` | direct-unit | `test_pct_density_calibration` | 19: `test_babelbrain_modes`, `test_handoff_guards`, `test_integration_demo` +16 more | acoustic, demo_acoustic, demo_thermal, standalone, thermal, unit, water |
-| `pct/pct_apply_limits.m` | direct-unit | `test_skull_from_hu` | 20: `test_axisymmetric_phantom`, `test_babelbrain`, `test_babelbrain_modes` +17 more | acoustic, demo_acoustic, demo_head, demo_thermal, head, standalone, thermal, unit, water |
+| `pct/fit_pairwiselinear.m` | direct-unit | `test_pct_density_calibration` | 20: `test_babelbrain_modes`, `test_handoff_guards`, `test_integration_demo` +17 more | acoustic, demo_acoustic, demo_thermal, standalone, thermal, unit, water |
+| `pct/pct_apply_limits.m` | direct-unit | `test_skull_from_hu` | 21: `test_axisymmetric_phantom`, `test_babelbrain`, `test_babelbrain_modes` +18 more | acoustic, demo_acoustic, demo_head, demo_thermal, head, standalone, thermal, unit, water |
 | `pct/pct_bone_mask_file.m` | indirect-unit only | - | 24: `test_acoustic_store_key`, `test_air_cavity`, `test_axisymmetric_phantom` +21 more<br>via `test_air_cavity` → `cache_signature` → `pct_bone_mask_file` | acoustic, demo_acoustic, demo_head, demo_thermal, head, standalone, thermal, unit, water |
 | `pct/pct_create_pCT_run.m` | indirect-unit only | - | 15: `test_babelbrain_modes`, `test_handoff_guards`, `test_integration_demo` +12 more<br>via `test_legacy_bridge` → `prestus_pipeline` → `preproc_segmentation` → `pct_create_pCT_run` | acoustic, demo_acoustic, demo_thermal, standalone, thermal, unit, water |
-| `pct/pct_ct_file.m` | direct-unit | `test_pct_measured_ct` | 32: `test_acoustic_store_key`, `test_air_cavity`, `test_axisymmetric_phantom` +29 more | acoustic, demo_acoustic, demo_head, demo_thermal, head, standalone, thermal, unit, water |
-| `pct/pct_hu_reference.m` | direct-unit | `test_skull_from_hu` | 19: `test_babelbrain`, `test_babelbrain_modes`, `test_handoff_guards` +16 more | acoustic, demo_acoustic, demo_thermal, standalone, thermal, unit, water |
+| `pct/pct_ct_file.m` | direct-unit | `test_pct_measured_ct` | 33: `test_acoustic_store_key`, `test_air_cavity`, `test_axisymmetric_phantom` +30 more | acoustic, demo_acoustic, demo_head, demo_thermal, head, standalone, thermal, unit, water |
+| `pct/pct_hu_reference.m` | direct-unit | `test_skull_from_hu` | 20: `test_babelbrain`, `test_babelbrain_modes`, `test_handoff_guards` +17 more | acoustic, demo_acoustic, demo_thermal, standalone, thermal, unit, water |
 | `pct/pct_load_bone_mask.m` | direct-unit | `test_skull_from_hu` | 15: `test_axisymmetric_phantom`, `test_babelbrain_modes`, `test_handoff_guards` +12 more | acoustic, demo_acoustic, demo_head, demo_thermal, head, standalone, thermal, unit, water |
-| `pct/pct_load_ct.m` | direct-unit | `test_pct_measured_ct` | 21: `test_axisymmetric_phantom`, `test_babelbrain`, `test_babelbrain_modes` +18 more | acoustic, demo_acoustic, demo_head, demo_thermal, head, standalone, thermal, unit, water |
-| `pct/pct_map_properties.m` | direct-unit | `test_pct_mapping_curves`, `test_skull_from_hu` | 18: `test_babelbrain_modes`, `test_handoff_guards`, `test_integration_demo` +15 more | acoustic, demo_acoustic, demo_thermal, standalone, thermal, unit, water |
+| `pct/pct_load_ct.m` | direct-unit | `test_pct_measured_ct` | 22: `test_axisymmetric_phantom`, `test_babelbrain`, `test_babelbrain_modes` +19 more | acoustic, demo_acoustic, demo_head, demo_thermal, head, standalone, thermal, unit, water |
+| `pct/pct_map_properties.m` | direct-unit | `test_pct_mapping_curves`, `test_skull_from_hu` | 19: `test_babelbrain_modes`, `test_handoff_guards`, `test_integration_demo` +16 more | acoustic, demo_acoustic, demo_thermal, standalone, thermal, unit, water |
 | `pct/pct_mapping_curves.m` | direct-unit | `test_pct_mapping_curves` | 1: `test_nexus_bridge` | unit |
-| `pct/pct_predict_skull_properties.m` | direct-unit | `test_pct_uncertainty` | 16: `test_babelbrain_modes`, `test_handoff_guards`, `test_integration_demo` +13 more | acoustic, demo_acoustic, demo_thermal, standalone, thermal, unit, water |
+| `pct/pct_predict_skull_properties.m` | direct-unit | `test_pct_uncertainty` | 17: `test_babelbrain_modes`, `test_handoff_guards`, `test_integration_demo` +14 more | acoustic, demo_acoustic, demo_thermal, standalone, thermal, unit, water |
 | `pct/pct_signature.m` | direct-unit | `test_pct_paths`, `test_pct_skull_definition`, `test_pct_ute_normalisation`, `test_pct_ute_preset`, `test_stage_sidecars` | 15: `test_babelbrain_modes`, `test_handoff_guards`, `test_integration_demo` +12 more | acoustic, demo_acoustic, demo_thermal, standalone, thermal, unit, water |
 | `pct/pct_skull_mapped.m` | direct-unit | `test_pct_uncertainty`, `test_uncertainty_nesting` | 54: `test_acoustic_nifti_types`, `test_acoustic_store_key`, `test_air_cavity` +51 more | acoustic, demo_acoustic, demo_config, demo_head, demo_inputs, demo_localite, demo_pct, demo_thermal, head, itrusst, physics_3d, physics_axisym, standalone, thermal, unit, water |
 | `pct/pct_skullexpand.m` | none | - | - | - |
 | `pct/pct_skullmapping.m` | none | - | - | - |
 | `pct/pct_skullmapping_fit.m` | none | - | - | - |
 | `pct/pct_soft_tissue_peak.m` | none | - | - | - |
-| `pct/pct_tissues_mask.m` | direct-unit | `test_pct_measured_ct`, `test_skull_from_hu` | 19: `test_axisymmetric_phantom`, `test_babelbrain`, `test_babelbrain_modes` +16 more | acoustic, demo_acoustic, demo_head, demo_thermal, head, standalone, thermal, unit, water |
-| `pct/pct_uses_hu_reference.m` | indirect-unit only | - | 25: `test_acoustic_store_key`, `test_air_cavity`, `test_axisymmetric_phantom` +22 more<br>via `test_air_cavity` → `cache_signature` → `pct_uses_hu_reference` | acoustic, demo_acoustic, demo_head, demo_thermal, head, standalone, thermal, unit, water |
+| `pct/pct_tissues_mask.m` | direct-unit | `test_pct_measured_ct`, `test_skull_from_hu` | 20: `test_axisymmetric_phantom`, `test_babelbrain`, `test_babelbrain_modes` +17 more | acoustic, demo_acoustic, demo_head, demo_thermal, head, standalone, thermal, unit, water |
+| `pct/pct_uses_hu_reference.m` | indirect-unit only | - | 26: `test_acoustic_store_key`, `test_air_cavity`, `test_axisymmetric_phantom` +23 more<br>via `test_air_cavity` → `cache_signature` → `pct_uses_hu_reference` | acoustic, demo_acoustic, demo_head, demo_thermal, head, standalone, thermal, unit, water |
 | `pct/pct_ute_invert.m` | direct-unit | `test_pct_ute_normalisation` | - | unit |
 | `pct/pct_ute_normalisation.m` | none | - | - | - |
 | `pct/pct_ute_preset.m` | direct-unit | `test_pct_ute_preset` | 49: `test_acoustic_nifti_types`, `test_air_cavity`, `test_air_pressure_off` +46 more | acoustic, demo_acoustic, demo_config, demo_head, demo_inputs, demo_localite, demo_pct, demo_thermal, head, itrusst, physics_3d, physics_axisym, standalone, thermal, unit, water |
@@ -646,7 +649,7 @@ direct-unit: 4 | indirect-unit only: 7
 
 ## report
 
-direct-unit: 16 | indirect-unit only: 5 | none: 1
+direct-unit: 19 | indirect-unit only: 9 | none: 1
 
 | File | Status | Direct tests | Indirect tests | Levels |
 |---|---|---|---|---|
@@ -660,9 +663,13 @@ direct-unit: 16 | indirect-unit only: 5 | none: 1
 | `report/generate_segmentation_report.m` | direct-unit | `test_debug_reports` | 15: `test_babelbrain_modes`, `test_handoff_guards`, `test_integration_demo` +12 more | acoustic, demo_acoustic, demo_thermal, standalone, thermal, unit, water |
 | `report/generate_sequential_report.m` | indirect-unit only | - | 15: `test_babelbrain_modes`, `test_handoff_guards`, `test_integration_demo` +12 more<br>via `test_babelbrain_modes` → `uncertainty_pipeline` → `generate_sequential_report` | acoustic, demo_acoustic, demo_thermal, standalone, thermal, unit, water |
 | `report/generate_simulation_report.m` | direct-unit | `test_reports` | 15: `test_babelbrain_modes`, `test_handoff_guards`, `test_integration_demo` +12 more | acoustic, demo_acoustic, demo_thermal, standalone, thermal, unit, water |
-| `report/generate_uncertainty_report.m` | direct-unit | `test_uncertainty_fov` | 14: `test_babelbrain_modes`, `test_handoff_guards`, `test_integration_demo` +11 more | acoustic, demo_acoustic, demo_thermal, standalone, thermal, unit, water |
+| `report/generate_uncertainty_report.m` | direct-unit | `test_reports`, `test_uncertainty_fov` | 14: `test_babelbrain_modes`, `test_handoff_guards`, `test_integration_demo` +11 more | acoustic, demo_acoustic, demo_thermal, standalone, thermal, unit, water |
 | `report/get_risk_limits.m` | direct-unit | `test_reports`, `test_tic_itrusst` | 15: `test_babelbrain_modes`, `test_handoff_guards`, `test_integration_demo` +12 more | acoustic, demo_acoustic, demo_thermal, standalone, thermal, unit, water |
 | `report/html_utils.m` | direct-unit | `test_reports` | 21: `test_babelbrain_modes`, `test_debug_reports`, `test_handoff_guards` +18 more | acoustic, demo_acoustic, demo_thermal, standalone, thermal, unit, water |
+| `report/medium_label.m` | indirect-unit only | - | 16: `test_babelbrain_modes`, `test_handoff_guards`, `test_integration_demo` +13 more<br>via `test_reports` → `generate_simulation_report` → `medium_label` | acoustic, demo_acoustic, demo_thermal, standalone, thermal, unit, water |
+| `report/nsr_crit_boxes.m` | indirect-unit only | - | 16: `test_babelbrain_modes`, `test_handoff_guards`, `test_integration_demo` +13 more<br>via `test_reports` → `generate_simulation_report` → `nsr_crit_boxes` | acoustic, demo_acoustic, demo_thermal, standalone, thermal, unit, water |
+| `report/nsr_criteria.m` | direct-unit | `test_reports` | 15: `test_babelbrain_modes`, `test_handoff_guards`, `test_integration_demo` +12 more | acoustic, demo_acoustic, demo_thermal, standalone, thermal, unit, water |
+| `report/nsr_status.m` | indirect-unit only | - | 16: `test_babelbrain_modes`, `test_handoff_guards`, `test_integration_demo` +13 more<br>via `test_reports` → `generate_simulation_report` → `nsr_status` | acoustic, demo_acoustic, demo_thermal, standalone, thermal, unit, water |
 | `report/preview_report_styles.m` | none | - | - | - |
 | `report/read_metrics_table.m` | direct-unit | `test_reports` | 15: `test_babelbrain_modes`, `test_handoff_guards`, `test_integration_demo` +12 more | acoustic, demo_acoustic, demo_thermal, standalone, thermal, unit, water |
 | `report/report_hidden_columns.m` | indirect-unit only | - | 16: `test_babelbrain_modes`, `test_handoff_guards`, `test_integration_demo` +13 more<br>via `test_reports` → `read_metrics_table` → `report_hidden_columns` | acoustic, demo_acoustic, demo_thermal, standalone, thermal, unit, water |
@@ -670,6 +677,9 @@ direct-unit: 16 | indirect-unit only: 5 | none: 1
 | `report/report_scripts.m` | indirect-unit only | - | 22: `test_babelbrain_modes`, `test_debug_reports`, `test_handoff_guards` +19 more<br>via `test_debug_reports` → `generate_debug_report` → `report_scripts` | acoustic, demo_acoustic, demo_thermal, standalone, thermal, unit, water |
 | `report/report_styles.m` | direct-unit | `test_reports` | 21: `test_babelbrain_modes`, `test_debug_reports`, `test_handoff_guards` +18 more | acoustic, demo_acoustic, demo_thermal, standalone, thermal, unit, water |
 | `report/risk_color.m` | direct-unit | `test_reports` | 15: `test_babelbrain_modes`, `test_handoff_guards`, `test_integration_demo` +12 more | acoustic, demo_acoustic, demo_thermal, standalone, thermal, unit, water |
+| `report/risk_floor.m` | direct-unit | `test_reports` | 15: `test_babelbrain_modes`, `test_handoff_guards`, `test_integration_demo` +12 more | acoustic, demo_acoustic, demo_thermal, standalone, thermal, unit, water |
+| `report/risk_fraction.m` | direct-unit | `test_reports` | 15: `test_babelbrain_modes`, `test_handoff_guards`, `test_integration_demo` +12 more | acoustic, demo_acoustic, demo_thermal, standalone, thermal, unit, water |
+| `report/risk_label_html.m` | indirect-unit only | - | 16: `test_babelbrain_modes`, `test_handoff_guards`, `test_integration_demo` +13 more<br>via `test_reports` → `generate_simulation_report` → `risk_label_html` | acoustic, demo_acoustic, demo_thermal, standalone, thermal, unit, water |
 | `report/table2html.m` | indirect-unit only | - | 16: `test_babelbrain_modes`, `test_handoff_guards`, `test_integration_demo` +13 more<br>via `test_reports` → `generate_simulation_report` → `table2html` | acoustic, demo_acoustic, demo_thermal, standalone, thermal, unit, water |
 | `report/tic_nsr_levels.m` | direct-unit | `test_tic_itrusst` | 15: `test_babelbrain_modes`, `test_handoff_guards`, `test_integration_demo` +12 more | acoustic, demo_acoustic, demo_thermal, standalone, thermal, unit, water |
 
@@ -791,8 +801,8 @@ direct-unit: 16 | indirect-unit only: 5 | none: 2
 |---|---|---|---|---|
 | `transform/affine_apply_pts.m` | direct-unit | `test_ensure_ras_plus`, `test_transform` | 30: `test_axisymmetric_phantom`, `test_babelbrain_modes`, `test_ear_mask` +27 more | acoustic, demo_acoustic, demo_head, demo_thermal, head, standalone, thermal, unit, water |
 | `transform/affine_bounds.m` | indirect-unit only | - | 21: `test_axisymmetric_phantom`, `test_babelbrain_modes`, `test_handoff_guards` +18 more<br>via `test_voxel_scale` → `preproc_align_to_focal_axis` → `affine_bounds` | acoustic, demo_acoustic, demo_head, demo_thermal, head, standalone, thermal, unit, water |
-| `transform/affine_inverse.m` | direct-unit | `test_affine_inverse` | 47: `test_affine_resample_3d`, `test_air_cavity`, `test_axisymmetric_phantom` +44 more | acoustic, demo_acoustic, demo_head, demo_localite, demo_thermal, head, standalone, thermal, unit, water |
-| `transform/affine_resample_3d.m` | direct-unit | `test_affine_resample_3d`, `test_skull_from_hu` | 34: `test_air_cavity`, `test_axisymmetric_phantom`, `test_babelbrain` +31 more | acoustic, demo_acoustic, demo_head, demo_thermal, head, standalone, thermal, unit, water |
+| `transform/affine_inverse.m` | direct-unit | `test_affine_inverse` | 48: `test_affine_resample_3d`, `test_air_cavity`, `test_axisymmetric_phantom` +45 more | acoustic, demo_acoustic, demo_head, demo_localite, demo_thermal, head, standalone, thermal, unit, water |
+| `transform/affine_resample_3d.m` | direct-unit | `test_affine_resample_3d`, `test_skull_from_hu` | 35: `test_air_cavity`, `test_axisymmetric_phantom`, `test_babelbrain` +32 more | acoustic, demo_acoustic, demo_head, demo_thermal, head, standalone, thermal, unit, water |
 | `transform/canonical_affine_transform.m` | indirect-unit only | - | 22: `test_babelbrain_modes`, `test_handoff_guards`, `test_integration_demo` +19 more<br>via `test_localite_planning_export` → `export_localite_planning` → `canonical_affine_transform` | acoustic, demo_acoustic, demo_thermal, standalone, thermal, unit, water |
 | `transform/convert_2d_to_axisymmetric.m` | none | - | - | - |
 | `transform/convert_axisymmetric_to_2d.m` | direct-unit | `test_axisymmetric_phantom` | 16: `test_babelbrain_modes`, `test_handoff_guards`, `test_integration_demo` +13 more | acoustic, demo_acoustic, demo_thermal, standalone, thermal, unit, water |
@@ -801,7 +811,7 @@ direct-unit: 16 | indirect-unit only: 5 | none: 2
 | `transform/ensure_ras_plus.m` | direct-unit | `test_ensure_ras_plus`, `test_transform` | 27: `test_air_cavity`, `test_axisymmetric_phantom`, `test_babelbrain_modes` +24 more | acoustic, demo_acoustic, demo_head, demo_thermal, head, standalone, thermal, unit, water |
 | `transform/grid_mm_to_voxel.m` | direct-unit | `test_grid_mm_to_voxel` | 16: `test_axisymmetric_phantom`, `test_babelbrain_modes`, `test_handoff_guards` +13 more | acoustic, demo_acoustic, demo_thermal, standalone, thermal, unit, water |
 | `transform/grid_remap_affine.m` | direct-unit | `test_grid_remap` | 16: `test_babelbrain_modes`, `test_handoff_guards`, `test_integration_demo` +13 more | acoustic, demo_acoustic, demo_thermal, standalone, thermal, unit, water |
-| `transform/grid_to_ras.m` | direct-unit | `test_localite_export`, `test_ras_round_trip`, `test_ras_to_voxel`, `test_transform` | 24: `test_babelbrain_modes`, `test_handoff_guards`, `test_heuristic_candidate` +21 more | acoustic, demo_acoustic, demo_thermal, standalone, thermal, unit, water |
+| `transform/grid_to_ras.m` | direct-unit | `test_localite_export`, `test_ras_round_trip`, `test_ras_to_voxel`, `test_transform` | 25: `test_babelbrain_modes`, `test_handoff_guards`, `test_heuristic_candidate` +22 more | acoustic, demo_acoustic, demo_thermal, standalone, thermal, unit, water |
 | `transform/grid_to_ras_affine.m` | direct-unit | `test_ras_round_trip` | 18: `test_babelbrain`, `test_babelbrain_modes`, `test_babelbrain_thermal_timing` +15 more | acoustic, demo_acoustic, demo_thermal, standalone, thermal, unit, water |
 | `transform/grid_world_affine.m` | direct-unit | `test_grid_remap` | 17: `test_babelbrain_modes`, `test_handoff_guards`, `test_integration_demo` +14 more | acoustic, demo_acoustic, demo_thermal, standalone, thermal, unit, water |
 | `transform/mni2subject_coords_LDfix.m` | indirect-unit only | - | 24: `test_babelbrain_modes`, `test_handoff_guards`, `test_heuristic_candidate` +21 more<br>via `test_neuronav_io` → `preproc_transducer_placement` → `mni2subject_coords_LDfix` | acoustic, demo_acoustic, demo_thermal, standalone, thermal, unit, water |
@@ -809,7 +819,7 @@ direct-unit: 16 | indirect-unit only: 5 | none: 2
 | `transform/radialExpand2DTo3D.m` | direct-unit | `test_axisymmetric_phantom`, `test_transform` | 16: `test_babelbrain_modes`, `test_handoff_guards`, `test_integration_demo` +13 more | acoustic, demo_acoustic, demo_thermal, standalone, thermal, unit, water |
 | `transform/ras_to_grid.m` | direct-unit | `test_localite_export`, `test_localite_planning_export`, `test_neuronav_io`, `test_plantus_placement`, `test_ras_round_trip`, `test_ras_to_voxel` +1 more | 24: `test_axisymmetric_phantom`, `test_babelbrain_modes`, `test_handoff_guards` +21 more | acoustic, demo_acoustic, demo_head, demo_localite, demo_thermal, head, standalone, thermal, unit, water |
 | `transform/ras_to_voxel.m` | direct-unit | `test_ras_to_voxel` | 32: `test_axisymmetric_phantom`, `test_babelbrain_modes`, `test_ear_mask` +29 more | acoustic, demo_acoustic, demo_head, demo_localite, demo_thermal, head, standalone, thermal, unit, water |
-| `transform/sample_volume_at_world.m` | indirect-unit only | - | 16: `test_babelbrain_modes`, `test_handoff_guards`, `test_integration_demo` +13 more<br>via `test_study` → `create_group_maps` → `sample_volume_at_world` | acoustic, demo_acoustic, demo_thermal, standalone, thermal, unit, water |
+| `transform/sample_volume_at_world.m` | indirect-unit only | - | 17: `test_babelbrain_modes`, `test_handoff_guards`, `test_integration_demo` +14 more<br>via `test_region_metrics` → `targeting_analysis` → `sample_volume_at_world` | acoustic, demo_acoustic, demo_thermal, standalone, thermal, unit, water |
 | `transform/subject2mni_coords_LDfix.m` | none | - | - | - |
 | `transform/transform_coordinates.m` | direct-unit | `test_transform` | 23: `test_babelbrain_modes`, `test_handoff_guards`, `test_heuristic_candidate` +20 more | acoustic, demo_acoustic, demo_thermal, standalone, thermal, unit, water |
 
@@ -820,12 +830,12 @@ direct-unit: 6 | indirect-unit only: 1
 | File | Status | Direct tests | Indirect tests | Levels |
 |---|---|---|---|---|
 | `uncertainty/cleanup_uncertainty_intermediates.m` | direct-unit | `test_cleanup_uncertainty_intermediates` | 15: `test_babelbrain_modes`, `test_handoff_guards`, `test_integration_demo` +12 more | acoustic, demo_acoustic, demo_thermal, standalone, thermal, unit, water |
-| `uncertainty/uncertainty_fov_baseline.m` | indirect-unit only | - | 15: `test_babelbrain_modes`, `test_handoff_guards`, `test_integration_demo` +12 more<br>via `test_uncertainty_fov` → `uncertainty_fov_mismatch` → `uncertainty_fov_baseline` | acoustic, demo_acoustic, demo_thermal, standalone, thermal, unit, water |
-| `uncertainty/uncertainty_fov_metric_kind.m` | direct-unit | `test_uncertainty_fov` | 14: `test_babelbrain_modes`, `test_handoff_guards`, `test_integration_demo` +11 more | acoustic, demo_acoustic, demo_thermal, standalone, thermal, unit, water |
-| `uncertainty/uncertainty_fov_mismatch.m` | direct-unit | `test_uncertainty_fov` | 14: `test_babelbrain_modes`, `test_handoff_guards`, `test_integration_demo` +11 more | acoustic, demo_acoustic, demo_thermal, standalone, thermal, unit, water |
-| `uncertainty/uncertainty_fov_rescale.m` | direct-unit | `test_uncertainty_fov` | 14: `test_babelbrain_modes`, `test_handoff_guards`, `test_integration_demo` +11 more | acoustic, demo_acoustic, demo_thermal, standalone, thermal, unit, water |
-| `uncertainty/uncertainty_medium_layer.m` | direct-unit | `test_uncertainty_medium_layer` | 17: `test_babelbrain_modes`, `test_handoff_guards`, `test_integration_demo` +14 more | acoustic, demo_acoustic, demo_thermal, standalone, thermal, unit, water |
-| `uncertainty/uncertainty_variants.m` | direct-unit | `test_babelbrain_modes`, `test_uncertainty_fov`, `test_uncertainty_nesting` | 16: `test_handoff_guards`, `test_integration_demo`, `test_integration_pipeline` +13 more | acoustic, demo_acoustic, demo_thermal, standalone, thermal, unit, water |
+| `uncertainty/uncertainty_fov_baseline.m` | indirect-unit only | - | 16: `test_babelbrain_modes`, `test_handoff_guards`, `test_integration_demo` +13 more<br>via `test_uncertainty_fov` → `uncertainty_fov_mismatch` → `uncertainty_fov_baseline` | acoustic, demo_acoustic, demo_thermal, standalone, thermal, unit, water |
+| `uncertainty/uncertainty_fov_metric_kind.m` | direct-unit | `test_uncertainty_fov` | 15: `test_babelbrain_modes`, `test_handoff_guards`, `test_integration_demo` +12 more | acoustic, demo_acoustic, demo_thermal, standalone, thermal, unit, water |
+| `uncertainty/uncertainty_fov_mismatch.m` | direct-unit | `test_uncertainty_fov` | 15: `test_babelbrain_modes`, `test_handoff_guards`, `test_integration_demo` +12 more | acoustic, demo_acoustic, demo_thermal, standalone, thermal, unit, water |
+| `uncertainty/uncertainty_fov_rescale.m` | direct-unit | `test_uncertainty_fov` | 15: `test_babelbrain_modes`, `test_handoff_guards`, `test_integration_demo` +12 more | acoustic, demo_acoustic, demo_thermal, standalone, thermal, unit, water |
+| `uncertainty/uncertainty_medium_layer.m` | direct-unit | `test_uncertainty_medium_layer` | 18: `test_babelbrain_modes`, `test_handoff_guards`, `test_integration_demo` +15 more | acoustic, demo_acoustic, demo_thermal, standalone, thermal, unit, water |
+| `uncertainty/uncertainty_variants.m` | direct-unit | `test_babelbrain_modes`, `test_uncertainty_fov`, `test_uncertainty_nesting` | 17: `test_handoff_guards`, `test_integration_demo`, `test_integration_pipeline` +14 more | acoustic, demo_acoustic, demo_thermal, standalone, thermal, unit, water |
 
 ## (top level)
 
@@ -841,7 +851,7 @@ A pytest file counts as direct when it imports the module, indirect when it impo
 
 | Module | Status | Direct tests | Indirect tests |
 |---|---|---|---|
-| `__init__` | direct | `test_acoustic_fov`, `test_affix_lookup`, `test_beam_model`, `test_beam_view`, `test_bridge`, `test_bridge_pages` +83 more | - |
+| `__init__` | direct | `test_acoustic_fov`, `test_affix_lookup`, `test_beam_model`, `test_beam_view`, `test_bridge`, `test_bridge_pages` +84 more | - |
 | `__main__` | none | - | - |
 | `app` | direct | `test_remote`, `test_update` | - |
 | `askpass` | direct | `test_remote` | 1: `test_update` |
@@ -853,50 +863,50 @@ A pytest file counts as direct when it imports the module, indirect when it impo
 | `coupling` | direct | `test_coupling` | 40: `test_acoustic_fov`, `test_affix_lookup`, `test_bridge_pages` +37 more |
 | `demo` | direct | `test_water_demo` | 38: `test_acoustic_fov`, `test_affix_lookup`, `test_bridge_pages` +35 more |
 | `docs` | direct | `test_docs` | 46: `test_acoustic_fov`, `test_affix_lookup`, `test_beam_view` +43 more |
-| `equipment` | direct | `test_acoustic_fov`, `test_beam_model`, `test_beam_view`, `test_bridge_pages`, `test_bridge_pages_matlab (matlab)`, `test_calibration_logic` +12 more | 56: `test_affix_lookup`, `test_carbon`, `test_checks` +53 more |
+| `equipment` | direct | `test_acoustic_fov`, `test_beam_model`, `test_beam_view`, `test_bridge_pages`, `test_bridge_pages_matlab (matlab)`, `test_calibration_logic` +12 more | 57: `test_affix_lookup`, `test_carbon`, `test_checks` +54 more |
 | `equipment_editor` | direct | `test_equipment_editor` | 39: `test_acoustic_fov`, `test_affix_lookup`, `test_bridge_pages` +36 more |
 | `estimate` | direct | `test_estimate` | 42: `test_acoustic_fov`, `test_affix_lookup`, `test_bridge_pages` +39 more |
-| `focal_widths` | direct | `test_focal_widths` | 38: `test_acoustic_fov`, `test_affix_lookup`, `test_bridge_pages` +35 more |
+| `focal_widths` | direct | `test_focal_widths` | 39: `test_acoustic_fov`, `test_affix_lookup`, `test_bridge_pages` +36 more |
 | `followup` | direct | `test_followup` | 53: `test_acoustic_fov`, `test_affix_lookup`, `test_beam_view` +50 more |
-| `fov` | direct | `test_acoustic_fov`, `test_choice_icons` | 74: `test_affix_lookup`, `test_beam_model`, `test_beam_view` +71 more |
-| `fsio` | direct | `test_fsio` | 79: `test_acoustic_fov`, `test_affix_lookup`, `test_beam_model` +76 more |
+| `fov` | direct | `test_acoustic_fov`, `test_choice_icons` | 75: `test_affix_lookup`, `test_beam_model`, `test_beam_view` +72 more |
+| `fsio` | direct | `test_fsio` | 80: `test_acoustic_fov`, `test_affix_lookup`, `test_beam_model` +77 more |
 | `heuristic_import` | direct | `test_heuristic_import` | 42: `test_acoustic_fov`, `test_affix_lookup`, `test_beam_view` +39 more |
-| `itrusst_report` | direct | `test_focal_widths`, `test_results` | 37: `test_acoustic_fov`, `test_affix_lookup`, `test_bridge_pages` +34 more |
+| `itrusst_report` | direct | `test_focal_widths`, `test_itrusst_risk_status`, `test_results` | 37: `test_acoustic_fov`, `test_affix_lookup`, `test_bridge_pages` +34 more |
 | `jobs` | direct | `test_jobs`, `test_login_node_guard`, `test_progress`, `test_remote`, `test_run_page_jobs` | 35: `test_acoustic_fov`, `test_affix_lookup`, `test_bridge_pages` +32 more |
 | `labels` | direct | `test_hover_labels`, `test_schema` | 57: `test_acoustic_fov`, `test_affix_lookup`, `test_beam_view` +54 more |
 | `launcher` | direct | `test_bridge_pages_matlab (matlab)`, `test_followup`, `test_heuristic_segmentation`, `test_launcher`, `test_remote`, `test_sequence` +1 more | 40: `test_acoustic_fov`, `test_affix_lookup`, `test_beam_view` +37 more |
-| `localcopy` | direct | `test_localcopy` | 81: `test_acoustic_fov`, `test_affix_lookup`, `test_beam_model` +78 more |
+| `localcopy` | direct | `test_localcopy` | 82: `test_acoustic_fov`, `test_affix_lookup`, `test_beam_model` +79 more |
 | `localite` | direct | `test_localite_file_import` | 54: `test_acoustic_fov`, `test_affix_lookup`, `test_beam_view` +51 more |
 | `matlab_log` | direct | `test_matlab_log` | 38: `test_acoustic_fov`, `test_affix_lookup`, `test_bridge_pages` +35 more |
-| `merge` | indirect only | - | 77: `test_acoustic_fov`, `test_affix_lookup`, `test_beam_model` +74 more |
+| `merge` | indirect only | - | 78: `test_acoustic_fov`, `test_affix_lookup`, `test_beam_model` +75 more |
 | `mesh3d` | direct | `test_mesh3d`, `test_plantus` | 40: `test_acoustic_fov`, `test_affix_lookup`, `test_beam_view` +37 more |
-| `model` | direct | `test_acoustic_fov`, `test_affix_lookup`, `test_beam_model`, `test_beam_view`, `test_bridge_pages`, `test_bridge_pages_matlab (matlab)` +64 more | 4: `test_export`, `test_field_labels`, `test_jobs` +1 more |
+| `model` | direct | `test_acoustic_fov`, `test_affix_lookup`, `test_beam_model`, `test_beam_view`, `test_bridge_pages`, `test_bridge_pages_matlab (matlab)` +64 more | 5: `test_export`, `test_field_labels`, `test_itrusst_risk_status` +2 more |
 | `multitransducer` | direct | `test_multitransducer` | 45: `test_acoustic_fov`, `test_affix_lookup`, `test_beam_view` +42 more |
-| `neuronav_import` | direct | `test_neuronav_import` | 64: `test_acoustic_fov`, `test_affix_lookup`, `test_beam_view` +61 more |
-| `outputs` | direct | `test_affix_lookup`, `test_checks`, `test_heuristic_import`, `test_heuristic_segmentation`, `test_isppa_checks`, `test_run_plan` | 42: `test_acoustic_fov`, `test_beam_view`, `test_bridge_pages` +39 more |
-| `paths` | direct | `test_checks`, `test_localcopy`, `test_quickstart` | 78: `test_acoustic_fov`, `test_affix_lookup`, `test_beam_model` +75 more |
+| `neuronav_import` | direct | `test_neuronav_import` | 65: `test_acoustic_fov`, `test_affix_lookup`, `test_beam_view` +62 more |
+| `outputs` | direct | `test_affix_lookup`, `test_checks`, `test_heuristic_import`, `test_heuristic_segmentation`, `test_isppa_checks`, `test_run_plan` | 43: `test_acoustic_fov`, `test_beam_view`, `test_bridge_pages` +40 more |
+| `paths` | direct | `test_checks`, `test_localcopy`, `test_quickstart` | 79: `test_acoustic_fov`, `test_affix_lookup`, `test_beam_model` +76 more |
 | `pct_lines` | direct | `test_pct_lines`, `test_run_plan` | 55: `test_acoustic_fov`, `test_affix_lookup`, `test_beam_view` +52 more |
-| `placement` | direct | `test_acoustic_fov`, `test_equipment`, `test_matlab_roundtrip (matlab)`, `test_mesh3d`, `test_placement`, `test_viewer` | 57: `test_affix_lookup`, `test_beam_view`, `test_bridge_pages` +54 more |
+| `placement` | direct | `test_acoustic_fov`, `test_equipment`, `test_matlab_roundtrip (matlab)`, `test_mesh3d`, `test_placement`, `test_viewer` | 58: `test_affix_lookup`, `test_beam_view`, `test_bridge_pages` +55 more |
 | `plantus` | direct | `test_plantus` | 39: `test_acoustic_fov`, `test_affix_lookup`, `test_bridge_pages` +36 more |
-| `predict_outputs` | direct | `test_predict_outputs`, `test_run_plan` | 47: `test_acoustic_fov`, `test_affix_lookup`, `test_beam_view` +44 more |
+| `predict_outputs` | direct | `test_predict_outputs`, `test_run_plan` | 48: `test_acoustic_fov`, `test_affix_lookup`, `test_beam_view` +45 more |
 | `presets` | direct | `test_presets` | 39: `test_acoustic_fov`, `test_affix_lookup`, `test_bridge_pages` +36 more |
 | `proctree` | direct | `test_bridge`, `test_run_page_jobs` | 41: `test_acoustic_fov`, `test_affix_lookup`, `test_beam_view` +38 more |
 | `progress` | direct | `test_progress` | 39: `test_acoustic_fov`, `test_affix_lookup`, `test_bridge_pages` +36 more |
 | `project_defaults` | direct | `test_project_defaults`, `test_undo` | 39: `test_acoustic_fov`, `test_affix_lookup`, `test_bridge_pages` +36 more |
 | `quickstart` | direct | `test_quickstart` | 38: `test_acoustic_fov`, `test_affix_lookup`, `test_bridge_pages` +35 more |
 | `remote` | direct | `test_checks`, `test_jobs`, `test_launcher`, `test_remote`, `test_remote_paths`, `test_simnibs` | 36: `test_acoustic_fov`, `test_affix_lookup`, `test_bridge_pages` +33 more |
-| `results` | direct | `test_focal_widths`, `test_followup`, `test_results` | 36: `test_acoustic_fov`, `test_affix_lookup`, `test_bridge_pages` +33 more |
+| `results` | direct | `test_focal_widths`, `test_followup`, `test_results` | 37: `test_acoustic_fov`, `test_affix_lookup`, `test_bridge_pages` +34 more |
 | `run_plan` | direct | `test_run_plan`, `test_workload` | 40: `test_acoustic_fov`, `test_affix_lookup`, `test_bridge_pages` +37 more |
-| `schema` | direct | `test_choice_icons`, `test_docs`, `test_project_defaults`, `test_schema` | 73: `test_acoustic_fov`, `test_affix_lookup`, `test_beam_model` +70 more |
+| `schema` | direct | `test_choice_icons`, `test_docs`, `test_project_defaults`, `test_schema` | 74: `test_acoustic_fov`, `test_affix_lookup`, `test_beam_model` +71 more |
 | `segmentation` | direct | `test_heuristic_segmentation` | 38: `test_acoustic_fov`, `test_affix_lookup`, `test_bridge_pages` +35 more |
 | `sequence` | direct | `test_sequence`, `test_sequence_card` | 54: `test_acoustic_fov`, `test_affix_lookup`, `test_beam_view` +51 more |
 | `session` | direct | `test_acoustic_fov`, `test_bridge_pages`, `test_bridge_pages_matlab (matlab)`, `test_calibration_selection`, `test_choice_icons`, `test_combo_widths` +28 more | 5: `test_affix_lookup`, `test_focal_widths`, `test_results` +2 more |
 | `simnibs` | direct | `test_checks`, `test_infrastructure`, `test_simnibs` | 52: `test_acoustic_fov`, `test_affix_lookup`, `test_beam_view` +49 more |
-| `study` | direct | `test_affix_lookup`, `test_calibration_logic`, `test_isppa_checks`, `test_study` | 61: `test_acoustic_fov`, `test_beam_view`, `test_bridge_pages` +58 more |
+| `study` | direct | `test_affix_lookup`, `test_calibration_logic`, `test_isppa_checks`, `test_study` | 62: `test_acoustic_fov`, `test_beam_view`, `test_bridge_pages` +59 more |
 | `telemetry` | direct | `test_telemetry` | 38: `test_acoustic_fov`, `test_affix_lookup`, `test_bridge_pages` +35 more |
 | `timing` | direct | `test_duration_fields`, `test_sequence`, `test_timing` | 53: `test_acoustic_fov`, `test_affix_lookup`, `test_beam_view` +50 more |
 | `tissue_census` | direct | `test_tissue_census` | 39: `test_acoustic_fov`, `test_affix_lookup`, `test_bridge_pages` +36 more |
-| `ui.__init__` | direct | `test_acoustic_fov`, `test_affix_lookup`, `test_beam_view`, `test_bridge_pages`, `test_bridge_pages_matlab (matlab)`, `test_calibration_plots` +50 more | 26: `test_beam_model`, `test_bridge`, `test_calibration_logic` +23 more |
+| `ui.__init__` | direct | `test_acoustic_fov`, `test_affix_lookup`, `test_beam_view`, `test_bridge_pages`, `test_bridge_pages_matlab (matlab)`, `test_calibration_plots` +50 more | 27: `test_beam_model`, `test_bridge`, `test_calibration_logic` +24 more |
 | `ui.beam_view` | direct | `test_beam_view` | 39: `test_acoustic_fov`, `test_affix_lookup`, `test_bridge_pages` +36 more |
 | `ui.calibration_page` | direct | `test_bridge_pages` | 38: `test_acoustic_fov`, `test_affix_lookup`, `test_bridge_pages_matlab` +35 more |
 | `ui.calibration_plots` | direct | `test_calibration_plots`, `test_calibration_selection`, `test_export` | 38: `test_acoustic_fov`, `test_affix_lookup`, `test_bridge_pages` +35 more |
@@ -906,7 +916,7 @@ A pytest file counts as direct when it imports the module, indirect when it impo
 | `ui.coupling_view` | direct | `test_export`, `test_sequence_card` | 38: `test_acoustic_fov`, `test_affix_lookup`, `test_bridge_pages` +35 more |
 | `ui.empty_state` | indirect only | - | 44: `test_acoustic_fov`, `test_affix_lookup`, `test_beam_view` +41 more |
 | `ui.equipment_page` | indirect only | - | 39: `test_acoustic_fov`, `test_affix_lookup`, `test_bridge_pages` +36 more |
-| `ui.errors` | direct | `test_errors`, `test_main_window_wiring` | 77: `test_acoustic_fov`, `test_affix_lookup`, `test_beam_model` +74 more |
+| `ui.errors` | direct | `test_errors`, `test_main_window_wiring` | 78: `test_acoustic_fov`, `test_affix_lookup`, `test_beam_model` +75 more |
 | `ui.export` | direct | `test_export`, `test_mpl_theme` | 44: `test_acoustic_fov`, `test_affix_lookup`, `test_beam_view` +41 more |
 | `ui.field_search` | direct | `test_ui_tabs` | 38: `test_acoustic_fov`, `test_affix_lookup`, `test_bridge_pages` +35 more |
 | `ui.fields` | direct | `test_choice_icons`, `test_duration_fields`, `test_hover_labels`, `test_main_window_wiring`, `test_nested_list_fields`, `test_stage_checkboxes` | 36: `test_acoustic_fov`, `test_affix_lookup`, `test_bridge_pages` +33 more |
@@ -966,11 +976,11 @@ A pytest file counts as direct when it imports the module, indirect when it impo
 | `ui.update_dialog` | direct | `test_update` | 38: `test_acoustic_fov`, `test_affix_lookup`, `test_bridge_pages` +35 more |
 | `ui.view3d` | direct | `test_beam_view`, `test_hover_labels`, `test_mesh3d` | 38: `test_acoustic_fov`, `test_affix_lookup`, `test_bridge_pages` +35 more |
 | `ui.web_position` | direct | `test_web_position` | 39: `test_acoustic_fov`, `test_affix_lookup`, `test_bridge_pages` +36 more |
-| `uncertainty` | direct | `test_ui_tabs`, `test_uncertainty` | 58: `test_acoustic_fov`, `test_affix_lookup`, `test_beam_view` +55 more |
+| `uncertainty` | direct | `test_ui_tabs`, `test_uncertainty` | 59: `test_acoustic_fov`, `test_affix_lookup`, `test_beam_view` +56 more |
 | `undo` | direct | `test_undo` | 42: `test_acoustic_fov`, `test_affix_lookup`, `test_beam_view` +39 more |
 | `update` | direct | `test_update` | 38: `test_acoustic_fov`, `test_affix_lookup`, `test_bridge_pages` +35 more |
 | `workload` | direct | `test_acoustic_fov`, `test_carbon`, `test_run_plan`, `test_workload` | 38: `test_affix_lookup`, `test_bridge_pages`, `test_bridge_pages_matlab` +35 more |
-| `yamlio` | direct | `test_bridge_pages_matlab (matlab)`, `test_calibration_plots`, `test_equipment`, `test_equipment_editor`, `test_equipment_page`, `test_fsio` +9 more | 64: `test_acoustic_fov`, `test_affix_lookup`, `test_beam_model` +61 more |
+| `yamlio` | direct | `test_bridge_pages_matlab (matlab)`, `test_calibration_plots`, `test_equipment`, `test_equipment_editor`, `test_equipment_page`, `test_fsio` +9 more | 65: `test_acoustic_fov`, `test_affix_lookup`, `test_beam_model` +62 more |
 
 ## Test classes and their levels
 
@@ -1103,8 +1113,9 @@ A pytest file counts as direct when it imports the module, indirect when it impo
 | `test_r_quote_string` | unit | 2 |
 | `test_ras_round_trip` | unit | 3 |
 | `test_ras_to_voxel` | unit | 3 |
+| `test_region_metrics` | unit | 3 |
 | `test_remap_complex_field` | unit | 1 |
-| `test_reports` | unit | 11 |
+| `test_reports` | unit | 15 |
 | `test_resolve_config_paths` | unit | 1 |
 | `test_resolve_geometric_entry` | unit | 5 |
 | `test_resolve_target_focal_distance` | unit | 1 |
