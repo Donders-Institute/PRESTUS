@@ -32,7 +32,7 @@ Levels are attributed per `methods (Test, TestTags = ...)` block (its own plus t
 | [helper](#helper) | 106 | 69 | 33 | 0 | 0 | 4 |
 | [hpc](#hpc) | 23 | 16 | 7 | 0 | 0 | 0 |
 | [jwave](#jwave) | 1 | 0 | 1 | 0 | 0 | 0 |
-| [legacy](#legacy) | 9 | 6 | 3 | 0 | 0 | 0 |
+| [legacy](#legacy) | 9 | 7 | 2 | 0 | 0 | 0 |
 | [medium](#medium) | 14 | 11 | 3 | 0 | 0 | 0 |
 | [neuronav](#neuronav) | 45 | 21 | 13 | 0 | 1 | 10 |
 | [nifti](#nifti) | 15 | 6 | 9 | 0 | 0 | 0 |
@@ -46,7 +46,7 @@ Levels are attributed per `methods (Test, TestTags = ...)` block (its own plus t
 | [transform](#transform) | 23 | 16 | 5 | 0 | 0 | 2 |
 | [uncertainty](#uncertainty) | 7 | 6 | 1 | 0 | 0 | 0 |
 | [(top level)](#top-level) | 1 | 1 | 0 | 0 | 0 | 0 |
-| **all** | **628** | **406** | **183** | **0** | **1** | **38** |
+| **all** | **628** | **407** | **182** | **0** | **1** | **38** |
 
 Nexus modules (130): direct 108, indirect only 21, MATLAB-marked tests only 0, none 1.
 
@@ -491,14 +491,14 @@ indirect-unit only: 1
 
 ## legacy
 
-direct-unit: 6 | indirect-unit only: 3
+direct-unit: 7 | indirect-unit only: 2
 
 | File | Status | Direct tests | Indirect tests | Levels |
 |---|---|---|---|---|
-| `legacy/config_deprecations.m` | indirect-unit only | - | 46: `test_acoustic_nifti_types`, `test_air_cavity`, `test_air_pressure_off` +43 more<br>via `test_config_upgrade` → `upgrade_config_keys` → `config_deprecations` | acoustic, demo_acoustic, demo_config, demo_head, demo_inputs, demo_localite, demo_pct, demo_thermal, head, itrusst, physics_3d, physics_axisym, standalone, thermal, unit, water |
+| `legacy/config_deprecations.m` | direct-unit | `test_config_upgrade` | 45: `test_acoustic_nifti_types`, `test_air_cavity`, `test_air_pressure_off` +42 more | acoustic, demo_acoustic, demo_config, demo_head, demo_inputs, demo_localite, demo_pct, demo_thermal, head, itrusst, physics_3d, physics_axisym, standalone, thermal, unit, water |
 | `legacy/legacy_bridge_entry.m` | direct-unit | `test_legacy_bridge` | 14: `test_babelbrain_modes`, `test_handoff_guards`, `test_integration_demo` +11 more | acoustic, demo_acoustic, demo_thermal, standalone, thermal, unit, water |
-| `legacy/legacy_bridge_layer.m` | indirect-unit only | - | 46: `test_acoustic_nifti_types`, `test_air_cavity`, `test_air_pressure_off` +43 more<br>via `test_config_upgrade` → `upgrade_config_keys` → `legacy_bridge_layer` | acoustic, demo_acoustic, demo_config, demo_head, demo_inputs, demo_localite, demo_pct, demo_thermal, head, itrusst, physics_3d, physics_axisym, standalone, thermal, unit, water |
-| `legacy/legacy_bridge_struct.m` | direct-unit | `test_legacy_bridge` | 14: `test_babelbrain_modes`, `test_handoff_guards`, `test_integration_demo` +11 more | acoustic, demo_acoustic, demo_thermal, standalone, thermal, unit, water |
+| `legacy/legacy_bridge_layer.m` | indirect-unit only | - | 46: `test_acoustic_nifti_types`, `test_air_cavity`, `test_air_pressure_off` +43 more<br>via `test_config_upgrade` → `legacy_bridge_struct` → `legacy_bridge_layer` | acoustic, demo_acoustic, demo_config, demo_head, demo_inputs, demo_localite, demo_pct, demo_thermal, head, itrusst, physics_3d, physics_axisym, standalone, thermal, unit, water |
+| `legacy/legacy_bridge_struct.m` | direct-unit | `test_config_upgrade`, `test_legacy_bridge` | 14: `test_babelbrain_modes`, `test_handoff_guards`, `test_integration_demo` +11 more | acoustic, demo_acoustic, demo_thermal, standalone, thermal, unit, water |
 | `legacy/legacy_hpc_submit.m` | indirect-unit only | - | 1: `test_legacy_bridge`<br>via `test_legacy_bridge` → `single_subject_pipeline_with_qsub` → `legacy_hpc_submit` | unit |
 | `legacy/single_subject_pipeline.m` | direct-unit | `test_legacy_bridge` | - | unit |
 | `legacy/single_subject_pipeline_with_qsub.m` | direct-unit | `test_legacy_bridge` | - | unit |
@@ -1015,7 +1015,7 @@ A pytest file counts as direct when it imports the module, indirect when it impo
 | `test_command_injection` | unit | 5 |
 | `test_config_layering` | unit | 5 |
 | `test_config_tutorial` | unit | 1 |
-| `test_config_upgrade` | unit | 5 |
+| `test_config_upgrade` | unit | 7 |
 | `test_crop_region` | unit | 7 |
 | `test_cw_ramp_periods` | unit | 1 |
 | `test_cw_source_matrix` | unit | 1 |
