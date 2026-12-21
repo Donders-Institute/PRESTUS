@@ -188,6 +188,9 @@ fields:
   analysis.focus_area_radius: {unit: mm}
   analysis.target_mni_mm: {kind: vec3, unit: MNI mm}
   analysis.target_roi_mni: {kind: file}
+  analysis.control_roi_mni: {kind: file}
+  analysis.offtarget_margin_mm: {unit: mm}
+  analysis.near_max_mm3: {unit: mm³}
 
   # ── Study (group) ────────────────────────────────────────────────────
   study.manifest: {kind: file}
@@ -1112,6 +1115,9 @@ display:
   analysis.focus_area_radius: {label: Target area radius, advanced: true}
   analysis.target_mni_mm: {label: Intended target (MNI)}
   analysis.target_roi_mni: {label: Target ROI mask (MNI)}
+  analysis.control_roi_mni: {label: Control ROI mask (MNI)}
+  analysis.offtarget_margin_mm: {label: Off-target margin, advanced: true}
+  analysis.near_max_mm3: {label: Near-maximum volume, advanced: true}
 
   # Transducer
   transducer.name: {label: Name}

@@ -64,7 +64,10 @@ function tgt = targeting_analysis(parameters, options)
 % Output:
 %   tgt - one-row table (also written as CSV)
 %
-% See also: STUDY_RUN_DESCRIPTORS, SAMPLE_VOLUME_AT_WORLD, GRID_TO_RAS,
+% Exposure in the target ROI, the off-target brain and a control ROI
+% (roi_/offtgt_/ctrl_<map>_<stat>, roi_dice, contrasts): see REGION_METRICS.
+%
+% See also: REGION_METRICS, STUDY_RUN_DESCRIPTORS, SAMPLE_VOLUME_AT_WORLD, GRID_TO_RAS,
 %           GENERATE_GROUP_REPORT
 
 arguments
@@ -183,6 +186,14 @@ end
     row.peak_target_error_mni_mm = norm_or_nan(peak_mni - target_mni);
 
     row = roi_metrics(row, parameters, mni_mask, {nii('MNI', 'Ipa'), nii('MNI', 'Itp')}, cen_mni);
+
+    % Exposure in the target ROI, the off-target brain and a control ROI, and
+    % their contrasts (REGION_METRICS)
+    main_csv = fullfile(dir_tab, sprintf('sub-%03d_%s%s.csv', id, medium, affix));
+    if isfield(parameters.io, 'filename_table') && ~isempty(parameters.io.filename_table)
+        main_csv = char(parameters.io.filename_table);
+    end
+    row = region_metrics(row, parameters, nii, main_csv);
 
     tgt = struct2table(row, 'AsArray', true);
 

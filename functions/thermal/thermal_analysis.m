@@ -113,6 +113,20 @@ end
         results_thermal.CEM43iso_end_brain = masked_max_3d(results_heating.CEM43_iso_end, mask.brain);
         results_thermal.CEM43iso_end_skull = masked_max_3d(results_heating.CEM43_iso_end, mask.skull);
         results_thermal.CEM43iso_end_skin  = masked_max_3d(results_heating.CEM43_iso_end, mask.skin);
+        % Per-tissue near-maximum and mean (TISSUE_SUMMARY_COLUMNS): temperature
+        % rise above each tissue's baseline (as riseT_<tissue>) and CEM43
+        % (k-Wave form); global maximum and mean rise above 37 C, and mean CEM43,
+        % over the simulated volume. Outside a partial thermal FOV the maps hold
+        % the baseline (rise 0, CEM43 0), which lowers the means further.
+        results_thermal = tissue_summary_columns(results_thermal, ...
+            struct('riseT', results_heating.maxT), mask, parameters, ...
+            'Offset', parameters.thermal.temp_0, 'Global', false);
+        results_thermal = tissue_summary_columns(results_thermal, ...
+            struct('riseT37', results_heating.maxT - 37, 'CEM43', results_heating.CEM43), ...
+            mask, parameters, 'Tissues', {});
+        results_thermal = tissue_summary_columns(results_thermal, ...
+            struct('CEM43', results_heating.CEM43), mask, parameters, 'Global', false);
+        results_thermal.riseT37 = results_thermal.maxT - 37;
 
         % Run outcomes into the run record (RUN_STATS; telemetry sends them,
         % rounded, only with consent to the 'outcomes' level); the first

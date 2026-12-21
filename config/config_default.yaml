@@ -223,6 +223,10 @@ analysis:
                         #   [] = the MNI target of the placement mode (heuristic/plantus mni_target_mm, mni focus_pos_mm), if any.
   target_roi_mni: ''    # Target ROI mask in MNI space (NIfTI) for targeting accuracy: overlap with the -3 dB focal volume,
                         #   ROI coverage, Ipa in the ROI. '' = none.
+  control_roi_mni: ''   # Control ROI mask in MNI space (NIfTI): exposure and focal overlap as for the target ROI, and
+                        #   target-vs-control contrasts. '' = none.
+  offtarget_margin_mm: 5 # Off-target brain = brain farther than this from the target ROI [mm]; needs target_roi_mni
+  near_max_mm3: 1       # Volume of the near-maximum columns (*_nearmax_*): lowest value within the hottest this many mm³ [mm³]
 
 #------------ Transducer specification  (no defaults)
 #

@@ -5,6 +5,7 @@ A study simulates many subjects or conditions, and comparing them needs the same
 On this page:
 
 - [Targeting Accuracy](#targeting-accuracy): how far each simulated focus lies from the planned focus, an MNI target, and an MNI ROI.
+    - [Region Metrics](#region-metrics): exposure in the target ROI, the off-target brain, and a control ROI, and their contrasts.
 - [Group MNI Maps](#group-mni-maps): focal-volume overlap, mean and SD intensity, and mean heating per condition.
 - [Group HTML Report](#group-html-report): one interactive report across runs, with a one-row-per-run CSV.
 
@@ -35,6 +36,30 @@ With `modules.run_targeting_analysis: 1` (default, layered or phantom media, `ru
     | `roi_volume_mm3`, `roi_overlap_mm3`, `roi_focal_fraction`, `roi_coverage`, `roi_mean_intensity`, `roi_max_intensity`, `roi_centroid_dist_mm` | With `analysis.target_roi_mni` (an MNI NIfTI mask, any grid): ROI volume, overlap with the focal volume, fraction of the focal volume inside the ROI, fraction of the ROI covered, intensity in the ROI (`intensity_quantity` = Ipa, else Itp), and the distance between the centroids. |
 
 The same analysis runs post hoc with `targeting_analysis(parameters, 'PlannedFocus', f, 'PlannedTrans', t)` (T1 voxel positions).
+
+### Region Metrics
+
+A peak in the brain says little about whether the target, rather than its surroundings, received the energy. The targeting CSV therefore also summarises the exposure in three MNI regions and contrasts them:
+
+- **Target ROI** (`roi_`): `analysis.target_roi_mni`.
+- **Off-target brain** (`offtgt_`): brain voxels of the MNI tissue map (`medium_masks`) farther than `analysis.offtarget_margin_mm` (default 5 mm) from the target ROI. It needs the target ROI.
+- **Control ROI** (`ctrl_`): `analysis.control_roi_mni`, for example a homologous region in the other hemisphere.
+
+For each region and map the CSV holds the mean, the maximum, and the near-maximum: the lowest value within the hottest `analysis.near_max_mm3` (default 1 mm³) of the region. The near-maximum is not set by a single voxel, and, unlike a percentile, it does not depend on how much of a tissue the grid holds. Radiotherapy reports dose the same way (D2cc). All columns are always written and are `NaN` when their input is missing.
+
+??? note "Region metric columns"
+    | Columns | Meaning |
+    |---|---|
+    | `<region>_<q>_mean`, `<region>_<q>_max`, `<region>_<q>_nearmax` | Region `roi`, `offtgt`, or `ctrl`; map `q`: `I` intensity (Ipa, else Itp; see `intensity_quantity`) [W/cm²], `P` peak pressure [Pa], `MI` mechanical index, `riseT` temperature rise above baseline [°C], `CEM43` thermal dose, k-Wave form [min]. Thermal maps need a heating run. `roi_I_mean` and `roi_I_max` equal `roi_mean_intensity` and `roi_max_intensity`. |
+    | `roi_dice` | Dice coefficient of the target ROI and the −3 dB focal volume: 2 · overlap / (ROI volume + focal volume). Low whenever the two differ much in size; `roi_coverage` and `roi_focal_fraction` are easier to read. |
+    | `offtgt_volume_mm3` | Volume of the off-target brain. |
+    | `ctrl_volume_mm3`, `ctrl_overlap_mm3`, `ctrl_focal_fraction`, `ctrl_coverage` | As the `roi_` columns, for the control ROI. |
+    | `roi_vs_skin_P` | `roi_P_mean` / `P_nearmax_skin` of the metrics CSV. The skin term comes from the simulation grid, the ROI term from the MNI map, whose resampling lowers peaks slightly. |
+    | `roi_vs_offtgt_P`, `roi_vs_offtgt_I` | ROI mean / off-target near-maximum. Above 1: the target receives more on average than the hottest 1 mm³ of the rest of the brain. |
+    | `roi_vs_ctrl_I`, `roi_vs_ctrl_P`, `roi_vs_ctrl_riseT` | ROI mean / control mean. |
+    | `coverage_diff_ctrl` | `roi_coverage` − `ctrl_coverage`: how much more of the target than of the control the focal volume covers. |
+
+    Ratios are `NaN` when the denominator is missing or not positive.
 
 ## Group MNI Maps
 

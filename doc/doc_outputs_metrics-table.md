@@ -63,7 +63,7 @@ Focal distances come in two references: columns ending in `_ep_mm` count from th
     | `real_focal_distance_bowl_mm` | mm | Distance from the bowl apex (`trans_pos`) to the location of maximum IPA |
     | `real_focal_distance_ep_mm` | mm | Distance from the exit plane to the location of maximum IPA; compare with `focal_distance_ep` |
     | `Ipa_target` | W/cm² | IPA at the specified target coordinate |
-    | `Ipa_target_radius` | W/cm² | Mean IPA within a sphere of radius `analysis.focus_area_radius` mm centred on the target |
+    | `Ipa_target_radius` | W/cm² | Mean IPA within a cube of half-width `analysis.focus_area_radius` mm centred on the target, over all voxels (not tissue-masked) |
     | `trans_pos_vox` | voxels | Transducer position in simulation grid coordinates |
     | `focus_pos_vox` | voxels | Target focus position in simulation grid coordinates |
     | `TIC` | none | Cranial thermal index, W<sub>0</sub>/(40 mW/cm · D<sub>eq</sub>) (IEC 62359, with the ITRUSST inputs). W<sub>0</sub> is modelled from the source pressure, not measured, and averaged over the exposure with a window of at most 30 s |
@@ -103,6 +103,12 @@ Focal distances come in two references: columns ending in `_ep_mm` count from th
     | `focal_fwhm_axial_mm` | mm | −3 dB focal width (FWHM of IPA) through the brain peak along the transducer axis (`trans_pos` to `focus_pos`); crossings of half the peak interpolated between grid points. Empty when the focal lobe reaches the grid edge |
     | `focal_fwhm_lateral_min_mm`, `focal_fwhm_lateral_max_mm` | mm | Narrowest and widest −3 dB focal width through the brain peak in the plane perpendicular to the transducer axis, measured every 5°; equal for a round focus |
     | `focal_6dB_axial_mm`, `focal_6dB_lateral_min_mm`, `focal_6dB_lateral_max_mm` | mm | As the `focal_fwhm_*` widths, at the −6 dB level (IPA ≥ 25 % of peak, equivalent to pressure ≥ 50 % of peak). With them, the table holds the −3 dB and −6 dB axial lengths and lateral widths that the [ITRUSST reporting consensus](https://doi.org/10.1016/j.brs.2024.04.013) asks for |
+    | `MI_global` | none | Maximum mechanical index over the whole grid, skull and skin included (layered and phantom runs; the free-water MI of water runs is `MI`) |
+    | `Ipa_nearmax_brain/skull/skin`, `P_nearmax_brain/skull/skin`, `MI_nearmax_brain/skull/skin` | W/cm², Pa, none | Near-maximum: lowest IPA, peak pressure, or MI within the hottest `analysis.near_max_mm3` (default 1 mm³) of the tissue. Not set by a single voxel and independent of the grid extent. NaN on 2-D grids |
+    | `Ipa_mean_brain/skull/skin`, `P_mean_brain/skull/skin`, `MI_mean_brain/skull/skin` | W/cm², Pa, none | Mean over the tissue voxels in the simulated volume\* |
+    | `Ipa_mean_global`, `P_mean_global`, `MI_mean_global` | W/cm², Pa, none | Mean over the whole simulated volume\* |
+
+    \* Means cover only the part of a tissue inside the simulation grid, which the crop to the head, `headmodel.brain_margin_mm`, and a partial FOV decide. They are not comparable between runs with different grids; the near-maximum is.
 
 ??? note "Air-cavity columns (with `headmodel.air_cavities`)"
     Written for layered simulations when the [air-cavity check](doc_head-model.md#air-cavity-check) is on.
@@ -130,6 +136,8 @@ Thermal columns are only written when heating simulations are run. Temperature i
     | `maxCEM43` | min | Global maximum CEM43 (k-Wave form) over the full protocol |
     | `maxCEM43end` | min | Global maximum CEM43 (k-Wave form) at the end of the simulated protocol (after the last pulse train and `timing.post_ptri_dur`) |
     | `maxCEM43iso` | min | Global maximum CEM43 (ISO form) over the full protocol |
+    | `riseT37` | °C | Global maximum temperature rise above 37 °C (`maxT` − 37) |
+    | `riseT37_mean_global`, `CEM43_mean_global` | °C, min | Mean rise above 37 °C and mean CEM43 (k-Wave form) over the simulated volume\* (see the tissue-specific note) |
     | `maxCEM43isoend` | min | Global maximum CEM43 (ISO form) at the end of the simulated protocol (after the last pulse train and `timing.post_ptri_dur`) |
 
 ??? note "Tissue-specific thermal columns"
@@ -144,6 +152,11 @@ Thermal columns are only written when heating simulations are run. Temperature i
     | `CEM43_end_brain/skull/skin` | min | CEM43 (k-Wave form) in each tissue at the end of the simulated protocol (after the last pulse train and `timing.post_ptri_dur`) |
     | `CEM43iso_brain/skull/skin` | min | Maximum CEM43 (ISO form) in each tissue |
     | `CEM43iso_end_brain/skull/skin` | min | CEM43 (ISO form) in each tissue at the end of the simulated protocol (after the last pulse train and `timing.post_ptri_dur`) |
+    | `riseT_nearmax_brain/skull/skin` | °C | Near-maximum temperature rise above the tissue's baseline: lowest rise within the hottest `analysis.near_max_mm3` of the tissue |
+    | `riseT_mean_brain/skull/skin` | °C | Mean temperature rise above the tissue's baseline over the tissue voxels in the simulated volume\* |
+    | `CEM43_nearmax_brain/skull/skin`, `CEM43_mean_brain/skull/skin` | min | Near-maximum and mean\* CEM43 (k-Wave form) in each tissue |
+
+    \* As for the acoustic means. Outside a partial thermal FOV the maps hold the baseline (rise 0, CEM43 0), which lowers thermal means further.
 
 Both [CEM43](doc_glossary.md#cem43) formulations are always computed; see [Thermal simulations](doc_simulations-thermal.md) for the formulas. The HTML report shows the one selected by `parameters.thermal.cem43_iso`.
 

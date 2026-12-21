@@ -159,5 +159,8 @@ See [Thermal Simulations](doc_simulations-thermal.md).
 | `focus_area_radius` | Half-width of the cube around the focus in which Ipa is averaged for outputs [mm]. | `5` | |
 | `target_mni_mm` | Intended target `[x y z]` in MNI mm for the targeting analysis. | `[]` | `[]` = the MNI target of the placement mode (`placement.heuristic`/`plantus.mni_target_mm`, `placement.mni.focus_pos_mm`), if any. Can differ per run (study manifest column). |
 | `target_roi_mni` | Target ROI mask in MNI space (NIfTI) for the targeting analysis and the group maps. | `''` | Overlap with the −3 dB focal volume, ROI coverage, intensity in the ROI; outlined on the group overlap figures. |
+| `control_roi_mni` | Control ROI mask in MNI space (NIfTI) for the targeting analysis. | `''` | Exposure statistics and focal overlap as for the target ROI (`ctrl_*` columns), and target-vs-control contrasts. See [Region metrics](doc_group.md#region-metrics). |
+| `offtarget_margin_mm` | Margin around the target ROI that the off-target brain excludes [mm]. | `5` | Off-target brain = brain voxels of the MNI tissue map farther than this from `target_roi_mni` (`offtgt_*` columns). Needs `target_roi_mni`. |
+| `near_max_mm3` | Volume of the near-maximum columns [mm³]. | `1` | `*_nearmax_*` = lowest value within the hottest this many mm³ of a region; at least this volume, rounded up to whole voxels. |
 
 ---

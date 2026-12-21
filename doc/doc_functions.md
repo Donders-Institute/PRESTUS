@@ -41,6 +41,7 @@ On this page:
 | `plot_axial_profile`                    | Save axial pressure/intensity profile with tissue-layer shading |
 | `predict_focal_shift`                   | Focus near the target predicted from the reverse field over an aperture |
 | `prepare_thermal_domain`                | Restore full-grid state or adjust planimg for thermal FOV. |
+| `region_metrics`                        | Target-ROI, off-target-brain, and control-ROI metrics from the MNI maps |
 | `remap_acoustic_field`                  | Resample an acoustic volume onto another grid, by quantity |
 | `remap_complex_field`                   | Resample a complex pressure field onto another grid without losing its phase |
 | `resolve_acoustic_fov_params`           | Resolve 'auto' FOV settings and check readiness. |
@@ -354,6 +355,7 @@ On this page:
 | `read_ini_file`                         | Parse an INI file into a MATLAB struct |
 | `read_sidecar`                          | Read a stage-output JSON sidecar |
 | `record_planned_t1_positions`           | Keep the placed positions as T1 voxels before the grid stage |
+| `region_stats`                          | Mean, maximum, and volume-based near-maximum of values in a region |
 | `resolve_chained_overwrite`             | Map io.overwrite_files onto the stages of a chained pipeline (async, multi-ISPPA, uncertainty) |
 | `resolve_io_dirs`                       | Fill missing io path fields from path.sim + subject_id |
 | `resolve_jwave_pml_size`                | Resolve grid.pml_size 'auto' to a wavelength-based scalar PML thickness for jwave |
@@ -377,6 +379,7 @@ On this page:
 | `simnibs_version`                       | Extract SimNIBS version from charm_log.html and store in parameters |
 | `struct_md5`                            | MD5 of a value's content, independent of struct field order |
 | `subset_fields`                         | Copy a named subset of fields from one struct to a new struct |
+| `tissue_summary_columns`                | Per-tissue near-maximum and mean, and global mean, of output maps |
 | `tissuemask_binary`                     | Build per-tissue binary masks from a medium label map |
 | `trans_suffix`                          | Return '_trans-XX' when n_trans > 1, otherwise ''. |
 | `upsample_to_grid`                      | Resample a 3D image and update grid positions to a higher-resolution grid |

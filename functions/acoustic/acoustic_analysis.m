@@ -512,6 +512,13 @@ end
             T.aircav_flag               = aircav.flag;
             T.aircav_modelled           = aircav.modelled;
         end
+        % Global MI over the grid (skull and skin included; the column MI is the
+        % free-water MI of free-field runs, which the reports flag as such), and
+        % per-tissue near-maximum and mean plus the mean over the simulated
+        % volume (TISSUE_SUMMARY_COLUMNS)
+        T.MI_global = results.MI;
+        T = tissue_summary_columns(T, struct('Ipa', acoustic_Ipa, 'P', acoustic_pressure, ...
+            'MI', acoustic_MI), mask, parameters);
         writetable(T, parameters.io.filename_table);
     else
         % Free-field simulation: compute ITRUSST focal metrics using after-exit-plane mask.

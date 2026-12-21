@@ -477,6 +477,7 @@ Results from v0.6.x change if your runs used any of the following. Fixes to feat
     - ⚠️ **Changed:** focal-distance columns name their reference: `real_focal_distance_mm` → `real_focal_distance_bowl_mm` (bowl apex), next to `real_focal_distance_ep_mm` (exit plane). Reports and the Nexus read older CSVs; update your own scripts that read `real_focal_distance_mm`
     - Safety dashboards show `MI` and `MItc` side by side
     - Run statistics in `<path.sim>/run_stats.jsonl`, used for resource estimates in the Nexus and `python -m prestus_nexus.estimate`
+    - Region metrics (#67): the targeting CSV holds exposure in the target ROI, the off-target brain, and a control ROI (mean, maximum, and near-maximum of intensity, pressure, MI, temperature rise, and CEM43), the Dice overlap of the target ROI with the −3 dB focal volume, and target-vs-control contrasts (`analysis.control_roi_mni`, `analysis.offtarget_margin_mm`, `analysis.near_max_mm3`; see [doc_group.md](doc_group.md#region-metrics)). The metrics CSV adds per-tissue near-maximum and mean values, means over the simulated volume, and `MI_global`
     - Fixed: Methods references for Martin et al. (2024), Pichardo et al. (2017), and Aubry et al. (2025) had wrong details; regenerate reports to update them
 
     **HPC**
