@@ -63,7 +63,7 @@ NEXUS_TESTS = ROOT / "nexus" / "tests"
 MAX_DEPTH = 8                 # call-graph edges from a test's direct calls
 MAX_LISTED = 6                # test names shown per cell before "+n more"
 CI_PUSH = {"unit"}            # .github/workflows/tests.yml: matlab-unit, every push
-CI_WEEKLY = {"physics_axisym"}  # matlab-physics: weekly and on demand
+CI_WEEKLY = {"physics_axisym"}  # .github/workflows/tests_weekly.yml: matlab-physics, weekly and on demand
 STATUSES = ["direct-unit", "indirect-unit only", "physics only (weekly CI)",
             "non-CI levels only", "none"]
 TOP_LEVEL = "(top level)"

@@ -1,0 +1,67 @@
+name: Tests (weekly)
+
+# Level 2 (free-water physics benchmarks, ~5 min CPU) and the telemetry server
+# check, kept out of the per-push Tests workflow so that push checks list only
+# jobs that run. Runs on Mondays and on demand (Actions > Tests (weekly) > Run
+# workflow). GitHub reads the schedule from the default branch only, so the
+# Monday run starts once this file is on main. Levels 0-1 are in tests.yml;
+# levels 3-4 are run by maintainers before a release (doc/doc_testing.md).
+
+on:
+  schedule:
+    - cron: '0 3 * * 1'          # Mondays 03:00 UTC
+  workflow_dispatch:
+    inputs:
+      physics:
+        description: Run the physics benchmarks
+        type: boolean
+        default: true
+      telemetry:
+        description: Check the telemetry server accepts PRESTUS's events (adds 4 rows)
+        type: boolean
+        default: false
+
+concurrency:
+  group: tests-weekly-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  matlab-physics:
+    name: MATLAB physics benchmarks (2D axisymmetric)
+    if: github.event_name == 'schedule' || inputs.physics
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - name: Submodules
+        run: git submodule update --init --depth 1 external/k-wave external/export_fig external/xml2struct external/FEX-minimize external/PlanTUS
+      - uses: matlab-actions/setup-matlab@v2
+        with:
+          release: R2023b
+          products: >
+            Optimization_Toolbox
+            Signal_Processing_Toolbox
+            Image_Processing_Toolbox
+            Statistics_and_Machine_Learning_Toolbox
+            Parallel_Computing_Toolbox
+            Global_Optimization_Toolbox
+            Computer_Vision_Toolbox
+      - uses: matlab-actions/run-command@v2
+        with:
+          command: cd tests; run_all_tests('physics')
+
+  matlab-telemetry-live:
+    name: Telemetry server accepts PRESTUS events
+    if: github.event_name == 'schedule' || inputs.telemetry
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Submodules
+        run: git submodule update --init --depth 1 external/k-wave external/export_fig external/xml2struct external/FEX-minimize external/PlanTUS
+      - uses: matlab-actions/setup-matlab@v2
+        with:
+          release: R2023b
+      - uses: matlab-actions/run-command@v2
+        with:
+          command: cd tests; run_all_tests('telemetry_live')

@@ -18,7 +18,7 @@ The [MATLAB](https://www.mathworks.com/products/matlab.html) tests use [`matlab.
 |---|---|---|---|---|---|
 | 0 Static | Docs match the code, the site builds, the Nexus works | see [Level 0](#level-0-static-checks) | [Python](https://www.python.org/) | ~2 min | CI, every push |
 | 1 Unit | Every function's logic, incl. config, placement, scaling, caches, HPC parsing, reports | `run_all_tests('unit')` | MATLAB | ~15 min (macOS, checkout on a network drive; less on a local disk) | CI, every push |
-| 2 Physics | The solver path reproduces analytic and published reference fields | `run_all_tests('physics')`, `('itrusst')` | MATLAB (+ ITRUSST data) | ~5 min CPU (2D), plus the unit tests, which `run_all_tests('physics')` also runs | CI weekly; 3D on a GPU node before a release |
+| 2 Physics | The solver path reproduces analytic and published reference fields | `run_all_tests('physics')`, `('itrusst')` | MATLAB (+ ITRUSST data) | ~5 min CPU (2D), plus the unit tests, which `run_all_tests('physics')` also runs | CI weekly (`Tests (weekly)` workflow); 3D on a GPU node before a release |
 | 3 Pipeline | Whole pipeline on synthetic and real data, numbers stable against a reference | `run_all_tests('water')` … `('demo_golden')` | k-Wave CPU; [SimNIBS](https://simnibs.github.io/simnibs/build/html/index.html) outputs; demo data | 10 min – hours | before a release |
 | 4 Backends | jwave / BabelBrain agree with k-Wave; Nexus ↔ MATLAB round trip | `runtests('tests/test_jwave.m')` etc. | [conda](https://docs.conda.io/) envs, GPU, MATLAB | 10–60 min | after backend or environment changes |
 
@@ -174,7 +174,7 @@ prestus_testdata/
 | `nexus/tests/test_matlab_roundtrip.py` | configs written by the Nexus load in `load_parameters` with identical values | MATLAB (`PRESTUS_MATLAB`) |
 | `nexus/tests/test_real_configs.py` | every study config in `$PRESTUS_REAL_CONFIG_DIR` round-trips | real configs |
 | `run_all_tests('slurm_live')` (`test_hpc_job_report`) | submits a 5 s SLURM job (1 core, 1 GB) and checks the resource report built from its real `sacct` record; skipped without `sbatch` | a SLURM cluster |
-| `run_all_tests('telemetry_live')` (`test_telemetry_live`) | the telemetry server accepts the `run_start`, `run_end` and `run_error` events PRESTUS builds, with run types `technical` and `development`; adds 4 rows that usage statistics leave out; weekly in CI | network |
+| `run_all_tests('telemetry_live')` (`test_telemetry_live`) | the telemetry server accepts the `run_start`, `run_end` and `run_error` events PRESTUS builds, with run types `technical` and `development`; adds 4 rows that usage statistics leave out; weekly in CI (`Tests (weekly)` workflow) | network |
 | `nexus/tests/test_bridge.py` (matlab-marked part), `test_bridge_pages_matlab.py` | the real `nexus_bridge`; the Localite and Calibration pages end to end (synthetic Localite study; CTX_250_001 profiles from `local/profiles`) | MATLAB |
 
 ```matlab
@@ -190,7 +190,7 @@ cd nexus && python -m pytest -q      # includes the MATLAB round trip when MATLA
 
 ## Release Checklist
 
-1. CI green (levels 0–1, and the latest weekly physics run).
+1. CI green (levels 0–1 in `Tests`, and the latest physics run in `Tests (weekly)`; start one under Actions > Tests (weekly) > Run workflow if the last is stale).
 2. `run_all_tests('itrusst')` and `run_all_tests('physics_3d')` on the GPU node.
 3. `run_all_tests('demo_acoustic')`, `run_all_tests('demo_thermal')`, `run_all_tests('demo_golden')`.
 4. `test_babelbrain` (`full`) and `test_jwave` if a backend or its environment changed.
