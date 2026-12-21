@@ -5,8 +5,11 @@ classdef (SharedTestFixtures = {prestus_paths}, TestTags = {'unit'}) test_config
 % v0.5.0, v0.6.0 and v0.6.1 (tests/fixtures/config_history) convert without
 % unknown keys left over; renames, exact value conversions, removed keys,
 % errors, conflicts, transducer arrays and key/value overrides; and
-% LOAD_PARAMETERS applying the conversion to a study config. Writes only to
-% temporary folders.
+% LOAD_PARAMETERS applying the conversion to a study config. Configs from
+% before v0.5.0 (the released defaults of v0.1.0 to v0.4.2, and every key of
+% those versions alone, in a layer, a transducer array, an override, or a
+% struct set by a script) stop with prestus:preV050Config; configs from
+% v0.5.0 on never do. Writes only to temporary folders.
 %
 %   results = runtests('tests/test_config_upgrade.m');
 
@@ -194,6 +197,65 @@ classdef (SharedTestFixtures = {prestus_paths}, TestTags = {'unit'}) test_config
             tc.verifyError(@() tc.upgrade_quiet(struct('seg_labels', labels)), 'prestus:legacyConfigKey');
         end
 
+        %% Configs from before v0.5.0
+
+        function test_pre_v050_defaults_stop_as_a_whole(tc)
+            for v = {'v010', 'v020', 'v030', 'v042'}
+                c = yaml.loadFile(fullfile(tc.Fixtures, ['config_default_' v{1} '.yaml']), ...
+                    'ConvertToArray', true);
+                err = tc.verify_pre_v050(c, v{1});
+                tc.verifySubstring(err.message, 'layer_labels', v{1});
+            end
+        end
+
+        function test_v050_onwards_defaults_are_not_pre_v050(tc)
+            % negative control: v0.5.0 stops only at smooth_window (legacyConfigKey)
+            for v = {'v050', 'v060', 'v061'}
+                err = tc.upgrade_error(tc.release_config(v{1}));
+                if ~isempty(err)
+                    tc.verifyNotEqual(err.identifier, 'prestus:preV050Config', v{1});
+                end
+            end
+        end
+
+        function test_every_pre_v050_key_stops(tc)
+            reg = config_deprecations(tc.Repo);
+            pre = reg(strcmp({reg.since}, 'v0.5.0'));
+            tc.assertNotEmpty(pre);
+            for e = pre
+                parts = strsplit(e.key, '.');
+                tc.verify_pre_v050(nest(parts, 1), [e.key ' (layer)']);
+                tc.verify_pre_v050({e.key, 1}, [e.key ' (override)']);
+                if strcmp(parts{1}, 'transducer')
+                    key2 = ['transducer(2).' strjoin(parts(2:end), '.')];
+                    tr = {struct('freq_hz', 5e5), nest(parts(2:end), 1)};
+                    err = tc.verify_pre_v050(struct('transducer', {tr}), [e.key ' (2 transducers)']);
+                    tc.verifySubstring(err.message, key2);
+                    tc.verify_pre_v050({key2, 1}, [key2 ' (override)']);
+                end
+            end
+        end
+
+        function test_pre_v050_names_every_key(tc)
+            c = struct('layer_labels', struct('brain', 3), 'using_donders_hpc', 1, ...
+                'medium', struct('brain', struct('alpha_0_true', 0.6)));
+            err = tc.verify_pre_v050(c, 'three keys');
+            for k = {'layer_labels', 'using_donders_hpc', 'medium.brain.alpha_0_true'}
+                tc.verifySubstring(err.message, k{1});
+            end
+        end
+
+        function test_load_parameters_stops_for_a_pre_v050_study_config(tc)
+            write_text(fullfile(tc.Dir, 'config_v04.yaml'), { ...
+                'layer_labels:', '  brain: [1, 2, 3]', 'thermal:', '  n_trials: 10', 'subject_id: 3'});
+            tc.verifyError(@() tc.load_quiet('config_v04.yaml'), 'prestus:preV050Config');
+        end
+
+        function test_script_setting_a_pre_v050_key_stops(tc)
+            p = struct('layer_labels', struct('brain', 3));
+            tc.verifyError(@() legacy_bridge_struct(p, 'test'), 'prestus:preV050Config');
+        end
+
         %% Overrides and load_parameters
 
         function test_overrides(tc)
@@ -237,6 +299,26 @@ classdef (SharedTestFixtures = {prestus_paths}, TestTags = {'unit'}) test_config
             out = upgrade_config_keys(cfg, 'test');
         end
 
+        function err = upgrade_error(tc, cfg)
+            % the error UPGRADE_CONFIG_KEYS raises for cfg ([] when it converts)
+            err = [];
+            try
+                tc.upgrade_quiet(cfg);
+            catch err
+            end
+        end
+
+        function err = verify_pre_v050(tc, cfg, what)
+            % cfg stops with prestus:preV050Config; returns the error (a placeholder if none)
+            err = tc.upgrade_error(cfg);
+            if isempty(err)
+                tc.verifyFail([what ': converted without error']);
+                err = MException('test:none', '');
+                return
+            end
+            tc.verifyEqual(err.identifier, 'prestus:preV050Config', what);
+        end
+
         function p = load_quiet(tc, file)
             s = warning('off', 'all');
             restore = onCleanup(@() warning(s));
@@ -250,6 +332,14 @@ classdef (SharedTestFixtures = {prestus_paths}, TestTags = {'unit'}) test_config
             restore = onCleanup(@() warning(s));
             p = load_parameters(file, tc.Dir);
         end
+    end
+end
+
+function s = nest(parts, val)
+% Nested struct with val at the dotted path parts
+    s = val;
+    for i = numel(parts):-1:1
+        s = struct(parts{i}, {s});
     end
 end
 

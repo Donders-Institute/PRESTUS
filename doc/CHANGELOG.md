@@ -46,6 +46,7 @@ PRESTUS v0.7 adds the PRESTUS Nexus as the interface to configure, check, and ru
 
 - The toolbox `config_default.yaml` is always the base layer and a project copy is merged on top; refresh old project copies with `prestus_config_upgrade`
 - Configs from v0.5.0 on load as they are: renamed keys are converted with one warning (`prestus:renamedConfigKey`), and keys without a counterpart stop the run and name the replacement (`prestus:legacyConfigKey`). Unknown study-config keys warn
+- Configs from before v0.5.0 stop the run with one error that lists their old keys (`prestus:preV050Config`); before, their keys were ignored with a warning and the run used the defaults. Rewrite such configs with the current key names
 - Renamed: `transducer.annular.elem_amp` and `transducer.matrix.elem_amp` → `elem_p_amp`; `placement.plantus.additional_offset_mm` → `placement.skin_gap_mm`; `placement.heuristic.save_localite_t1` → `placement.save_localite_t1`; `headmodel.skull_wrap_radius` (grid voxels) → `headmodel.skull_wrap_radius_mm` (default 5 mm; an old value is converted at the run's resolution); CSV column `real_focal_distance_mm` → `real_focal_distance_bowl_mm` (next to `real_focal_distance_ep_mm`); update your own scripts that read it
 - Removed: `thermal.sensor_xy_halfsize` and `thermal.record_t_at_every_step` (no effect; configs that set them load with a notice). A top-level `expected_focal_distance_mm` stops the run unless every transducer sets `transducer.focal_distance_ep` or `focal_distance_bowl` (then it is ignored with a warning, as in v0.6)
 - Deprecated: `path.localite` (use `path.localite_raw` / `path.localite_export`), `placement.localite.markertype` (detected from the files), `pct.skull_mapping: carpino` (use `custom` with `custom_slope: -2194`, `custom_intercept: 2236`)
@@ -271,6 +272,7 @@ Results from v0.6.x change if your runs used any of the following. Fixes to feat
     - `load_parameters` accepts trailing `{key, value}` overrides, applied after all config layers
     - Unknown study-config keys warn with a suggestion (`prestus:unknownConfigKey`)
     - Configs from v0.5.0 on load as they are: renamed keys are converted to their current names with one warning (`prestus:renamedConfigKey`), and keys without an exact counterpart stop the run with the key to set instead (`prestus:legacyConfigKey`)
+    - Configs from before v0.5.0 (keys such as `layer_labels`, `using_donders_hpc`, `thermal.n_trials`) stop the run with one error listing them (`prestus:preV050Config`) instead of loading with defaults
     - ⚠️ **Fixed:** a top-level `expected_focal_distance_mm` was read as a distance from the exit plane, while most earlier code read it from the bowl apex; it now stops the run. Set `transducer.focal_distance_ep` or `focal_distance_bowl` and rerun runs whose config set it
     - Grid and medium caches record the settings they depend on and refuse reuse when these differ (`io.cache_signature_check`: `error` | `warn` | `off`)
     - Stage outputs that a later run starts from (pseudo-CT, placement run, T1w pressure map) get a JSON sidecar that is checked on reuse

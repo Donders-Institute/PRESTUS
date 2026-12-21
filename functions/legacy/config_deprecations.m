@@ -15,6 +15,9 @@ function reg = config_deprecations(prestus_root)
 %             value stops the run, as it asked for behaviour PRESTUS no longer has
 %   error   - no exact conversion: the run stops and note says what to set
 % Entries without a kind are handled by the function named in 'source'.
+% Entries with since: v0.5.0 are keys of PRESTUS before v0.5.0: a config that
+% sets one stops the run as a whole (prestus:preV050Config), as such configs
+% are not converted.
 % yield: true lets the old key give way to an already-set new key (aliases).
 %
 % Use as:

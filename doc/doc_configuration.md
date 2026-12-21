@@ -7,7 +7,7 @@ On this page:
 - [How a Config Is Assembled](#how-a-config-is-assembled): the four layers `load_parameters` merges, and how to override settings per run.
 - [Project Config Folder](#project-config-folder): setting up a project folder that pins its defaults.
 - [Example Study Config](#example-study-config): an example config for head simulations.
-- [Configs From Earlier PRESTUS Versions](#configs-from-earlier-prestus-versions): how renamed and retired keys are handled.
+- [Configs From Earlier PRESTUS Versions](#configs-from-earlier-prestus-versions): how renamed and retired keys are handled, and configs older than v0.5.0.
 - [Editing Configs With a GUI](#editing-configs-with-a-gui): the Nexus, which writes the same files.
 - [Prompts for Missing Tool Paths](#prompts-for-missing-tool-paths): when PRESTUS asks for missing tool paths.
 
@@ -120,6 +120,8 @@ On a workstation without a job scheduler, also set `platform: matlab`: the defau
 ## Configs From Earlier PRESTUS Versions
 
 `load_parameters` reads configs written for PRESTUS v0.5.0 or later. It converts each renamed key to its current name, in every config layer and in the overrides, and lists the conversions in one warning (`prestus:renamedConfigKey`); keys without a replacement are dropped. Old keys without an exact counterpart stop the run (see below), as does a layer that sets an old key and its current name to different values (`prestus:configKeyConflict`). Update the config with the names from that list; the [Nexus](doc_nexus.md) marks the same keys when you open the file.
+
+Configs from versions before v0.5.0 are not converted. A config layer, override, or script that sets a key only those versions had (for example `layer_labels`, `using_donders_hpc`, or `thermal.n_trials`) stops the run with one error that lists them (`prestus:preV050Config`). Rewrite such a config by hand: start from an empty study config (`prestus_config_init`) or the Nexus, and set each value under its current name ([Parameters](doc_parameters.md)). The migration notes of v0.5.0 and v0.6.0 in the [changelog](CHANGELOG.md) list the renames.
 
 Study scripts written for earlier versions run as well. Old key names a script sets on the struct after loading (`parameters.code_type = 'cpp_gpu'`, or a transducer read from an old YAML file) are converted when the run starts, with the same warning. The call form before v0.6.0, `prestus_pipeline_start(subject_id, parameters)`, and the v0.5.0 functions `single_subject_pipeline`, `single_subject_pipeline_with_slurm`, and `single_subject_pipeline_with_qsub` still work and warn (`prestus:legacyCallForm`, `prestus:legacyFunction`) with the current call to use instead.
 

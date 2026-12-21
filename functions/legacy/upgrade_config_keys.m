@@ -9,6 +9,10 @@ function cfg = upgrade_config_keys(cfg, source)
 % warning (prestus:renamedConfigKey). A layer that sets an old key and its
 % current name to different values stops the run (prestus:configKeyConflict).
 %
+% Configs from before v0.5.0 are not converted. Entries with since: v0.5.0 list
+% keys of those versions; a layer that sets any of them, as written, stops the
+% run with one error naming them (prestus:preV050Config).
+%
 % transducer.* entries apply to every transducer of the layer. A transducer
 % given with v0.5.0 fields (transducer.n_elements, ...) and without type or
 % serial gets type 'annular'.
@@ -37,14 +41,19 @@ function cfg = upgrade_config_keys(cfg, source)
     if isempty(reg)
         return
     end
+    is_pre = strcmp({reg.since}, 'v0.5.0');   % keys of PRESTUS before v0.5.0
+    pre = reg(is_pre);
+    reg = reg(~is_pre);
 
     if iscell(cfg)
+        report_pre_v050(pre_v050_overrides(cfg, pre), source);
         cfg = upgrade_overrides(cfg, reg, source);
         return
     end
     if ~isstruct(cfg) || ~isscalar(cfg) || isempty(fieldnames(cfg))
         return
     end
+    report_pre_v050(pre_v050_layer(cfg, pre), source);   % on the layer as written
     cfg = legacy_bridge_layer(cfg, source);   % old keys the layer makes redundant (warns)
 
     log = struct('done', {{}}, 'errors', {{}});
@@ -293,6 +302,63 @@ function ov = upgrade_overrides(ov, reg, source)
         end
     end
     report(struct('done', {done}, 'errors', {errors}), source);
+end
+
+%% Configs from before v0.5.0 -------------------------------------------------
+
+function found = pre_v050_layer(cfg, pre)
+% Keys of a config layer, as written, that only PRESTUS before v0.5.0 had
+    found = {};
+    is_tr = startsWith({pre.key}, 'transducer.');
+    for e = pre(~is_tr)
+        if has_path(cfg, strsplit(e.key, '.'))
+            found{end+1} = e.key; %#ok<AGROW>
+        end
+    end
+    if ~isfield(cfg, 'transducer') || isempty(cfg.transducer) || ~any(is_tr)
+        return
+    end
+    trs = to_cell(cfg.transducer);
+    for k = 1:numel(trs)
+        prefix = 'transducer';
+        if numel(trs) > 1
+            prefix = sprintf('transducer(%d)', k);
+        end
+        for e = pre(is_tr)
+            parts = strsplit(e.key, '.');
+            if has_path(trs{k}, parts(2:end))
+                found{end+1} = label(prefix, parts(2:end)); %#ok<AGROW>
+            end
+        end
+    end
+end
+
+function found = pre_v050_overrides(ov, pre)
+% Override keys ({key, value} rows) that only PRESTUS before v0.5.0 had
+    found = {};
+    for i = 1:size(ov, 1)
+        key = char(string(ov{i, 1}));
+        base = regexprep(key, '\(\d+\)', '');
+        if any(strcmp(base, {pre.key}) | startsWith(base, strcat({pre.key}, '.')))
+            found{end+1} = key; %#ok<AGROW>
+        end
+    end
+end
+
+function report_pre_v050(found, source)
+    if isempty(found)
+        return
+    end
+    shown = strjoin(found(1:min(8, end)), ', ');
+    if numel(found) > 8
+        shown = sprintf('%s, and %d more', shown, numel(found) - 8);
+    end
+    error('prestus:preV050Config', ...
+        ['Config %s was written for a PRESTUS version before v0.5.0 (keys: %s). Configs from ' ...
+         'before v0.5.0 are not converted: rewrite this one with the current key names, starting ' ...
+         'from an empty study config (prestus_config_init) or the PRESTUS Nexus. See ' ...
+         'doc_configuration.md, "Configs From Earlier PRESTUS Versions".'], ...
+        source, shown);
 end
 
 %% Messages -------------------------------------------------------------------

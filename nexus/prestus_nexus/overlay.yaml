@@ -572,6 +572,40 @@ deprecated:
   thermal.record_t_at_every_step: {use: [], kind: removed, since: v0.7.0, note: "the thermal simulation records no sensor; heating results come from the full temperature field"}
   modules.report_style: {use: report.style, kind: rename, since: v0.7.0}
   modules.report_style_switcher: {use: report.style_switcher, kind: rename, since: v0.7.0}
+  # Keys of PRESTUS before v0.5.0 (since: v0.5.0). upgrade_config_keys checks them on each layer as
+  # written, before any conversion, and stops with prestus:preV050Config: such configs are not converted.
+  layer_labels: {use: layers, kind: error, since: v0.5.0, note: "key of PRESTUS before v0.5.0 (tissue labels are now layers), whose configs are not converted: rewrite the config with current key names"}
+  default_freq: {use: [], kind: error, since: v0.5.0, note: "key of PRESTUS before v0.5.0, whose configs are not converted: rewrite the config with current key names"}
+  default_grid_size: {use: [], kind: error, since: v0.5.0, note: "key of PRESTUS before v0.5.0, whose configs are not converted: rewrite the config with current key names"}
+  focus_pos_t1_grid: {use: [], kind: error, since: v0.5.0, note: "key of PRESTUS before v0.5.0, whose configs are not converted: rewrite the config with current key names"}
+  other_smooth_threshold: {use: [], kind: error, since: v0.5.0, note: "key of PRESTUS before v0.5.0, whose configs are not converted: rewrite the config with current key names"}
+  prime_factor_max_grid_expansion: {use: [], kind: error, since: v0.5.0, note: "key of PRESTUS before v0.5.0, whose configs are not converted: rewrite the config with current key names"}
+  skull_smooth_threshold: {use: [], kind: error, since: v0.5.0, note: "key of PRESTUS before v0.5.0, whose configs are not converted: rewrite the config with current key names"}
+  using_donders_hpc: {use: [], kind: error, since: v0.5.0, note: "key of PRESTUS before v0.5.0, whose configs are not converted: rewrite the config with current key names"}
+  medium.brain.alpha_0_true: {use: [], kind: error, since: v0.5.0, note: "key of PRESTUS before v0.5.0, whose configs are not converted: rewrite the config with current key names"}
+  medium.brain.alpha_power_true: {use: [], kind: error, since: v0.5.0, note: "key of PRESTUS before v0.5.0, whose configs are not converted: rewrite the config with current key names"}
+  medium.skin.alpha_0_true: {use: [], kind: error, since: v0.5.0, note: "key of PRESTUS before v0.5.0, whose configs are not converted: rewrite the config with current key names"}
+  medium.skin.alpha_power_true: {use: [], kind: error, since: v0.5.0, note: "key of PRESTUS before v0.5.0, whose configs are not converted: rewrite the config with current key names"}
+  medium.skull.alpha_0_true: {use: [], kind: error, since: v0.5.0, note: "key of PRESTUS before v0.5.0, whose configs are not converted: rewrite the config with current key names"}
+  medium.skull.alpha_power_true: {use: [], kind: error, since: v0.5.0, note: "key of PRESTUS before v0.5.0, whose configs are not converted: rewrite the config with current key names"}
+  medium.skull_cortical.alpha_0_true: {use: [], kind: error, since: v0.5.0, note: "key of PRESTUS before v0.5.0, whose configs are not converted: rewrite the config with current key names"}
+  medium.skull_cortical.alpha_power_true: {use: [], kind: error, since: v0.5.0, note: "key of PRESTUS before v0.5.0, whose configs are not converted: rewrite the config with current key names"}
+  medium.skull_trabecular.alpha_0_true: {use: [], kind: error, since: v0.5.0, note: "key of PRESTUS before v0.5.0, whose configs are not converted: rewrite the config with current key names"}
+  medium.skull_trabecular.alpha_power_true: {use: [], kind: error, since: v0.5.0, note: "key of PRESTUS before v0.5.0, whose configs are not converted: rewrite the config with current key names"}
+  medium.water.alpha_0_true: {use: [], kind: error, since: v0.5.0, note: "key of PRESTUS before v0.5.0, whose configs are not converted: rewrite the config with current key names"}
+  medium.water.alpha_power_true: {use: [], kind: error, since: v0.5.0, note: "key of PRESTUS before v0.5.0, whose configs are not converted: rewrite the config with current key names"}
+  thermal.continuous_protocol: {use: [], kind: error, since: v0.5.0, note: "key of PRESTUS before v0.5.0, whose configs are not converted: rewrite the config with current key names"}
+  thermal.duty_cycle: {use: [], kind: error, since: v0.5.0, note: "key of PRESTUS before v0.5.0, whose configs are not converted: rewrite the config with current key names"}
+  thermal.equal_steps: {use: [], kind: error, since: v0.5.0, note: "key of PRESTUS before v0.5.0, whose configs are not converted: rewrite the config with current key names"}
+  thermal.iti: {use: [], kind: error, since: v0.5.0, note: "key of PRESTUS before v0.5.0, whose configs are not converted: rewrite the config with current key names"}
+  thermal.n_trials: {use: [], kind: error, since: v0.5.0, note: "key of PRESTUS before v0.5.0, whose configs are not converted: rewrite the config with current key names"}
+  thermal.on_off_step_duration: {use: [], kind: error, since: v0.5.0, note: "key of PRESTUS before v0.5.0, whose configs are not converted: rewrite the config with current key names"}
+  thermal.post_stim_dur: {use: [], kind: error, since: v0.5.0, note: "key of PRESTUS before v0.5.0, whose configs are not converted: rewrite the config with current key names"}
+  thermal.post_stim_time_step_dur: {use: [], kind: error, since: v0.5.0, note: "key of PRESTUS before v0.5.0, whose configs are not converted: rewrite the config with current key names"}
+  thermal.pri_duration: {use: [], kind: error, since: v0.5.0, note: "key of PRESTUS before v0.5.0, whose configs are not converted: rewrite the config with current key names"}
+  thermal.sim_time_steps: {use: [], kind: error, since: v0.5.0, note: "key of PRESTUS before v0.5.0, whose configs are not converted: rewrite the config with current key names"}
+  thermal.stim_duration: {use: [], kind: error, since: v0.5.0, note: "key of PRESTUS before v0.5.0, whose configs are not converted: rewrite the config with current key names"}
+  transducer.pos_t1_grid: {use: [], kind: error, since: v0.5.0, note: "key of PRESTUS before v0.5.0, whose configs are not converted: rewrite the config with current key names"}
   # Converted where they are read (source):
   transducer.annular.elem_amp: {use: transducer.annular.elem_p_amp, source: validate_annular_transducer.m}
   transducer.matrix.elem_amp: {use: transducer.matrix.elem_p_amp, source: validate_matrix_transducer.m}
