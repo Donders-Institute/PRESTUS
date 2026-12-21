@@ -35,10 +35,11 @@ On this page:
 
     | System | Run |
     |---|---|
-    | macOS, Linux | `bash nexus/install.sh` in the PRESTUS folder |
+    | macOS | double-click `nexus/install.command` in the PRESTUS folder |
     | Windows | double-click `nexus\install.bat` |
+    | Linux | `bash nexus/install.sh` in the PRESTUS folder |
 
-    The installer uses conda if you have it and otherwise offers to install [Miniforge](https://github.com/conda-forge/miniforge). Then `prestus_nexus` in MATLAB finds the environment by itself.
+    The installer uses conda if you have it and otherwise offers to install [Miniforge](https://github.com/conda-forge/miniforge). It adds **PRESTUS Nexus**, with the PRESTUS icon, to your applications (Applications folder, Start menu, or application menu); `prestus_nexus` in MATLAB also finds the environment by itself.
 
 That is enough for a free-water simulation: continue with [First simulation](doc_first-simulation.md). Head simulations also need [SimNIBS](#install-simnibs).
 

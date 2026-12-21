@@ -19,12 +19,15 @@ Subpages:
 
 ## Installation
 
-| System | Run in the PRESTUS folder |
-|---|---|
-| macOS, Linux | `bash nexus/install.sh` |
-| Windows | `nexus\install.bat` (or double-click it) |
+| System | Double-click in the PRESTUS folder | or run in a terminal |
+|---|---|---|
+| macOS | `nexus/install.command` | `bash nexus/install.sh` |
+| Windows | `nexus\install.bat` | `nexus\install.bat` |
+| Linux | | `bash nexus/install.sh` |
 
-The installer creates the conda environment `prestus-nexus` from `nexus/environment.yml`. If conda is missing, it offers to install [Miniforge](https://github.com/conda-forge/miniforge) into your home folder first. Run it again after a PRESTUS update: it then updates the environment. With conda already set up, `conda env create -f environment.yml` in `PRESTUS/nexus` does the same. Installing without conda, the standalone app, and the cache folder are described under [Installation options](#installation-options).
+The installer creates the conda environment `prestus-nexus` from `nexus/environment.yml`. If conda is missing, it offers to install [Miniforge](https://github.com/conda-forge/miniforge) into your home folder first. It then adds **PRESTUS Nexus**, with the PRESTUS icon, to your applications: `/Applications` on macOS (`~/Applications` if you cannot write to `/Applications`; Spotlight finds it in both), the Start menu on Windows, the application menu on Linux. `--no-shortcut` (Windows: `/noshortcut`) leaves it out. Run the installer again after a PRESTUS update: it then updates the environment.
+
+If macOS refuses to open `install.command` (a PRESTUS folder downloaded as an archive rather than cloned), run the terminal line instead. With conda already set up, `conda env create -f environment.yml` in `PRESTUS/nexus` does the same. Installing without conda, the standalone app, and the cache folder are described under [Installation options](#installation-options).
 
 ### Updating PRESTUS
 
@@ -67,7 +70,7 @@ The update needs a PRESTUS folder made with `git clone`. It changes nothing when
 
 ## Starting the Nexus
 
-From MATLAB:
+Open **PRESTUS Nexus** from your applications (added by the installer), or start it from MATLAB:
 
 ```matlab
 prestus_nexus                                  % untitled study (File > New / Open)

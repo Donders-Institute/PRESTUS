@@ -26,7 +26,7 @@ A recent overview poster can be found [here](https://jkosciessa.github.io/downlo
 git clone https://github.com/Donders-Institute/PRESTUS.git
 ```
 
-Then, in MATLAB in the PRESTUS folder, run `prestus_setup(Save=true)`. It puts PRESTUS on the path, fetches the required submodules and reports what else is installed. For the PRESTUS Nexus, run `bash nexus/install.sh` (macOS, Linux) or `nexus\install.bat` (Windows). Head simulations also need SimNIBS 4. See [Installation](https://donders-institute.github.io/PRESTUS/doc_installation/) for details and optional components.
+Then, in MATLAB in the PRESTUS folder, run `prestus_setup(Save=true)`. It puts PRESTUS on the path, fetches the required submodules and reports what else is installed. For the PRESTUS Nexus, double-click `nexus/install.command` (macOS) or `nexus\install.bat` (Windows), or run `bash nexus/install.sh` (Linux); it adds PRESTUS Nexus to your applications. Head simulations also need SimNIBS 4. See [Installation](https://donders-institute.github.io/PRESTUS/doc_installation/) for details and optional components.
 
 # Documentation
 

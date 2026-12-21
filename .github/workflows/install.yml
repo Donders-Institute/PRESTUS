@@ -11,6 +11,7 @@ on:
     paths:
       - 'nexus/install.sh'
       - 'nexus/install.bat'
+      - 'nexus/install.command'
       - 'nexus/environment.yml'
       - 'nexus/pyproject.toml'
       - 'prestus_setup.m'
@@ -24,6 +25,7 @@ on:
     paths:
       - 'nexus/install.sh'
       - 'nexus/install.bat'
+      - 'nexus/install.command'
       - 'nexus/environment.yml'
       - 'nexus/pyproject.toml'
       - 'prestus_setup.m'
@@ -65,12 +67,37 @@ jobs:
         shell: cmd
         run: call nexus\install.bat /y
       - name: Installing again updates the environment
-        if: runner.os != 'Windows'
+        if: runner.os == 'Linux'
         run: bash nexus/install.sh --yes
+      - name: Installing again updates the environment (macOS, the double-click installer)
+        if: runner.os == 'macOS'
+        run: |
+          test -x nexus/install.command || { echo "install.command is not executable in git"; exit 1; }
+          nexus/install.command --yes < /dev/null
       - name: Installing again updates the environment (Windows)
         if: runner.os == 'Windows'
         shell: cmd
         run: call nexus\install.bat /y
+      - name: The installer added the 'PRESTUS Nexus' launcher with its icon
+        shell: bash
+        run: |
+          case "$RUNNER_OS" in
+            macOS)
+              app="/Applications/PRESTUS Nexus.app"; [ -d "$app" ] || app="$HOME/Applications/PRESTUS Nexus.app"
+              f="$app/Contents/MacOS/prestus-nexus"
+              test -x "$f" && test -s "$app/Contents/Resources/AppIcon.icns" ;;
+            Linux)
+              f="$HOME/.local/share/applications/prestus-nexus.desktop"
+              test -f "$f" && icon="$(sed -n 's/^Icon=//p' "$f")" && test -s "$icon" ;;
+            Windows)
+              f="$(cygpath "$APPDATA")/Microsoft/Windows/Start Menu/Programs/PRESTUS Nexus.lnk"; test -f "$f" ;;
+          esac || { echo "no launcher, or no icon, at $f"; exit 1; }
+          echo "launcher: $f"
+          if [ "$RUNNER_OS" = "Windows" ]; then
+            LNK="$(cygpath -w "$f")" powershell -NoProfile -Command "\$s = (New-Object -ComObject WScript.Shell).CreateShortcut(\$env:LNK); if (-not (Test-Path \$s.TargetPath)) { Write-Error ('missing target ' + \$s.TargetPath); exit 1 }; \$ico = \$s.IconLocation.Split(',')[0]; if (-not \$ico -or -not (Test-Path \$ico)) { Write-Error ('missing icon ' + \$s.IconLocation); exit 1 }; \$s.TargetPath + ' ' + \$s.Arguments + ' | icon ' + \$s.IconLocation"
+          elif [ "$RUNNER_OS" = "Linux" ]; then
+            cat "$f"
+          fi
       - name: Nexus tests in the installed environment
         shell: bash
         working-directory: nexus

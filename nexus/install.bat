@@ -1,19 +1,26 @@
 @echo off
 rem Install the PRESTUS Nexus (Windows) in one step: double-click this file,
 rem or run  nexus\install.bat  in a command prompt.
-rem   nexus\install.bat /y    install Miniforge without asking and do not pause
+rem   nexus\install.bat /y            install Miniforge without asking and do not pause
+rem   nexus\install.bat /noshortcut   do not add 'PRESTUS Nexus' to the Start menu
 rem
 rem Uses conda/mamba if it is installed; otherwise offers to install Miniforge
 rem (conda-forge's conda) into %USERPROFILE%\miniforge3. Then creates the
 rem environment 'prestus-nexus' from environment.yml, or updates it if it
-rem exists. Run it again after a PRESTUS update to update the environment.
+rem exists, and adds a 'PRESTUS Nexus' entry to the Start menu. Run it again
+rem after a PRESTUS update to update the environment.
 setlocal EnableExtensions
 set "HERE=%~dp0"
 set "ENV_NAME=prestus-nexus"
 set "CONDA="
 set "YES="
-if /i "%~1"=="/y" set "YES=1"
-if /i "%~1"=="--yes" set "YES=1"
+set "SHORTCUT=1"
+for %%A in (%*) do (
+    if /i "%%~A"=="/y" set "YES=1"
+    if /i "%%~A"=="--yes" set "YES=1"
+    if /i "%%~A"=="/noshortcut" set "SHORTCUT="
+    if /i "%%~A"=="--no-shortcut" set "SHORTCUT="
+)
 
 for %%C in (mamba.bat conda.bat mamba.exe conda.exe) do (
     if not defined CONDA for /f "delims=" %%P in ('where %%C 2^>nul') do if not defined CONDA set "CONDA=%%P"
@@ -66,7 +73,26 @@ echo.
 echo PRESTUS Nexus installed.
 echo   Start it in MATLAB:  prestus_nexus
 echo   or directly:         "%ENV_DIR%\Scripts\prestus-nexus.exe"
+if defined SHORTCUT call :shortcut
 if not defined YES pause
+exit /b 0
+
+:shortcut
+rem Start-menu entry: pythonw.exe starts the Nexus without a console window and
+rem needs no 'conda activate'. Paths go through environment variables, so
+rem spaces and parentheses in them need no quoting here. The icon is drawn from
+rem the PRESTUS logo (prestus_nexus\launcher_icon.py); without it the entry
+rem shows Python's icon.
+set "LNK=%APPDATA%\Microsoft\Windows\Start Menu\Programs\PRESTUS Nexus.lnk"
+set "ICO=%LOCALAPPDATA%\prestus_nexus\prestus-nexus.ico"
+"%ENV_DIR%\python.exe" -m prestus_nexus.launcher_icon "%ICO%"
+if errorlevel 1 set "ICO="
+powershell -NoProfile -Command "$s = (New-Object -ComObject WScript.Shell).CreateShortcut($env:LNK); $s.TargetPath = Join-Path $env:ENV_DIR 'pythonw.exe'; $s.Arguments = '-m prestus_nexus'; $s.WorkingDirectory = $env:USERPROFILE; $s.Description = 'PRESTUS Nexus'; if ($env:ICO) { $s.IconLocation = $env:ICO + ',0' }; $s.Save()"
+if errorlevel 1 (
+    echo   ^(could not add the Start-menu entry; the lines above still work^)
+) else (
+    echo   or choose 'PRESTUS Nexus' in the Start menu
+)
 exit /b 0
 
 :declined

@@ -9,7 +9,7 @@ In place: config builder, transducer library panel, placement viewer with 3D vie
 Install (Python ≥ 3.10; all packages are listed in `pyproject.toml`):
 
 ```bash
-bash nexus/install.sh                      # macOS/Linux; nexus\install.bat on Windows
+bash nexus/install.sh                      # macOS/Linux; nexus\install.bat on Windows; install.command = double-click on macOS
 # or, with conda set up, in this folder:
 conda env create -f environment.yml        # creates the env 'prestus-nexus' with everything
 # without conda, in any Python ≥ 3.10 environment:  pip install -e .
