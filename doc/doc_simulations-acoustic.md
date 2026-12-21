@@ -64,7 +64,7 @@ Rule of thumb: the coarsest grid that satisfies a minimum PPW at frequency `f` i
 ??? note "PPW across tissues, the stability recheck, and the CFL default"
     **PPW varies across tissues.** The check against `grid.min_ppw` uses the slowest medium. At 500 kHz with 0.5 mm resolution, water/brain (1500 m/s) gives PPW = 6 and skull (2800 m/s) PPW ≈ 11. The binding spatial constraint is always in the slow tissues.
 
-    **The stability recheck can reduce `dt` below the CFL target.** After source setup, `prestus_pipeline` calls `checkStability`. If the CFL-derived `dt` exceeds the estimated stability limit for the heterogeneous medium, source setup is rerun with a smaller time step scaled by `grid.source_limit_fraction` (default 0.9). The final `dt` can therefore be smaller than `CFL × dx / c_max`. The PPW check runs only on the first source setup call; the adjusted call receives `dt` explicitly and bypasses it.
+    **The stability check can reduce `dt` below the CFL target.** Before the source is built, `source_sensor_setup` calls `checkStability` on the grid and the medium. If the CFL-derived `dt` exceeds the estimated stability limit for the heterogeneous medium, the source is built with a smaller time step scaled by `grid.source_limit_fraction` (default 0.9). The final `dt` can therefore be smaller than `CFL × dx / c_max`. The PPW check runs on the CFL-derived step, before the adjustment.
 
     **Overriding `source_ppw` decouples temporal from spatial resolution.** A manual `grid.source_ppw` only affects the time step (`PPP = source_ppw / CFL`). The spatial check against `grid.min_ppw` still uses the actual PPW from `c_min / (f × dx)`. A coarser `source_ppw` increases `dt` and reduces runtime without suppressing the spatial warning.
 

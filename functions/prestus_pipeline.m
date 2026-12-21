@@ -312,20 +312,11 @@ function [parameters] = prestus_pipeline(parameters, options, legacy_options)
             [parameters, coherent_drive] = coherent_drive_calibration(parameters, simulate_baseline);
             clear simulate_baseline
         end
+        % The stability limit (grid.source_limit_fraction) is applied before
+        % the source is built, so an unstable time step costs no second build
         [kgrid, source, sensor, source_labels, src_weights] = source_sensor_setup( ...
-            parameters, max_sound_speed, trans_pos, focus_pos, [], min_sound_speed);
-        if isfield(parameters.grid, 'source_limit_fraction') && parameters.grid.source_limit_fraction ~= 0
-            disp('Checking CFL stability condition...')
-            dt_stability_limit = checkStability(kgrid, kwave_medium);
-            fprintf('Stability limit estimate for time step: %.1d.\n', dt_stability_limit);
-            if ~isinf(dt_stability_limit) && kgrid.dt > dt_stability_limit
-                disp('Adapting time step for simulation stability...')
-                clear source sensor source_labels
-                grid_time_step = dt_stability_limit * parameters.grid.source_limit_fraction;
-                [kgrid, source, sensor, source_labels, src_weights] = source_sensor_setup( ...
-                    parameters, max_sound_speed, trans_pos, focus_pos, grid_time_step, min_sound_speed);
-            end
-        end
+            parameters, max_sound_speed, trans_pos, focus_pos, [], min_sound_speed, ...
+            'StabilityMedium', kwave_medium);
     elseif use_babelbrain_acoustic
         disp('[pipeline] BabelBrain acoustic backend: skipping source setup.')
         kgrid = []; source = []; sensor = []; source_labels = []; src_weights = [];

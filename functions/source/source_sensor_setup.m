@@ -1,4 +1,4 @@
-function [kgrid, source, sensor, source_labels, src_weights] = source_sensor_setup(parameters, max_sound_speed, trans_pos_final, focus_pos_final, grid_time_step, min_sound_speed)
+function [kgrid, source, sensor, source_labels, src_weights] = source_sensor_setup(parameters, max_sound_speed, trans_pos_final, focus_pos_final, grid_time_step, min_sound_speed, options)
 % SOURCE_SENSOR_SETUP  Create kWaveGrid, CW source, and full-grid sensor for a TUS simulation
 %
 % Builds the k-Wave computational grid (kWaveGrid) in 2-D or 3-D from
@@ -15,8 +15,14 @@ function [kgrid, source, sensor, source_labels, src_weights] = source_sensor_set
 %
 % max_sound_speed sets PPW (and therefore dt): using the fastest medium
 % gives the smallest dt, which is numerically stable everywhere.
-% Override dt by passing a non-empty grid_time_step (used on a stability
-% retry after checkStability flags instability).
+% Override dt by passing a non-empty grid_time_step.
+%
+% Stability: with the medium given (option StabilityMedium) and
+% grid.source_limit_fraction ~= 0, the automatic dt is checked against
+% k-Wave's stability limit (checkStability) before the source is built; when
+% dt exceeds it, dt = limit * grid.source_limit_fraction. checkStability reads
+% only the grid's wavenumbers and the medium, not dt, so the source is built
+% once (the pipeline used to build it, then rebuild it at the smaller dt).
 %
 % A PPW check is run against grid.min_ppw (default 6) using min_sound_speed
 % (shortest wavelength, worst-case spatial sampling). A warning is issued
@@ -45,6 +51,7 @@ function [kgrid, source, sensor, source_labels, src_weights] = source_sensor_set
 %   [kgrid, source, sensor, source_labels] = ...
 %       source_sensor_setup(parameters, max_sound_speed, trans_pos_final, focus_pos_final, grid_time_step, min_sound_speed)
 %   [kgrid, source, sensor, source_labels, src_weights] = source_sensor_setup(...)
+%   [...] = source_sensor_setup(..., grid_time_step, min_sound_speed, 'StabilityMedium', kwave_medium)
 %
 % Input:
 %   parameters      - PRESTUS config; must contain grid.dims, grid.resolution_mm [mm],
@@ -57,6 +64,10 @@ function [kgrid, source, sensor, source_labels, src_weights] = source_sensor_set
 %   min_sound_speed - minimum sound speed across all media [m/s] (optional, default: max_sound_speed).
 %                     Used for (1) the PPW spatial-sampling check and (2) computing t_end so
 %                     the simulation runs long enough for waves in slow media to reach steady state.
+%
+% Options:
+%   StabilityMedium - k-Wave medium struct (sound_speed, density, alpha_coeff,
+%                     alpha_power); [] (default): no stability check
 %
 % parameters.grid.steady_state_transits (optional, default: 1) and
 % parameters.grid.steady_state_num_periods (optional, default: 3) set the
@@ -71,9 +82,7 @@ function [kgrid, source, sensor, source_labels, src_weights] = source_sensor_set
 %   source        - struct with source.p_mask and source.p
 %   sensor        - struct with sensor.mask, sensor.record, sensor.record_start_index
 %   source_labels - grid of integer element labels (0 = inactive)
-%   src_weights   - per-element grid weights of the source points (SOURCE_CREATE);
-%                   with a cached source, rebuilt only for time reversal
-%                   (time_reversal.enabled), else []
+%   src_weights   - per-element grid weights of the source points (SOURCE_CREATE)
 %
 % See also: SOURCE_CREATE, GRID_TISSUE_SETUP, GRID_TRANSDUCER_LOCATION
 
@@ -84,6 +93,7 @@ arguments
     focus_pos_final (1,:) {mustBeNumeric}
     grid_time_step  {mustBeNumeric} = []
     min_sound_speed {mustBeNumeric} = []
+    options.StabilityMedium = []
 end
 
     % Creates a simulation grid in 3 or 2 dimensions
@@ -115,7 +125,8 @@ end
     % As a default the time step is based on the CFL number (grid.source_cfl,
     % default 0.15, or 0.10 for jwave time-domain solvers). If grid_time_step is given (non-empty), the function was
     % called a second time with a smaller time step due to simulation instability.
-    if nargin < 5 || isempty(grid_time_step)
+    dt_override = ~isempty(grid_time_step);
+    if ~dt_override
         % Calculate the time step using an integer number of points per period
         % PPW: Spatial samples per wavelength at source freq; ensures dx resolves waves (minimum grid.min_ppw, default 6).
         if ~isfield(parameters.grid, 'source_ppw') || isempty(parameters.grid.source_ppw)
@@ -210,6 +221,21 @@ end
     else
         fprintf('Using the time step of %.1d based on approx. max. stable time step.\n', ...
             grid_time_step);
+    end
+
+    % Stability limit before the source is built (see the header)
+    if ~dt_override && ~isempty(options.StabilityMedium) && ...
+            isfield(parameters.grid, 'source_limit_fraction') && ...
+            ~isempty(parameters.grid.source_limit_fraction) && parameters.grid.source_limit_fraction ~= 0
+        disp('Checking CFL stability condition...')
+        dt_stability_limit = checkStability(kgrid, options.StabilityMedium);
+        fprintf('Stability limit estimate for time step: %.1d.\n', dt_stability_limit);
+        if ~isinf(dt_stability_limit) && grid_time_step > dt_stability_limit
+            disp('Adapting time step for simulation stability...')
+            grid_time_step = dt_stability_limit * parameters.grid.source_limit_fraction;
+            fprintf('Using the time step of %.1d based on approx. max. stable time step.\n', ...
+                grid_time_step);
+        end
     end
 
     % Calculate the number of time steps to reach steady state.
@@ -330,27 +356,15 @@ end
         trans_pos = trans_pos_final;
         focus_pos = focus_pos_final;
     end
-    % A cached source holds the drive signal sampled at the time step it was built
-    % with. With a time-step override (stability retry) the cache of the first
-    % call no longer fits, so the source is rebuilt whatever io.overwrite_files says.
-    if ~isempty(grid_time_step) || confirm_overwriting(parameters.io.filename_kwave_source, parameters)
-        % Create the source matrix
-        [source, source_labels, ~, src_weights] = source_create(parameters, kgrid, trans_pos, focus_pos);
-        % Save the source matrix (controlled by io.save_source_matrices,
-        % falling back to io.save_matrices, defaulting to true)
-        if should_save_output(parameters.io, 'save_source_matrices')
-            save(parameters.io.filename_kwave_source, 'source', 'source_labels','-v7.3');
-        else
-            disp('Not saving kwave source matrix ...')
-        end
+    % The source is always built: a saved kwave_source.mat is an output, never
+    % read back (it holds the drive sampled at one time step and no element weights)
+    [source, source_labels, ~, src_weights] = source_create(parameters, kgrid, trans_pos, focus_pos);
+    % Save the source matrix (controlled by io.save_source_matrices,
+    % falling back to io.save_matrices, defaulting to true)
+    if should_save_output(parameters.io, 'save_source_matrices')
+        save(parameters.io.filename_kwave_source, 'source', 'source_labels','-v7.3');
     else
-        load(parameters.io.filename_kwave_source);
-        if nargout >= 5 && isfield(parameters, 'time_reversal') && parameters.time_reversal.enabled
-            % The cached source holds no element weights: rebuild them (time reversal needs them)
-            [~, ~, ~, src_weights] = source_create(parameters, kgrid, trans_pos, focus_pos);
-        else
-            src_weights = [];
-        end
+        disp('Not saving kwave source matrix ...')
     end
 
     % Creates a sensor that records the the maximum and final pressure
