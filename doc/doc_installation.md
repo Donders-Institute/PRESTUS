@@ -9,6 +9,7 @@ On this page:
 - [Install PRESTUS](#install-prestus): the clone with its submodules and the MATLAB path.
 - [Install SimNIBS](#install-simnibs): the SimNIBS environment for head segmentation, and how PRESTUS finds it.
 - [Install Optional Components](#install-optional-components): environments for other backends, placement tools, the Nexus, C++ binaries, and defacing.
+- [Upgrade PRESTUS](#upgrade-prestus): moving an existing installation and its configs to a new version.
 
 !!! note "At a glance"
     - **When you need it:** Before your [first simulation](doc_first-simulation.md).
@@ -200,3 +201,21 @@ source activate simnibs_v4.6.0
 pip install pydeface
 python -c "import pydeface; print('pydeface OK')"
 ```
+
+## Upgrade PRESTUS
+
+A new version can change default settings and results. Before upgrading, read its entry in the [changelog](CHANGELOG.md): the *Upgrade notes* list changed defaults and renamed keys, and the *Rerun guide* lists which earlier results change. To finish a study on the version it started with, keep that checkout and upgrade a second clone. `git describe --tags` names the version of a checkout, and each run log records its git hash.
+
+1. **Update the clone.** Check out a release or pull the branch you follow, then update the submodules you already have:
+
+    ```bash
+    cd PRESTUS
+    git fetch --tags
+    git checkout v0.6.1     # a tagged release; or stay on main / development and run git pull
+    git submodule update
+    ```
+
+2. **Run `prestus_setup` again** in MATLAB. It fetches required submodules added since your last update and refreshes the MATLAB path, which lists the PRESTUS subfolders as they were when the path was set: folders added in the new version are missing until you run it again. If you saved the path before, run it with `Save=true`.
+3. **Update the environments.** Run the Nexus installer again (`nexus/install.command`, `nexus\install.bat`, or `bash nexus/install.sh`); it updates the `prestus-nexus` environment. `prestus_check_install` reports the other environments; after updating a BabelBrain or jwave environment, run `smoke_test_backends` (in `tests/`).
+4. **Update your configs.** In each project folder that holds a copy of `config_default.yaml`, run `prestus_config_upgrade(folder)` (in the Nexus: **Tools ▸ Update project defaults…**). Then load each study config with `load_parameters` or open it in the Nexus, rename the keys listed by the warning `prestus:renamedConfigKey`, and set the keys named by `prestus:legacyConfigKey`. To keep a default that changed, set its earlier value in the study config. Configs older than v0.5.0 stop the run (`prestus:preV050Config`) and must be rewritten by hand. See [Configs From Earlier PRESTUS Versions](doc_configuration.md#configs-from-earlier-prestus-versions).
+5. **Rerun affected results.** Results and caches from an earlier version are not converted. Rerun the stages that the *Rerun guide* lists for the features your runs used.
