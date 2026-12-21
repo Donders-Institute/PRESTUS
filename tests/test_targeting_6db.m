@@ -32,7 +32,7 @@ classdef (SharedTestFixtures = {prestus_paths}, TestTags = {'unit'}) test_target
             % (centroid voxel 35): planned focus at voxel 35 -> -6 dB error 0,
             % -3 dB error 5 mm short.
             tc.writeMasks(26:34, 22:48);
-            t = tc.run([20 20 35]);
+            t = tc.analyse([20 20 35]);
             tc.verifyEqual(t.focus_error_axial_mm, -5, 'AbsTol', 1e-9, '-3 dB: 5 mm short');
             tc.verifyEqual(t.focus_error_6dB_mm, 0, 'AbsTol', 1e-9);
             tc.verifyEqual(t.focus_error_6dB_axial_mm, 0, 'AbsTol', 1e-9);
@@ -44,7 +44,7 @@ classdef (SharedTestFixtures = {prestus_paths}, TestTags = {'unit'}) test_target
 
         function sixDbErrorSplitsAlongAndAcrossTheBeam(tc)
             tc.writeMasks(26:34, 22:48);
-            t = tc.run([22 20 31]);   % 2 mm to the side, 4 mm deeper than the -6 dB centroid
+            t = tc.analyse([22 20 31]);   % 2 mm to the side, 4 mm deeper than the -6 dB centroid
             tc.verifyEqual(t.focus_error_6dB_axial_mm, 4, 'AbsTol', 1e-9, '+ = simulated focus deeper than planned');
             tc.verifyEqual(t.focus_error_6dB_lateral_mm, 2, 'AbsTol', 1e-9);
             tc.verifyEqual(t.focus_error_6dB_mm, sqrt(20), 'AbsTol', 1e-9);
@@ -53,7 +53,7 @@ classdef (SharedTestFixtures = {prestus_paths}, TestTags = {'unit'}) test_target
         function sixDbWithoutThreeDbMask(tc)
             % the -6 dB split does not depend on the -3 dB branch (empty -3 dB mask)
             tc.writeMasks(0, 22:48);
-            t = tc.run([20 20 35]);
+            t = tc.analyse([20 20 35]);
             tc.verifyTrue(isnan(t.focus_error_mm));
             tc.verifyEqual(t.focus_error_6dB_axial_mm, 0, 'AbsTol', 1e-9);
         end
@@ -61,7 +61,7 @@ classdef (SharedTestFixtures = {prestus_paths}, TestTags = {'unit'}) test_target
         function noSixDbMaskGivesNaN(tc)
             % negative control: the -3 dB columns as before, the -6 dB ones NaN
             tc.writeMasks(26:34, []);
-            t = tc.run([20 20 35]);
+            t = tc.analyse([20 20 35]);
             tc.verifyEqual(t.focus_error_axial_mm, -5, 'AbsTol', 1e-9);
             tc.verifyTrue(isnan(t.focus_error_6dB_mm) && isnan(t.focus_error_6dB_axial_mm) && ...
                 isnan(t.focus_error_6dB_lateral_mm) && isnan(t.focal_vol_6dB_T1w_mm3));
@@ -101,7 +101,7 @@ classdef (SharedTestFixtures = {prestus_paths}, TestTags = {'unit'}) test_target
                 'placement', struct('mode', 'manual'), 'study', struct('condition', 'A'));
         end
 
-        function t = run(tc, focus)
+        function t = analyse(tc, focus)
             t = targeting_analysis(tc.params(), 'PlannedFocus', focus, ...
                 'PlannedTrans', [focus(1:2) 1], 'Write', false);
         end
