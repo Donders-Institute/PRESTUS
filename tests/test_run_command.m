@@ -169,6 +169,28 @@ classdef (SharedTestFixtures = {prestus_paths}, TestTags = {'unit'}) test_run_co
             tc.verifyTrue(isfile(marker), 'backgrounded process should eventually complete on its own');
         end
 
+        function test_background_output_file_and_process(tc)
+            % Background with OutputFile: the caller waits on the returned
+            % process, reads its exit code, and finds the combined output in the file
+            log = fullfile(tc.TmpDir, 'bg.log');
+            [status, out, proc] = run_command({'sh', '-c', 'echo a; echo b >&2; exit 3'}, ...
+                'Background', true, 'OutputFile', log);
+            tc.verifyTrue(isnan(status));
+            tc.verifyEqual(out, '');
+            tc.verifyEqual(double(proc.waitFor()), 3);
+            tc.verifyEqual(strsplit(strtrim(fileread(log)), newline), {'a', 'b'});
+            % negative control: a program that cannot start returns no process
+            [status, ~, proc] = run_command({fullfile(tc.TmpDir, 'no_such_program')}, ...
+                'Background', true, 'OutputFile', fullfile(tc.TmpDir, 'none.log'));
+            tc.verifyEqual(status, 127);
+            tc.verifyEmpty(proc);
+        end
+
+        function test_output_file_needs_background(tc)
+            tc.verifyError(@() run_command({'true'}, 'OutputFile', fullfile(tc.TmpDir, 'x.log')), ...
+                'run_command:outputFileOptions');
+        end
+
         function test_timeout_stops_a_slow_process(tc)
             % A process still running at the limit is killed: status 124,
             % its output so far, and the call returns about at the limit

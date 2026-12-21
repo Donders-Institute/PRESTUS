@@ -22,8 +22,9 @@ function convert_final_to_MNI_simnibs(path_to_input_img, m2m_folder, path_to_out
 %   Calls the subject2mni CLI, with LD_LIBRARY_PATH prefixed by
 %   hpc.ld_library_path or else the install's libraries (SIMNIBS_ENV_OVERRIDES). Because SimNIBS
 %   appends '_MNI' to the output filename, each result is renamed to the
-%   requested path. Inputs are converted one after another in the foreground.
-%   Each exit status and output file is checked, and any failure raises
+%   requested path. Up to options.MaxParallel conversions run at once (one
+%   subject2mni process per volume, as v0.6.1 did); each is waited for, and
+%   its exit status and output file are checked: any failure raises
 %   PRESTUS:MNIConversionFailed listing the volumes and subject2mni output.
 %
 % Use as:
@@ -39,10 +40,14 @@ function convert_final_to_MNI_simnibs(path_to_input_img, m2m_folder, path_to_out
 %   path_to_output_img - desired output path(s) in MNI space (.nii.gz)
 %   parameters         - PRESTUS config; used by SimNIBS method for
 %                        startup.simnibs_bin_path and hpc.ld_library_path
-%   options.interpolation_order - 0=nearest, 1=linear (default: 1)
+%   options.interpolation_order - 0=nearest, 1=linear (default: 1); a scalar,
+%                        or one value per input (maps and masks in one batch)
 %   options.FillValues - scalar or vector (one per input) fill value for
 %                        out-of-FOV voxels (default: [] = no fill)
 %   options.method     - 'simnibs' (default) or 'native'
+%   options.MaxParallel - SimNIBS method: subject2mni processes at once
+%                        (default: the job's CPUs, SLURM_CPUS_PER_TASK, else
+%                        the machine's cores; at most 8). 1 = one at a time.
 %
 % See also: SIMULATION_NIFTI, SUBJECT2MNI_COORDS_LDFIX
 
@@ -54,6 +59,7 @@ function convert_final_to_MNI_simnibs(path_to_input_img, m2m_folder, path_to_out
         options.interpolation_order = 1
         options.FillValues          = []
         options.method      string  = 'simnibs'
+        options.MaxParallel double  = []
     end
 
     % Normalise scalar inputs to cell arrays so the rest of the code is uniform
@@ -65,6 +71,10 @@ function convert_final_to_MNI_simnibs(path_to_input_img, m2m_folder, path_to_out
         output_list = path_to_output_img;
     end
     n = numel(input_list);
+    if ~(isscalar(options.interpolation_order) || numel(options.interpolation_order) == n)
+        error('PRESTUS:BadInterpolationOrder', ...
+            'interpolation_order must be a scalar or have one value per input (%d).', n);
+    end
 
     switch lower(options.method)
         case 'native'
@@ -92,18 +102,43 @@ function convert_simnibs(input_list, output_list, n, m2m_folder, parameters, opt
         simnibs_names{k} = strrep(output_list{k}, '.nii.gz', '_MNI.nii.gz');
     end
 
-    % Each conversion runs in the foreground and is checked, so a missing
-    % volume raises an error. run_command invokes subject2mni directly via
-    % argv, so input/output/m2m paths reach the process as literal arguments.
+    % Up to MaxParallel conversions at once; each is waited for and checked,
+    % so a missing volume raises an error. run_command invokes subject2mni
+    % directly via argv, so input/output/m2m paths reach the process as
+    % literal arguments.
+    orders = options.interpolation_order;
+    if isscalar(orders); orders = repmat(orders, 1, n); end
+    n_par = mni_max_parallel(options.MaxParallel, n);
     failed = {};
-    for k = 1:n
-        [status, cmdout] = run_command({subject2mni_bin, '--in', input_list{k}, ...
-            '--out', output_list{k}, '--m2mpath', m2m_folder, ...
-            '--interpolation_order', num2str(options.interpolation_order)}, ...
-            'Env', env_overrides);
-        if status ~= 0 || ~isfile(simnibs_names{k})
-            failed{end+1} = sprintf('%s (exit %d): %s', input_list{k}, status, ...
-                strtrim(char(cmdout))); %#ok<AGROW>
+    for first = 1:n_par:n
+        batch = first:min(first + n_par - 1, n);
+        procs = cell(1, numel(batch));
+        logs  = cell(1, numel(batch));
+        start_status = zeros(1, numel(batch));
+        start_out    = cell(1, numel(batch));
+        for b = 1:numel(batch)
+            k = batch(b);
+            logs{b} = [tempname() '_subject2mni.log'];
+            [start_status(b), start_out{b}, procs{b}] = run_command({subject2mni_bin, ...
+                '--in', input_list{k}, '--out', output_list{k}, '--m2mpath', m2m_folder, ...
+                '--interpolation_order', num2str(orders(k))}, ...
+                'Env', env_overrides, 'Background', true, 'OutputFile', logs{b});
+        end
+        for b = 1:numel(batch)
+            k = batch(b);
+            if isempty(procs{b})            % could not start (status 127)
+                status = start_status(b);
+                cmdout = start_out{b};
+            else
+                status = double(procs{b}.waitFor());
+                cmdout = '';
+                if isfile(logs{b}); cmdout = fileread(logs{b}); end
+            end
+            if isfile(logs{b}); delete(logs{b}); end
+            if status ~= 0 || ~isfile(simnibs_names{k})
+                failed{end+1} = sprintf('%s (exit %d): %s', input_list{k}, status, ...
+                    strtrim(char(cmdout))); %#ok<AGROW>
+            end
         end
     end
     if ~isempty(failed)
@@ -182,14 +217,16 @@ function convert_native(input_list, output_list, n, m2m_folder, options)
     clear subj_world
 
     % Clamp interpolation order: griddedInterpolant supports 0 (nearest) or 1 (linear)
-    if options.interpolation_order == 0
-        interp_method = 'nearest';
-    else
-        interp_method = 'linear';
-    end
+    orders = options.interpolation_order;
+    if isscalar(orders); orders = repmat(orders, 1, n); end
 
     % --- Process each image ---
     for k = 1:n
+        if orders(k) == 0
+            interp_method = 'nearest';
+        else
+            interp_method = 'linear';
+        end
         % temporary unzip next to the output: the input may sit in a read-only m2m folder
         restore = set_writable_tmpdir(output_list{k});
         in_info = niftiinfo(input_list{k});
@@ -263,4 +300,20 @@ function restore_fn = set_writable_tmpdir(ref_file)
         setenv('TMPDIR', candidate);
     end
     restore_fn = @() setenv('TMPDIR', prev);
+end
+
+% -------------------------------------------------------------------------
+function n_par = mni_max_parallel(requested, n)
+% Number of subject2mni processes to run at once: the request, else the
+% job's CPUs (SLURM_CPUS_PER_TASK), else the machine's cores; 1..min(8, n).
+    if ~isempty(requested)
+        n_par = requested;
+    else
+        n_par = str2double(getenv('SLURM_CPUS_PER_TASK'));
+        if ~isfinite(n_par)
+            n_par = feature('numcores');
+        end
+        n_par = min(n_par, 8);
+    end
+    n_par = max(1, min(floor(n_par), n));
 end

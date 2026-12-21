@@ -173,7 +173,7 @@ end
     end
 
     % -------------------------------------------------------------------------
-    % MNI transform — continuous volumes (linear), focal masks (nearest-neighbour)
+    % MNI transform — continuous volumes (linear), binary maps (nearest), one batch
     % -------------------------------------------------------------------------
     if ~is_layered || ~should_save_output(parameters.io, 'save_MNI')
         return
@@ -184,23 +184,20 @@ end
         mni_warp_method = parameters.analysis.mni_warp_method;
     end
 
-    mni_in  = {};
-    mni_out = {};
-    for k = 1:n_cont
+    % One batch: continuous volumes linear (order 1), binary maps nearest
+    % (order 0); the conversions run in parallel (CONVERT_FINAL_TO_MNI_SIMNIBS)
+    mni_in    = {};
+    mni_out   = {};
+    mni_order = [];
+    for k = 1:n
         if ~confirm_overwriting(mni_files{k}, parameters); continue; end
         if ~isfile(orig_files_gz{k}); continue; end
-        mni_in{end+1}  = orig_files_gz{k}; %#ok<AGROW>
-        mni_out{end+1} = mni_files{k};     %#ok<AGROW>
+        mni_in{end+1}    = orig_files_gz{k}; %#ok<AGROW>
+        mni_out{end+1}   = mni_files{k};     %#ok<AGROW>
+        mni_order(end+1) = double(k <= n_cont); %#ok<AGROW>
     end
     if ~isempty(mni_in)
-        convert_final_to_MNI_simnibs(mni_in, m2m_folder, mni_out, parameters, 'method', mni_warp_method);
-    end
-
-    % Focal masks → MNI with nearest-neighbour interpolation (order 0)
-    for k = (n_cont+1):n
-        if ~isfile(orig_files_gz{k}); continue; end
-        if ~confirm_overwriting(mni_files{k}, parameters); continue; end
-        convert_final_to_MNI_simnibs(orig_files_gz{k}, m2m_folder, mni_files{k}, ...
-            parameters, 'method', mni_warp_method, 'interpolation_order', 0);
+        convert_final_to_MNI_simnibs(mni_in, m2m_folder, mni_out, parameters, ...
+            'method', mni_warp_method, 'interpolation_order', mni_order);
     end
 end

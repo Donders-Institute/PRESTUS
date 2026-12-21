@@ -1,4 +1,4 @@
-function [status, cmdout] = run_command(argv, options)
+function [status, cmdout, proc] = run_command(argv, options)
 % RUN_COMMAND  Execute an external program via java.lang.ProcessBuilder.
 %
 % Drop-in emulation of MATLAB's [status, cmdout] = system(cmd) / system(cmd,
@@ -52,6 +52,9 @@ function [status, cmdout] = run_command(argv, options)
 %                than deleted, since there is no safe synchronous point at
 %                which the still-running process is guaranteed done with
 %                it. Default: false.
+%   OutputFile - (1,:) char, with Background: write the child's combined
+%                output to this file instead of a throwaway temp file, so
+%                the caller can read it after waiting on PROC (default: '').
 %   Timeout    - (1,1) double, seconds to wait for the process; when it
 %                has not exited by then it is killed and status is 124
 %                (the coreutils `timeout` convention), with the output it
@@ -72,7 +75,13 @@ function [status, cmdout] = run_command(argv, options)
 %            output, whether or not its last line ended in one — an
 %            immaterial difference for the regexp/contains-style parsing
 %            PRESTUS does on cmdout, but not a byte-exact reproduction.
-%            With Background=true, this is always '' (output is discarded).
+%            With Background=true, this is always '' (output is discarded,
+%            or goes to OutputFile).
+%   proc   - the started java.lang.Process; with Background=true the
+%            caller may proc.waitFor() and read proc.exitValue() (used to
+%            run several checked processes at once). Without Background it
+%            has already exited. [] when the program could not be started
+%            (status 127).
 %
 % See also: SYSTEM, RUN_SHELL_SCRIPT, SHELL_QUOTE_ARG
 
@@ -85,13 +94,18 @@ function [status, cmdout] = run_command(argv, options)
         options.Echo (1,1) logical = false
         options.Background (1,1) logical = false
         options.Timeout (1,1) double {mustBeNonnegative} = 0
+        options.OutputFile (1,:) char = ''
     end
+    proc = [];
 
     if isempty(argv)
         error('run_command:emptyArgv', 'argv must contain at least the program name.');
     end
     if options.Timeout > 0 && (options.Echo || options.Background)
         error('run_command:timeoutOptions', 'Timeout cannot be combined with Echo or Background.');
+    end
+    if ~isempty(options.OutputFile) && ~options.Background
+        error('run_command:outputFileOptions', 'OutputFile needs Background=true.');
     end
     argv = cellfun(@(a) char(a), argv, 'UniformOutput', false);
 
@@ -158,7 +172,10 @@ function [status, cmdout] = run_command(argv, options)
         % throwaway file at the OS level rather than leaving it unconsumed,
         % which would otherwise risk the child blocking once the pipe
         % buffer fills.
-        bg_log_file = [tempname() '.bglog'];
+        bg_log_file = options.OutputFile;
+        if isempty(bg_log_file)
+            bg_log_file = [tempname() '.bglog'];
+        end
         pb.redirectOutput(java.io.File(bg_log_file));
     end
 
