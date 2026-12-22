@@ -4,7 +4,8 @@ name: Deploy PRESTUS Docs
 #   main/          the main branch; the default, and where the site root and the
 #                  old unversioned page URLs redirect
 #   development/   the development branch (unreleased changes)
-#   vX.Y.Z/        release tags, frozen as tagged
+#   vX.Y.Z/        release tags, frozen as tagged (release-candidate tags vX.Y.Z-rcN are
+#                  not built; testers read the development docs)
 # Each run builds one version with that checkout's own toolchain
 # (.github/scripts/build_docs.sh), places it on the gh-pages branch
 # (.github/scripts/deploy_docs_version.py, which also writes versions.json for the
@@ -14,7 +15,7 @@ name: Deploy PRESTUS Docs
 on:
   push:
     branches: [ development, main ]
-    tags: [ 'v*' ]
+    tags: [ 'v*', '!v*-*' ]
   workflow_dispatch:
     inputs:
       ref:
