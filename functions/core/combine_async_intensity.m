@@ -244,6 +244,7 @@ end
 fprintf('Loading acoustic result 1/%d:\n  %s\n', N, files_in{1});
 data_ref = load(files_in{1}, 'sensor_data', 'kgrid', 'kwave_medium', ...
                 'acoustic_provenance', 'acoustic_info', 'acoustic_grid_dims');
+data_ref = gather_gpu_fields(data_ref);   % matlab_gpu runs save gpuArrays; the combine job has no GPU
 p_size_ref = size(data_ref.sensor_data.p_max_all);
 if numel(p_size_ref) < 3
     error('combine_async_intensity:axisymmetricNotSupported', ...
@@ -282,6 +283,7 @@ for k = 1:N
         fprintf('Loading acoustic result %d/%d:\n  %s\n', k, N, files_in{k});
         data_k = load(files_in{k}, 'sensor_data', 'kgrid', 'acoustic_provenance', 'acoustic_info', ...
                       'acoustic_grid_dims');
+        data_k = gather_gpu_fields(data_k);
     end
     g   = groups(k);
     f_k = transducer_freq(data_k.acoustic_info);   % the complex field's own, when loaded
@@ -866,7 +868,7 @@ function [P, f] = load_complex_field(results_file)
             ['Transducers firing together at different frequencies need each run''s complex field: ' ...
              '%s is missing (acoustic runs with io.save_p_complex).'], pc_file);
     end
-    s = load(pc_file, 'p_complex', 'p_complex_info');
+    s = gather_gpu_fields(load(pc_file, 'p_complex', 'p_complex_info'));
     if ~isfield(s, 'p_complex_info') || ~strcmp(s.p_complex_info.phase_reference, 'simulation_t0')
         error('combine_async_intensity:phaseReference', ...
             '%s: phases must refer to t = 0 of the simulation (k-Wave or jwave runs).', pc_file);
@@ -878,4 +880,20 @@ end
 function vol = backproject_complex(P_fov, fov_offset, full_dims)
     vol = complex(backproject(real(P_fov), fov_offset, full_dims), ...
                   backproject(imag(P_fov), fov_offset, full_dims));
+end
+
+function s = gather_gpu_fields(s)
+% Copy gpuArray fields (at any struct depth) to host memory. Acoustic results of
+% code_type 'matlab_gpu' hold gpuArrays; on a node without a GPU, LOAD returns them
+% as limited gpuArrays that GATHER can still read, but nothing can compute on them.
+    if isa(s, 'gpuArray')
+        s = gather(s);
+    elseif isstruct(s)
+        for i = 1:numel(s)
+            fn = fieldnames(s(i));
+            for f = 1:numel(fn)
+                s(i).(fn{f}) = gather_gpu_fields(s(i).(fn{f}));
+            end
+        end
+    end
 end
