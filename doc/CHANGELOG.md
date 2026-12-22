@@ -74,6 +74,7 @@ Adds the PRESTUS Nexus, an app to configure, check, and run simulations; a libra
 - ITRUSST reporting overview
 - Cranial thermal index (TIC)
 - Uncertainty variants from the ITRUSST tissue-property bounds (ITRUSST Tissue Properties Database v0.2.3) (*experimental*)
+- Uncertainty bound variants in the partial acoustic field of view, for faster uncertainty runs (`simulation.uncertainty_fov: partial`; the report shows only bounds the partial FOV estimates reliably) (*experimental*)
 - Study manifests
 - Targeting accuracy
 - Group MNI maps (*experimental*)
