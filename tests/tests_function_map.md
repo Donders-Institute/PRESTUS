@@ -44,9 +44,9 @@ Levels are attributed per `methods (Test, TestTags = ...)` block (its own plus t
 | [thermal](#thermal) | 17 | 14 | 3 | 0 | 0 | 0 |
 | [transducer](#transducer) | 38 | 19 | 17 | 0 | 0 | 2 |
 | [transform](#transform) | 23 | 16 | 5 | 0 | 0 | 2 |
-| [uncertainty](#uncertainty) | 8 | 6 | 1 | 0 | 0 | 1 |
+| [uncertainty](#uncertainty) | 7 | 6 | 1 | 0 | 0 | 0 |
 | [(top level)](#top-level) | 1 | 1 | 0 | 0 | 0 | 0 |
-| **all** | **630** | **408** | **182** | **0** | **1** | **39** |
+| **all** | **629** | **408** | **182** | **0** | **1** | **38** |
 
 Nexus modules (132): direct 109, indirect only 22, MATLAB-marked tests only 0, none 1.
 
@@ -827,18 +827,17 @@ direct-unit: 16 | indirect-unit only: 5 | none: 2
 
 ## uncertainty
 
-direct-unit: 6 | indirect-unit only: 1 | none: 1
+direct-unit: 6 | indirect-unit only: 1
 
 | File | Status | Direct tests | Indirect tests | Levels |
 |---|---|---|---|---|
 | `uncertainty/cleanup_uncertainty_intermediates.m` | direct-unit | `test_cleanup_uncertainty_intermediates` | 15: `test_babelbrain_modes`, `test_handoff_guards`, `test_integration_demo` +12 more | acoustic, demo_acoustic, demo_thermal, standalone, thermal, unit, water |
-| `uncertainty/uncertainty_bounds_source.m` | none | - | - | - |
+| `uncertainty/uncertainty_bounds_source.m` | direct-unit | `test_reports`, `test_uncertainty_fov` | 14: `test_babelbrain_modes`, `test_handoff_guards`, `test_integration_demo` +11 more | acoustic, demo_acoustic, demo_thermal, standalone, thermal, unit, water |
 | `uncertainty/uncertainty_fov_baseline.m` | indirect-unit only | - | 16: `test_babelbrain_modes`, `test_handoff_guards`, `test_integration_demo` +13 more<br>via `test_uncertainty_fov` → `uncertainty_fov_mismatch` → `uncertainty_fov_baseline` | acoustic, demo_acoustic, demo_thermal, standalone, thermal, unit, water |
 | `uncertainty/uncertainty_fov_metric_kind.m` | direct-unit | `test_uncertainty_fov` | 15: `test_babelbrain_modes`, `test_handoff_guards`, `test_integration_demo` +12 more | acoustic, demo_acoustic, demo_thermal, standalone, thermal, unit, water |
 | `uncertainty/uncertainty_fov_mismatch.m` | direct-unit | `test_uncertainty_fov` | 15: `test_babelbrain_modes`, `test_handoff_guards`, `test_integration_demo` +12 more | acoustic, demo_acoustic, demo_thermal, standalone, thermal, unit, water |
-| `uncertainty/uncertainty_fov_rescale.m` | direct-unit | `test_uncertainty_fov` | 15: `test_babelbrain_modes`, `test_handoff_guards`, `test_integration_demo` +12 more | acoustic, demo_acoustic, demo_thermal, standalone, thermal, unit, water |
 | `uncertainty/uncertainty_medium_layer.m` | direct-unit | `test_uncertainty_medium_layer` | 18: `test_babelbrain_modes`, `test_handoff_guards`, `test_integration_demo` +15 more | acoustic, demo_acoustic, demo_thermal, standalone, thermal, unit, water |
-| `uncertainty/uncertainty_variants.m` | direct-unit | `test_babelbrain_modes`, `test_uncertainty_fov`, `test_uncertainty_nesting` | 17: `test_handoff_guards`, `test_integration_demo`, `test_integration_pipeline` +14 more | acoustic, demo_acoustic, demo_thermal, standalone, thermal, unit, water |
+| `uncertainty/uncertainty_variants.m` | direct-unit | `test_babelbrain_modes`, `test_reports`, `test_uncertainty_fov`, `test_uncertainty_nesting` | 16: `test_handoff_guards`, `test_integration_demo`, `test_integration_pipeline` +13 more | acoustic, demo_acoustic, demo_thermal, standalone, thermal, unit, water |
 
 ## (top level)
 
@@ -1122,7 +1121,7 @@ A pytest file counts as direct when it imports the module, indirect when it impo
 | `test_ras_to_voxel` | unit | 3 |
 | `test_region_metrics` | unit | 3 |
 | `test_remap_complex_field` | unit | 1 |
-| `test_reports` | unit | 15 |
+| `test_reports` | unit | 17 |
 | `test_resolve_config_paths` | unit | 1 |
 | `test_resolve_geometric_entry` | unit | 5 |
 | `test_resolve_target_focal_distance` | unit | 1 |
