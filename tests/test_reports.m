@@ -203,6 +203,15 @@ classdef (SharedTestFixtures = {prestus_paths}, TestTags = {'unit'}) test_report
             tc.verifyEqual(c.thermal.applied, 'CEM43');
             c = nsr_criteria(struct('report', struct('nsr_mechanical', 'MI_tc')), false);
             tc.verifyEqual(c.mechanical.applied, 'MI', 'free water has no MItc');
+            % Free water with the default other_metrics (mechanical, intensity): the
+            % mechanical group does not exist there and is left out without a warning
+            p = struct('report', struct('other_metrics', {{'mechanical', 'intensity'}}));
+            c = tc.verifyWarningFree(@() nsr_criteria(p, false));
+            tc.verifyEqual(c.other.shown, {'intensity'});
+            % negative control: a key unknown in every medium still warns
+            p.report.other_metrics = {'intensity', 'bogus'};
+            c = tc.verifyWarning(@() nsr_criteria(p, false), 'PRESTUS:report:unknownOtherMetrics');
+            tc.verifyEqual(c.other.shown, {'intensity'});
         end
 
         function test_verdict_follows_configured_criterion(tc)

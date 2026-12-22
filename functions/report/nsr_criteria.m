@@ -75,16 +75,19 @@ function crit = nsr_criteria(parameters, is_layered)
             'metrics', {{'Isppa'}});   % MItc is undefined in free water
     end
     shown = {groups.key};
+    % Every group key of any medium: a group that only this medium lacks (mechanical
+    % in free water, the default config's first entry) is left out without a warning
+    known = {'mechanical', 'intensity'};
     if isfield(parameters, 'report') && isfield(parameters.report, 'other_metrics')
         v = parameters.report.other_metrics;
         if ischar(v) || isstring(v); v = cellstr(v); end
         if iscell(v)
             v = cellfun(@char, v, 'UniformOutput', false);
-            bad = setdiff(v, {groups.key});
+            bad = setdiff(v, known);
             if ~isempty(bad)
                 warn('PRESTUS:report:unknownOtherMetrics', ...
                     'report.other_metrics: unknown group(s) %s ignored; available: %s', ...
-                    strjoin(bad, ', '), strjoin({groups.key}, ', '));
+                    strjoin(bad, ', '), strjoin(known, ', '));
             end
             shown = intersect(v, {groups.key}, 'stable');
         end
