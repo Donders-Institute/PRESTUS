@@ -958,7 +958,7 @@ A pytest file counts as direct when it imports the module, indirect when it impo
 | `ui.progress_panel` | direct | `test_progress` | 40: `test_accessibility`, `test_acoustic_fov`, `test_affix_lookup` +37 more |
 | `ui.readout` | indirect only | - | 48: `test_accessibility`, `test_acoustic_fov`, `test_affix_lookup` +45 more |
 | `ui.results_page` | direct | `test_focal_widths`, `test_followup`, `test_results` | 38: `test_accessibility`, `test_acoustic_fov`, `test_affix_lookup` +35 more |
-| `ui.run_page` | direct | `test_bridge_pages`, `test_login_node_guard`, `test_progress`, `test_ui_tabs` | 37: `test_accessibility`, `test_acoustic_fov`, `test_affix_lookup` +34 more |
+| `ui.run_page` | direct | `test_bridge_pages`, `test_cluster_home`, `test_login_node_guard`, `test_progress`, `test_ui_tabs` | 36: `test_accessibility`, `test_acoustic_fov`, `test_affix_lookup` +33 more |
 | `ui.run_plan_card` | direct | `test_run_plan` | 41: `test_accessibility`, `test_acoustic_fov`, `test_affix_lookup` +38 more |
 | `ui.run_profile` | indirect only | - | 41: `test_accessibility`, `test_acoustic_fov`, `test_affix_lookup` +38 more |
 | `ui.section` | direct | `test_accessibility`, `test_duration_fields`, `test_field_labels`, `test_hover_labels`, `test_main_window_wiring`, `test_section_relevance` +3 more | 34: `test_acoustic_fov`, `test_affix_lookup`, `test_bridge_pages` +31 more |
