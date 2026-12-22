@@ -71,6 +71,7 @@ On this page:
 | `babelbrain_placement_correction`       | Mechanical Tx offset that puts BabelBrain's apex at trans_pos |
 | `babelbrain_preset`                     | Resolve a BabelBrain preset from BabelBrain's transducer registry |
 | `babelbrain_property_maps`              | Write the acoustic property maps of a BabelBrain run |
+| `babelbrain_skin_island_relabel`        | BabelBrain's relabelling of isolated skin islands as brain |
 | `babelbrain_skull_elastic`              | Skull elastic properties for BabelBrain, matched to kwave_elastic |
 | `babelbrain_thermal_timing`             | Convert PRESTUS timing to BabelBrain thermal parameters |
 | `babelbrain_thermal_wrapper`            | Run BabelBrain thermal simulation and read results |
@@ -740,6 +741,7 @@ On this page:
 | **Function Name**                       | **Description**                                                                                 |
 |-----------------------------------------|-------------------------------------------------------------------------------------------------|
 | `cleanup_uncertainty_intermediates`     | Delete preprocessing cache files after uncertainty analysis |
+| `uncertainty_bounds_source`             | Data set behind the uncertainty variant bounds, for reports |
 | `uncertainty_fov_baseline`              | Baseline temperature of an absolute-temperature metric |
 | `uncertainty_fov_metric_kind`           | How a metric is rescaled from the partial FOV to the whole grid |
 | `uncertainty_fov_mismatch`              | Whole-grid vs. partial-FOV factors of the default medium |
