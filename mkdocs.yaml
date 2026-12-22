@@ -192,6 +192,7 @@ extra_javascript:
   - https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-mml-chtml.js
   - javascripts/header_home_link.js
   - javascripts/developer_details.js
+  - javascripts/usage_versions.js
   - javascripts/usage_statistics.js
   - javascripts/multitransducer_fields.js
   - javascripts/time_reversal_fields.js

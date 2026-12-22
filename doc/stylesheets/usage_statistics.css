@@ -15,3 +15,9 @@
 .telem-empty { display:none; font-size:.8rem; color:var(--md-default-fg-color--light,#666); margin:0 0 .5rem; }
 #telem-error { display:none; color:#c0392b; font-size:.85rem; padding:.5rem 0; }
 #telem-loading { color:var(--md-default-fg-color--light,#666); font-size:.85rem; }
+
+/* colour bar of the timeline's code months (usage_statistics.js) */
+.telem-codebar { display: flex; flex-wrap: wrap; align-items: center; gap: 0 2px; margin-top: 6px; font-size: 11px; }
+.telem-codebar .telem-note { margin-right: 6px; }
+.telem-codebar-cell { display: inline-flex; flex-direction: column; align-items: center; min-width: 54px; }
+.telem-codebar-swatch { display: block; width: 100%; height: 10px; }
