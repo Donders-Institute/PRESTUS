@@ -6,6 +6,15 @@ Notable changes to this project are documented here. Each release has its own [d
 
 ## v0.7.0 (development)
 
+### Since v0.7.0-rc1
+
+#### Placement
+- A transducer found deeper in the head than `placement.max_head_overlap_mm` is moved back along its beam axis until its exit plane sits on the scalp, with a warning, instead of stopping the run (`placement.head_overlap_action: 'shift'`, the new default; `'error'` restores the stop). The focus moves with it, and `state.head_clearance_shift_mm` records the shift. Overlaps deeper than `placement.max_head_shift_mm` (15 mm) and matrix arrays still stop the run.
+
+#### Fixed
+- Combining async runs works for acoustic results saved by `matlab_gpu` runs: the combine job, which has no GPU, no longer fails on their GPU arrays
+- Runs that convert the same volume to MNI space at the same time (e.g. two sessions of one subject) no longer overwrite or half-read each other's file
+
 ### v0.7.0-rc1
 *(release candidate)*
 
