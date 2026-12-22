@@ -106,7 +106,21 @@ If you used v0.6.x, check these points before your first v0.7 run. [Upgrade PRES
 - **Software**: segmentation needs SimNIBS 4 (charm); the BabelBrain backend needs BabelBrain 0.8.8.
 - **Removed**: `prestus_gui` and the browser alignment viewer (use the Nexus instead), and older calibration and plotting functions.
 
-Every change: [v0.6.1…v0.7.0-rc1 on GitHub](https://github.com/Donders-Institute/PRESTUS/compare/v0.6.1...v0.7.0-rc1).
+Every change: [v0.6.2…v0.7.0-rc1 on GitHub](https://github.com/Donders-Institute/PRESTUS/compare/v0.6.2...v0.7.0-rc1).
+
+---
+
+## v0.6.2
+*(2026-12-22)*
+
+Bug-fix release for v0.6.1. Simulation results are unchanged.
+
+#### Fixed
+- Outputs: an `io.output_affix` set in a YAML config file was dropped, so runs wrote their outputs and caches without it and could reuse the caches of another run; outputs now carry the affix. Rerun simulations that set the affix in a config file
+- Telemetry: a first run under `matlab -batch` in a session that can show figures could stop at the consent prompt with `MATLAB:services:MissingRequiredCapability`; such sessions now print the notice and send nothing, as other batch jobs do. The notice links to the existing telemetry page
+- Pseudo-CT generation stopped with `MATLAB:strjoin:InvalidCellType` when `startup.fsl_bin_path`, `startup.ants_bin_path`, or `startup.simnibs_bin_path` was set and `startup.modules_to_load` was empty; local runs with `startup.modules_to_load` set could build an invalid command
+- Head models: the CSF-based crop (`headmodel.csf_expansion`) dilates with one moving maximum per axis instead of a 3D convolution with a solid cube, with the same result: on a head-sized 0.5 mm grid (280 × 340 × 300 voxels) at the default 40 mm it takes under 1 s instead of about 100 s
+- Head models: the rubber-wrap skull fill builds its balloon mask only where it can change the result, with the same output: for a layered head on the same grid it takes about 20 s instead of about 6 min. Known issue: in v0.6.1 and v0.6.2 the fill finds no brain or skin layer, so it only closes one-voxel gaps along z in the skull. The next release fixes this, which changes head models
 
 ---
 
