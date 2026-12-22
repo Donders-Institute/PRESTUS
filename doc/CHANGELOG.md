@@ -6,6 +6,8 @@ Notable changes to this project are documented here.
 
 ## v0.7.0 (unreleased)
 
+Release candidates for testing: `v0.7.0-rc1` (22 Dec 2026).
+
 PRESTUS v0.7 adds the PRESTUS Nexus as the interface to configure, check, and run simulations, a shipped library of calibrated transducers with ISPPA targeting by default, and new placement modes (MNI, TUS_entry, PlanTUS 2.0, batch Localite ingestion). BabelBrain and jwave join k-Wave as acoustic backends. Reports gain a ready-to-use Methods section and an ITRUSST reporting overview, and uncertainty runs bound acoustic and thermal results with tissue-property variants aligned with the ITRUSST Acoustic Properties Group. Many fixes change results of v0.6.x runs: check the [rerun guide](#rerun-guide).
 
 #### Upgrade notes
