@@ -492,10 +492,14 @@ class RunPage(QWidget):
 
     @staticmethod
     def _rebased(value: str, folder: Path, dest: Path) -> str | None:
-        """value with `folder` (as written or resolved) replaced by `dest`; None if not under it."""
+        """value with `folder` (as written or resolved) replaced by `dest`; None if not under it.
+        Either slash separates, and Windows paths compare without regard to case, as in
+        remote.map_value."""
+        slashed = value.replace("\\", "/")              # same length: indices carry over
         for prefix in dict.fromkeys((str(folder), str(folder.resolve()))):
-            if value == prefix or value.startswith(prefix.rstrip("/") + "/"):
-                return str(dest) + value[len(prefix.rstrip("/")):]
+            p = prefix.replace("\\", "/").rstrip("/")
+            if rmt._under(slashed, p, rmt._windows_style(slashed) or rmt._windows_style(p)):
+                return str(dest) + value[len(p):]
         return None
 
     def _cluster_home_action(self, r: rmt.RemoteHost, models, plans) -> tuple[str, tuple[str, str] | None] | None:

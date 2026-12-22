@@ -100,6 +100,37 @@ def study(schema, prestus_root, tmp_path):
     return page, folder, home
 
 
+@pytest.mark.parametrize("value, expected", [
+    ("C:\\Users\\me\\demo\\prestus_sim", "D:\\home\\prestus_sim"),     # Windows: backslashes
+    ("c:/users/ME/demo/prestus_sim", "D:\\home/prestus_sim"),          # forward slashes, other case
+    ("C:\\Users\\me\\demo", "D:\\home"),                               # the folder itself
+    ("C:\\Users\\me\\demo2\\x", None),                                 # negative: a sibling folder
+    ("/data/demo/prestus_sim", None),                                  # negative: elsewhere
+])
+def test_rebased_reads_windows_paths(value, expected):
+    """Runs on every OS, so the Windows path handling is tested without a Windows runner
+    (a stand-in folder: on POSIX, Path.resolve() would prefix the working folder)."""
+    pytest.importorskip("PyQt6")
+    from prestus_nexus.ui.run_page import RunPage
+
+    class WinFolder:
+        def __str__(self):
+            return "C:\\Users\\me\\demo"
+
+        def resolve(self):
+            return self
+
+    assert RunPage._rebased(value, WinFolder(), "D:\\home") == expected
+
+
+def test_rebased_posix():
+    pytest.importorskip("PyQt6")
+    from prestus_nexus.ui.run_page import RunPage
+    f = Path("/tmp/x/demo")
+    assert RunPage._rebased("/tmp/x/demo/prestus_sim", f, Path("/h")) == "/h/prestus_sim"
+    assert RunPage._rebased("/tmp/x/demo2", f, Path("/h")) is None
+
+
 def _mount_home(monkeypatch, home):
     monkeypatch.setattr(rmt, "mounted_shares", lambda max_age=10.0: [(str(home), "/home/grp/me")])
 
@@ -133,6 +164,8 @@ def test_save_to_cluster_home_moves_the_study_and_submits_from_there(study, monk
     from PyQt6.QtWidgets import QMessageBox
     page, folder, home = study
     if local_only == "none":
+        if sys.platform == "win32":
+            pytest.skip("a POSIX case: classify_value blocks every drive-letter path")
         monkeypatch.setattr(rmt, "LOCAL_ONLY", ())
         r = rmt.RemoteHost("me@login", path_map=[(str(home), "/home/grp/me")])
         kinds = {k: rmt.classify_value(r, k, page.model.get(k))[0] for k in ("path.sim", "path.anat")}
