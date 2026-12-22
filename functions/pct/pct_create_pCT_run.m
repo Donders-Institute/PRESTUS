@@ -115,10 +115,9 @@ end
     modules_to_load = {};
     if isfield(parameters, 'startup') && isfield(parameters.startup, 'modules_to_load') ...
             && ~isempty(parameters.startup.modules_to_load)
-        modules_to_load = parameters.startup.modules_to_load;
-        if ischar(modules_to_load)
-            modules_to_load = {modules_to_load};
-        end
+        % cellstr: yaml.loadFile returns a list as a string array, which made
+        % module_prefix and the local command string arrays
+        modules_to_load = cellstr(parameters.startup.modules_to_load);
     end
     % Inline form used for local bash -c execution
     if ~isempty(modules_to_load)
@@ -134,7 +133,9 @@ end
         for field = {'fsl_bin_path', 'ants_bin_path', 'simnibs_bin_path'}
             f = field{1};
             if isfield(parameters.startup, f) && ~isempty(parameters.startup.(f))
-                extra_paths{end+1} = parameters.startup.(f); %#ok<AGROW>
+                % char: yaml.loadFile returns string scalars, and strjoin
+                % rejects a cell of strings (MATLAB:strjoin:InvalidCellType)
+                extra_paths{end+1} = char(parameters.startup.(f)); %#ok<AGROW>
             end
         end
     end

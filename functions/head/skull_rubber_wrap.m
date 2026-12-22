@@ -54,36 +54,8 @@ function [SKULL_BALLON] = skull_rubber_wrap(parameters, BW, medium_masks, segmen
         wrapRadius = 10; % skull rubber wrap radius [grid voxels];
     end
 
-    r_int = ceil(wrapRadius);
-    [kx,ky,kz] = ndgrid(-r_int:r_int, -r_int:r_int, -r_int:r_int);
-    se = (kx.^2 + ky.^2 + kz.^2) <= wrapRadius^2;
-
-    % "Shrink-wrap" / morphological hull:
-    % Bridge concavities that are smaller than wrapRadius (-> rubber won't go in).
-    BWwrap = convn(logical(BW1), se, 'same') > 0;           % dilate
-    BWwrap = convn(BWwrap, se, 'same') == nnz(se);           % erode  → imclose
-
-    % Ensure that the wrap is a continuous, filled region
-    BWwrap = imfill_holes_3d(BWwrap);
-
-    % Optional: remove any stray bits and keep largest component again
-    CCw = bwconncomp_3d(BWwrap, 26);
-    sizesw = cellfun(@numel, CCw.PixelIdxList);
-    [~, iw] = max(sizesw);
-    BWwrap2 = false(sz);
-    BWwrap2(CCw.PixelIdxList{iw}) = true;
-
-    % Choose balloon mask, ensure logical / uint8
-    BW = uint8(BWwrap2); clear BWwrap2;
-
-    % [debug] save balloon wrap mask
-    if parameters.simulation.debug == 1
-
-        outNii = fullfile(parameters.io.dir_debug_preproc,...
-            sprintf('balloon_mask%s.nii', parameters.io.output_affix));
-
-        niftiwrite(BW, outNii, 'Compressed', true);
-    end
+    % The balloon (wrap) mask is built further down, only where it can change
+    % the result (RUBBER_WRAP_BALLOON).
 
     %% Manage layered head tissues
 
@@ -92,8 +64,8 @@ function [SKULL_BALLON] = skull_rubber_wrap(parameters, BW, medium_masks, segmen
 
     T = medium_masks;
 
-    if ~isequal(size(BW), size(T))
-        error("Size mismatch: balloon %s vs tissues %s", mat2str(size(BW)), mat2str(size(T)));
+    if ~isequal(sz, size(T))
+        error("Size mismatch: balloon %s vs tissues %s", mat2str(sz), mat2str(size(T)));
     end
 
     tissues_available = fieldnames(parameters.layers);
@@ -124,8 +96,18 @@ function [SKULL_BALLON] = skull_rubber_wrap(parameters, BW, medium_masks, segmen
     GM_touch_region   = convn(logical(BRAIN), se, 'same') > 0;
     SKIN_touch_region = convn(logical(SKIN),  se, 'same') > 0;
 
-    % Keep balloon voxels that touch BOTH
-    B_touch_both =  BW & GM_touch_region & SKIN_touch_region;
+    % Keep balloon voxels that touch BOTH. The balloon is costly (a closing with
+    % a wrapRadius sphere, a flood fill, and a component search, several minutes
+    % on a 0.5 mm grid) and only enters here, so it is built only when some voxel
+    % touches both. In v0.6.1 the tissue checks above leave BRAIN and SKIN empty
+    % for any layered head, so this is skipped and the result is unchanged.
+    touch_both = GM_touch_region & SKIN_touch_region;
+    if any(touch_both(:)) || parameters.simulation.debug == 1
+        BW = rubber_wrap_balloon(parameters, BW1, wrapRadius, sz);
+        B_touch_both = BW & touch_both;
+    else
+        B_touch_both = false(sz);
+    end
 
     % Remove overlap with BRAIN from the remaining mask
     B_out = B_touch_both & ~BRAIN;
@@ -206,4 +188,40 @@ function [SKULL_BALLON] = skull_rubber_wrap(parameters, BW, medium_masks, segmen
         skull_rubber_wrap_visualize(parameters, SKULL, ZADDED, BALLOON);
     end
 
+end
+
+function BW = rubber_wrap_balloon(parameters, BW1, wrapRadius, sz)
+% RUBBER_WRAP_BALLOON  Balloon mask: closing of the skull with a wrapRadius sphere,
+% holes filled, largest component (uint8). Unchanged from v0.6.1.
+
+    r_int = ceil(wrapRadius);
+    [kx,ky,kz] = ndgrid(-r_int:r_int, -r_int:r_int, -r_int:r_int);
+    se = (kx.^2 + ky.^2 + kz.^2) <= wrapRadius^2;
+
+    % "Shrink-wrap" / morphological hull:
+    % Bridge concavities that are smaller than wrapRadius (-> rubber won't go in).
+    BWwrap = convn(logical(BW1), se, 'same') > 0;           % dilate
+    BWwrap = convn(BWwrap, se, 'same') == nnz(se);           % erode  → imclose
+
+    % Ensure that the wrap is a continuous, filled region
+    BWwrap = imfill_holes_3d(BWwrap);
+
+    % Optional: remove any stray bits and keep largest component again
+    CCw = bwconncomp_3d(BWwrap, 26);
+    sizesw = cellfun(@numel, CCw.PixelIdxList);
+    [~, iw] = max(sizesw);
+    BWwrap2 = false(sz);
+    BWwrap2(CCw.PixelIdxList{iw}) = true;
+
+    % Choose balloon mask, ensure logical / uint8
+    BW = uint8(BWwrap2); clear BWwrap2;
+
+    % [debug] save balloon wrap mask
+    if parameters.simulation.debug == 1
+
+        outNii = fullfile(parameters.io.dir_debug_preproc,...
+            sprintf('balloon_mask%s.nii', parameters.io.output_affix));
+
+        niftiwrite(BW, outNii, 'Compressed', true);
+    end
 end
