@@ -312,6 +312,43 @@ classdef (SharedTestFixtures = {prestus_paths}, TestTags = {'unit'}) test_report
             tc.verifyFalse(contains(txt, 'Free-water I<sub>sppa</sub> of the results'));
         end
 
+        function test_methods_cites_uncertainty_bounds(tc)
+            % Every uncertainty variant's Methods text names its variant and the
+            % data set of the bounds (version, DOI from the bound map), and the
+            % reference list carries the data set and the paper; PRESTUS and the
+            % data set share author and year, so both are lettered.
+            src = uncertainty_bounds_source();
+            for v = uncertainty_variants()
+                p = local_make_subject_params(tc.tmp);
+                p.uncertainty.variant = v.name;
+                p.uncertainty.bounds_edited = false;
+                txt = fileread(generate_simulation_report(p));
+                methods = local_methods_text(txt);
+                tc.verifyTrue(contains(methods, 'Uncertainty analysis.'), v.name);
+                tc.verifyTrue(contains(methods, src.name), [v.name ': data set version']);
+                tc.verifyTrue(contains(methods, src.url), [v.name ': data set DOI']);
+                tc.verifyTrue(contains(methods, 'Kosciessa et al., 2026a'), [v.name ': PRESTUS lettered']);
+                tc.verifyTrue(contains(methods, 'Kosciessa et al., 2026b'), [v.name ': data set lettered']);
+                if ~strcmp(v.name, 'default')
+                    tc.verifyTrue(contains(methods, ['the ' v.label ' variant']), [v.name ': label']);
+                end
+                tc.verifyTrue(contains(txt, src.dataset_html), [v.name ': data set reference']);
+                tc.verifyTrue(contains(txt, src.paper_html), [v.name ': paper reference']);
+                tc.verifyFalse(contains(methods, 'no longer brackets'), [v.name ': not edited']);
+            end
+            % edited bounds are stated
+            p = local_make_subject_params(tc.tmp);
+            p.uncertainty.variant = 'trans_low'; p.uncertainty.bounds_edited = true;
+            tc.verifyTrue(contains(local_methods_text(fileread(generate_simulation_report(p))), ...
+                'no longer brackets the ITRUSST bounds'));
+            % Negative control: an ordinary run cites neither, and PRESTUS is not lettered
+            p = local_make_subject_params(tc.tmp);
+            txt = fileread(generate_simulation_report(p));
+            tc.verifyFalse(contains(txt, 'Uncertainty analysis.'));
+            tc.verifyFalse(contains(txt, src.doi));
+            tc.verifyTrue(contains(local_methods_text(txt), 'Kosciessa et al., 2026)'));
+        end
+
         function test_methods_text_is_manuscript_ready(tc)
             p = local_make_subject_params(tc.tmp);
             txt = fileread(generate_simulation_report(p));
@@ -663,4 +700,12 @@ function bars = local_left_bars(css)
             end
         end
     end
+end
+
+function methods = local_methods_text(txt)
+% The Methods text block of a report (from its container to the references).
+    i0 = strfind(txt, 'id="methods-text"');
+    i1 = strfind(txt, 'id="methods-refs"');
+    assert(~isempty(i0) && ~isempty(i1), 'Methods block missing');
+    methods = txt(i0(1):i1(1));
 end

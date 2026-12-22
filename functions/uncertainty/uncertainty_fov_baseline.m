@@ -13,7 +13,7 @@ function t0 = uncertainty_fov_baseline(name, temp_0)
 %   t0     - temp_0.<tissue> for a column ending in a tissue that temp_0 lists;
 %            the scalar temp_0; else 37
 %
-% See also: UNCERTAINTY_FOV_MISMATCH, UNCERTAINTY_FOV_RESCALE
+% See also: UNCERTAINTY_FOV_MISMATCH, UNCERTAINTY_FOV_METRIC_KIND
 
 t0 = 37;
 if isnumeric(temp_0) && isscalar(temp_0) && isfinite(temp_0)

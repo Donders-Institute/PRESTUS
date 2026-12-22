@@ -1256,15 +1256,20 @@ function html = build_methods_boilerplate(parameters, is_layered, csv_table)
     end
 
     % ------------------------------------------------------------------ %
+    %  Uncertainty variant: which bounds this run took, and their data set
+    % ------------------------------------------------------------------ %
+    [para_unc, unc_src, prestus_tag] = build_uncertainty_sentence(parameters);
+
+    % ------------------------------------------------------------------ %
     %  0. Software (leads the block so the tool and version are cited)
     % ------------------------------------------------------------------ %
     prestus_ver_txt = iff(~isempty(prestus_ver), [html_utils.escape(prestus_ver) ' '], '');
     para0 = sprintf([...
         '%s Acoustic%s simulations were set up and run with PRESTUS %s'          ...
         '(PREprocessing &amp; Simulations for Transcranial Ultrasound Stimulation; ' ...
-        'Kosciessa et al., 2026), an open-source MATLAB toolbox for '             ...
+        '%s), an open-source MATLAB toolbox for '                                 ...
         'imaging-informed transcranial ultrasound simulation.'],                  ...
-        b('Simulation software.'), iff(run_thermal, ' and thermal', ''), prestus_ver_txt);
+        b('Simulation software.'), iff(run_thermal, ' and thermal', ''), prestus_ver_txt, prestus_tag);
 
     % ------------------------------------------------------------------ %
     %  6. Simulated exposure values (same CSV columns as the dashboard)
@@ -1301,6 +1306,9 @@ function html = build_methods_boilerplate(parameters, is_layered, csv_table)
     %  Assemble single text block
     % ------------------------------------------------------------------ %
     paras = {para0, para1, para2, para3, para4};
+    if ~isempty(para_unc)
+        paras{end+1} = [b('Uncertainty analysis.') ' ' para_unc];
+    end
     if run_thermal
         paras{end+1} = para5;
     end
@@ -1331,6 +1339,7 @@ function html = build_methods_boilerplate(parameters, is_layered, csv_table)
         'use_babelbrain_thermal',  use_babelbrain_thermal,  ...
         'use_pct',                 use_pct,                 ...
         'save_mni',                save_mni);
+    ref_flags.uncertainty = unc_src;   % [] unless this run is an uncertainty variant
     refs_html = build_references_block(ref_flags);
 
     if ~isempty(prestus_ver)
@@ -1365,6 +1374,12 @@ function html = build_references_block(f)
         ['Kosciessa, J. Q., Chetverikov, A., Cornelissen, M., van der Zee, K., Carpino, E., Wimmers, M., Adelh&ouml;fer, N., Meijer, S., &amp; Verhagen, L. (2026). PRESTUS. ' ...
         '<em>Zenodo</em>. ' ...
         '<a href="https://doi.org/10.5281/zenodo.15095860" target="_blank" rel="noopener">https://doi.org/10.5281/zenodo.15095860</a>']);
+
+    % Uncertainty variant: the data set of the bounds and the paper deriving the variants
+    if isfield(f, 'uncertainty') && ~isempty(f.uncertainty)
+        refs{end+1} = ref(f.uncertainty.dataset_short, f.uncertainty.dataset_html);
+        refs{end+1} = ref(f.uncertainty.paper_short, f.uncertainty.paper_html);
+    end
 
     % --- Acoustic solver ---
     if f.use_babelbrain_acoustic
@@ -1457,6 +1472,53 @@ function html = build_references_block(f)
             '<summary class="boilerplate-refs-toggle">References</summary>' ...
             '<ol class="boilerplate-ref-list">' items_html '</ol>' ...
             '</details>'];
+end
+
+function [txt, src, prestus_tag] = build_uncertainty_sentence(parameters)
+% Methods sentence of an uncertainty variant run (parameters.uncertainty.variant,
+% set by UNCERTAINTY_PIPELINE), the bounds' data set (UNCERTAINTY_BOUNDS_SOURCE)
+% for the reference list, and PRESTUS's in-text citation, lettered 2026a when
+% the data set has the same author and year. Empty txt and src otherwise.
+    txt = ''; src = []; prestus_tag = 'Kosciessa et al., 2026';
+    if ~isfield(parameters, 'uncertainty') || ~isfield(parameters.uncertainty, 'variant') || ...
+            isempty(parameters.uncertainty.variant)
+        return
+    end
+    name = char(parameters.uncertainty.variant);
+    variants = uncertainty_variants();
+    v = variants(strcmp({variants.name}, name));
+    if isempty(v)
+        return
+    end
+    src = uncertainty_bounds_source();
+    data_tag = src.dataset_short;
+    if strcmp(data_tag, prestus_tag)
+        prestus_tag = [prestus_tag 'a'];
+        data_tag    = [data_tag 'b'];
+    end
+    esc = @html_utils.escape;
+    source_txt = sprintf('%s (%s; %s)', esc(src.name), esc(data_tag), src.url);
+    if strcmp(name, 'default')
+        txt = sprintf(['This simulation is the default variant of an uncertainty analysis that repeated ' ...
+            'it with four media at the ITRUSST tissue-property bounds (%s), taken from %s.'], ...
+            esc(src.paper_short), source_txt);
+        return
+    end
+    switch name
+        case 'temp_high',  goal = 'per brain and skull property, the lower or upper bound that maximises brain heating';
+        case 'temp_low',   goal = 'per brain and skull property, the lower or upper bound that minimises brain heating';
+        case 'trans_high', goal = 'per acoustic property, the lower or upper bound that maximises brain intensity';
+        otherwise,         goal = 'per acoustic property, the lower or upper bound that minimises brain intensity';
+    end
+    txt = sprintf(['This simulation is the %s variant of an uncertainty analysis: its medium took, %s, ' ...
+        'following the ITRUSST tissue-property bounds (%s), with values from %s. Attenuation and ' ...
+        'absorption bounds at 500&#8201;kHz were converted to coefficients at 1&#8201;MHz assuming a ' ...
+        'linear frequency dependence (y&#8201;=&#8201;1), and the skull bound was applied to all skull ' ...
+        'compartments.'], esc(v.label), goal, esc(src.paper_short), source_txt);
+    if isfield(parameters.uncertainty, 'bounds_edited') && logical(parameters.uncertainty.bounds_edited)
+        txt = [txt ' Some bound values were edited for this run (simulation.uncertainty_overrides), so ' ...
+            'it no longer brackets the ITRUSST bounds.'];
+    end
 end
 
 function s = ref(tag, text_html)

@@ -28,10 +28,10 @@ function jobs = uncertainty_pipeline(parameters, options)
 % default variant runs on the whole grid (grid.acoustic_fov_* cleared) and the
 % four bound variants in the partial acoustic FOV (grid.acoustic_fov_* as
 % configured, else 'auto'). One more run repeats the default medium in that FOV
-% (affix <base>_desc-defaultfov). The report takes the whole-grid / partial-FOV
-% factor of each metric from the two default runs and applies it to the bound
-% variants (UNCERTAINTY_FOV_MISMATCH, UNCERTAINTY_FOV_RESCALE); their CSVs keep
-% the partial-FOV values. Not available in nested mode or with sequential runs.
+% (affix <base>_desc-defaultfov). The report compares the two default runs per
+% metric and shows the bound variants, as simulated, only for metrics within
+% 5 % of the whole grid; the others get no bounds (UNCERTAINTY_FOV_MISMATCH).
+% Not available in nested mode or with sequential runs.
 %
 % Variant definitions (ITRUSST tissue-property bounds, config/uncertainty/):
 %   Default      PRESTUS default medium properties; with pct.enabled, the
@@ -268,6 +268,7 @@ for v = 1:n_var
     p_variants{v} = make_sim_params(parameters, options.affixes.(variants(v).name), options.base_affix, ...
                         variant_medium_layer(variants(v).name, options), ...
                         variants(v).heating, ow);
+    p_variants{v} = mark_variant(p_variants{v}, variants(v).name, parameters);
     if fov_partial
         if strcmp(variants(v).name, 'default')
             p_variants{v} = set_acoustic_fov(p_variants{v}, 'full');
@@ -285,12 +286,14 @@ if fov_partial
         fov_affix = [options.affixes.default '_desc-defaultfov'];
     end
     p_fovref = set_acoustic_fov(make_sim_params(parameters, fov_affix, options.base_affix, [], true, ow), 'partial');
+    p_fovref = mark_variant(p_fovref, 'default', parameters);
     fprintf(['Partial-FOV mode: default on the whole grid; bound variants and a repeat of the ' ...
              'default medium (%s) in the partial acoustic FOV.\n\n'], fov_affix);
     warning('uncertainty_pipeline:fovExperimental', ...
-        ['simulation.uncertainty_fov = ''partial'' is experimental: the rescaling of the bound ' ...
-         'variants to the whole grid is not yet validated. Confirm a final safety assessment ' ...
-         'with all variants on the whole grid.']);
+        ['simulation.uncertainty_fov = ''partial'' is experimental: the report shows bounds only ' ...
+         'for metrics the partial FOV estimates within 5 %% of the whole grid, a criterion ' ...
+         'validated on one head at two placements. Confirm a final safety assessment with all ' ...
+         'variants on the whole grid.']);
 end
 n_sim        = n_var + double(fov_partial);   % simulation stages
 report_stage = n_sim + 2;
@@ -326,8 +329,8 @@ end
 
 p_report       = make_report_params(parameters, options.affixes, log_files, ow, options);
 if fov_partial
-    % The report rescales the bound variants with the default medium's
-    % whole-grid / partial-FOV factors (GENERATE_UNCERTAINTY_REPORT).
+    % The report shows bounds only for the metrics the default medium's two
+    % runs agree on within 5 % (GENERATE_UNCERTAINTY_REPORT).
     p_report.uncertainty.fov_reference_affix = fov_affix;
 end
 
@@ -635,6 +638,7 @@ function seq_run_params = run_sequential_matlab(base_parameters, options, run_in
             med_lyr     = variant_medium_layer(vname, options);
 
             p_v = make_sim_params(seq_p_base, cur_affix, options.base_affix, med_lyr, variants(vi).heating, ow);
+            p_v = mark_variant(p_v, vname, seq_p_base);
             if variants(vi).heating
                 p_v = wire_thermal_handoff(p_v, nii_dir, prior_affix, subject_id, medium);
             end
@@ -712,6 +716,7 @@ function [all_ids, prior_job_id_report] = submit_sequential_hpc( ...
             med_lyr     = variant_medium_layer(vname, options);
 
             p_v = make_sim_params(seq_p_base, cur_affix, options.base_affix, med_lyr, variants(vi).heating, ow);
+            p_v = mark_variant(p_v, vname, seq_p_base);
             if variants(vi).heating
                 p_v = wire_thermal_handoff(p_v, nii_dir, prior_affixes.(vname), subject_id, medium);
             end
@@ -1082,6 +1087,20 @@ function p = make_stage1_params(base, ow, base_affix)
     p.io.save_thermal_matrices         = 0;   % no thermal sim in stage 1
     p.simulation.interactive           = 0;
     p                                  = strip_gpu_requirements(p);
+end
+
+function p = mark_variant(p, name, base)
+% Tell the variant's own report which uncertainty variant it is (Methods text
+% of GENERATE_SIMULATION_REPORT) and whether simulation.uncertainty_overrides
+% edited its bounds.
+    p.uncertainty.variant = name;
+    edited = false;
+    if ~strcmp(name, 'default') && isfield(base, 'simulation') && ...
+            isfield(base.simulation, 'uncertainty_overrides') && isstruct(base.simulation.uncertainty_overrides)
+        ov = base.simulation.uncertainty_overrides;
+        edited = isfield(ov, name) && isstruct(ov.(name)) && ~isempty(fieldnames(ov.(name)));
+    end
+    p.uncertainty.bounds_edited = edited;
 end
 
 function p = make_sim_params(base, affix, preproc_affix, medium_layer, heating, ow)

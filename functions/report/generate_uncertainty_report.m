@@ -18,9 +18,11 @@ function report_path = generate_uncertainty_report(parameters, affixes)
 %                affix, e.g. '_desc-isppa030') is appended to the report file name;
 %                with parameters.uncertainty.fov_reference_affix (the default
 %                medium's partial-FOV repeat, simulation.uncertainty_fov =
-%                'partial') the bound variants' metrics are rescaled to the
-%                whole grid (UNCERTAINTY_FOV_MISMATCH) and the factors written
-%                to sub-NNN_<medium>_desc-uncertainty_fovmismatch<affix>.csv
+%                'partial') the bound variants are reported as simulated for
+%                the metrics a partial FOV estimates reliably, and without
+%                bounds for the others (UNCERTAINTY_FOV_MISMATCH); the
+%                comparison is written to
+%                sub-NNN_<medium>_desc-uncertainty_fovmismatch<affix>.csv
 %   affixes    - struct with one field per variant name (default: each
 %                variant's descriptor, e.g. .temp_high = '_desc-temphigh')
 %
@@ -76,13 +78,14 @@ try
             'No output tables found in %s — report will be empty.', output_dir);
     end
 
-    %% Partial-FOV mode: rescale the bound variants to the whole grid
-    % (simulation.uncertainty_fov = 'partial'; UNCERTAINTY_PIPELINE)
-    fov = struct('active', false);
+    %% Partial-FOV mode: bounds only for the metrics a partial FOV estimates
+    % reliably (simulation.uncertainty_fov = 'partial'; UNCERTAINTY_PIPELINE)
+    fov = struct('active', false, 'unreliable', {{}});
     if isfield(parameters, 'uncertainty') && isfield(parameters.uncertainty, 'fov_reference_affix') && ...
             ~isempty(parameters.uncertainty.fov_reference_affix)
-        [tables, fov] = rescale_fov_variants(tables, variants, parameters, output_dir, affixes.default);
+        [tables, fov] = assess_fov_variants(tables, variants, parameters, output_dir, affixes.default);
     end
+    [variants.fov_unreliable] = deal(fov.unreliable);
 
     %% Load heating timeseries from .mat files (if available)
     % Only load the fields needed for the SVG timeseries plot to limit memory use.
@@ -156,13 +159,13 @@ try
         html_parts{end+1} = html_utils.section_error('Other exposure metrics', ME);
     end
 
-    % Partial-FOV rescaling of the bound variants
+    % Partial-FOV bound variants: which metrics have bounds
     if fov.active
         try
-            html_parts{end+1} = html_utils.collapsible('Partial-FOV Rescaling', ...
+            html_parts{end+1} = html_utils.collapsible('Partial-FOV Bounds', ...
                 build_fov_section(fov, variants), true, 'fov');
         catch ME
-            html_parts{end+1} = html_utils.section_error('Partial-FOV Rescaling', ME);
+            html_parts{end+1} = html_utils.section_error('Partial-FOV Bounds', ME);
         end
     end
 
@@ -206,6 +209,14 @@ try
             true, 'images');
     catch ME
         html_parts{end+1} = html_utils.section_error('Additional Maps', ME);
+    end
+
+    % Methods text and references (data set of the bounds)
+    try
+        html_parts{end+1} = html_utils.collapsible('Methods', ...
+            build_unc_methods(parameters, variants, fov), false, 'methods');
+    catch ME
+        html_parts{end+1} = html_utils.section_error('Methods', ME);
     end
 
     % Timing summary
@@ -275,22 +286,33 @@ function affixes = default_affixes()
     end
 end
 
-function [tables, fov] = rescale_fov_variants(tables, variants, parameters, output_dir, default_affix)
+function [tables, fov] = assess_fov_variants(tables, variants, parameters, output_dir, default_affix)
 % Partial-FOV mode: the bound variants ran in the partial acoustic FOV, the
-% default on the whole grid. Take each metric's whole-grid / partial-FOV factor
-% from the default medium's two runs and apply it to the bound variants'
-% tables. Writes the factors and the bound variants' values before and after
-% rescaling to sub-NNN_<medium>_desc-uncertainty_fovmismatch<affix>.csv.
-    fov = struct('active', true, 'ok', false, 'mismatch', [], 'csv', '', ...
+% default on the whole grid. The default medium's two runs tell, per metric,
+% whether a partial FOV estimates it reliably (UNCERTAINTY_FOV_MISMATCH). The
+% bound variants keep their simulated values for reliable metrics; for the
+% others their values are removed (NaN), so no table, card, or verdict shows
+% a bound for them, and fov.unreliable lists them. Writes the comparison and
+% the bound variants' simulated values to
+% sub-NNN_<medium>_desc-uncertainty_fovmismatch<affix>.csv.
+    fov = struct('active', true, 'ok', false, 'mismatch', [], 'csv', '', 'unreliable', {{}}, ...
                  'reference_affix', parameters.uncertainty.fov_reference_affix, 'message', '');
     subject_id = parameters.subject_id;
-    medium     = parameters.simulation.medium;
+    medium     = char(parameters.simulation.medium);
     ref_csv = fullfile(output_dir, sprintf('sub-%03d_%s%s.csv', subject_id, medium, fov.reference_affix));
     i_def   = find(strcmp({variants.name}, 'default'));
     if ~isfile(ref_csv) || isempty(tables{i_def})
         fov.message = sprintf(['The default medium''s whole-grid or partial-FOV table is missing ' ...
-            '(%s): the bound variants are shown unscaled, as simulated in the partial FOV.'], ref_csv);
+            '(%s): no metric could be checked, so the report shows no bounds.'], ref_csv);
         warn('generate_uncertainty_report:fovReference', '%s', fov.message);
+        names = {};
+        for v = 1:numel(tables)
+            if v ~= i_def && ~isempty(tables{v})
+                names = union(names, tables{v}.Properties.VariableNames);
+            end
+        end
+        fov.unreliable = reshape(names, 1, []);
+        tables = drop_bound_values(tables, i_def, fov.unreliable);
         return
     end
     temp_0 = 37;
@@ -304,11 +326,19 @@ function [tables, fov] = rescale_fov_variants(tables, variants, parameters, outp
         if v == i_def || isempty(tables{v})
             continue
         end
-        raw       = metric_values(tables(v), mismatch.metric);
-        tables{v} = uncertainty_fov_rescale(tables{v}, mismatch);
-        out.([variants(v).name '_fov'])    = raw(:);
-        out.([variants(v).name '_scaled']) = reshape(metric_values(tables(v), mismatch.metric), [], 1);
+        out.(variants(v).name) = reshape(metric_values(tables(v), mismatch.metric), [], 1);
     end
+    fov.unreliable = mismatch.metric(~mismatch.reliable)';
+    % Bound-variant columns the comparison cannot check (absent from a default table)
+    for v = 1:numel(tables)
+        if v ~= i_def && ~isempty(tables{v})
+            extra = setdiff(tables{v}.Properties.VariableNames, mismatch.metric);
+            extra = extra(cellfun(@(n) isnumeric(tables{v}.(n)), extra));
+            fov.unreliable = union(fov.unreliable, extra, 'stable');
+        end
+    end
+    fov.unreliable = reshape(fov.unreliable, 1, []);   % a row: FOR loops over its columns
+    tables = drop_bound_values(tables, i_def, fov.unreliable);
     fov.mismatch = out;
     fov.ok       = true;
     fov.csv      = fullfile(output_dir, sprintf('sub-%03d_%s_desc-uncertainty_fovmismatch%s.csv', ...
@@ -320,8 +350,28 @@ function [tables, fov] = rescale_fov_variants(tables, variants, parameters, outp
     end
 end
 
+function tables = drop_bound_values(tables, i_def, names)
+% NaN for the listed numeric metrics in every table but the default's.
+    for v = 1:numel(tables)
+        if v == i_def || isempty(tables{v})
+            continue
+        end
+        for n = reshape(intersect(names, tables{v}.Properties.VariableNames), 1, [])
+            if isnumeric(tables{v}.(n{1}))
+                tables{v}.(n{1}) = NaN(size(tables{v}.(n{1})));
+            end
+        end
+    end
+end
+
+function tf = fov_unreliable(variants, name)
+% True when a partial FOV cannot estimate this metric's bounds (ASSESS_FOV_VARIANTS).
+    tf = isfield(variants, 'fov_unreliable') && ~isempty(variants) && ...
+        any(strcmp(name, variants(1).fov_unreliable));
+end
+
 function html = build_fov_section(fov, variants)
-% Explains the rescaling and lists each rescaled metric's factor.
+% Explains the reliability criterion and lists each metric's default-medium difference.
     bound_labels = strjoin({variants(~strcmp({variants.name}, 'default')).label}, ', ');
     html = sprintf(['<p>The default variant ran on the whole grid; %s ran in the partial acoustic ' ...
         'FOV. The default medium was repeated in that FOV (affix <code>%s</code>).</p>'], ...
@@ -330,40 +380,44 @@ function html = build_fov_section(fov, variants)
         html = [html sprintf('<p style="color:#b91c1c;font-weight:600;">%s</p>', html_utils.escape(fov.message))];
         return
     end
-    html = [html '<p>Each metric''s factor (whole grid / partial FOV, default medium) is applied to the ' ...
-        'bound variants in every table and card of this report. Intensity, pressure, MI, temperature ' ...
-        'rise, and CEM43 are multiplied by it; absolute temperatures have their rise above the baseline ' ...
-        'multiplied. CEM43 is exponential in temperature, so its factor is a first-order correction. ' ...
-        'Focal position and size, volumes, and the temperature and CEM43 time courses are not rescaled. ' ...
-        'The factor comes from the default medium and is assumed to hold at the bounds.</p>'];
+    html = [html '<p>An intensity, pressure, MI, temperature, thermal-dose, or TIC metric whose ' ...
+        'default-medium value in the partial FOV lies within 5&#8201;% of the whole-grid value is estimated ' ...
+        'reliably: its bounds are shown as simulated, without correction. Above 5&#8201;%, or when the ' ...
+        'difference cannot be computed, a partial FOV cannot estimate the metric reliably, and the report ' ...
+        'shows no bounds for it (<em>not reliable in the partial FOV</em>). Focus geometry (position, ' ...
+        'distance, size, and volume) never gets bounds: a bound that moves or splits the focus can make ' ...
+        'the partial FOV find another peak even when the default medium agrees. Absolute temperatures are ' ...
+        'compared by their rise above baseline. In a whole-grid validation (one head, two placements), ' ...
+        'every metric meeting this criterion was within 3.8&#8201;% of the whole grid in all four bound ' ...
+        'variants. Metrics that typically fail it are means over a tissue (the FOV cuts the tissue) and ' ...
+        'target and air-cavity metrics. To obtain bounds for them, run the variants on the whole grid ' ...
+        '(<code>simulation.uncertainty_fov: config</code>).</p>'];
     m = fov.mismatch;
-    show = ~strcmp(m.kind, 'none') & isfinite(m.full) & isfinite(m.fov);
+    show = (isfinite(m.full) | isfinite(m.fov)) & ~ismember(m.metric, {'subject_id', 'freq_Hz'});
     html = [html '<div class="table-wrapper"><table class="data-table"><thead><tr><th>Metric</th>' ...
-        '<th>Default, whole grid</th><th>Default, partial FOV</th><th>Difference</th><th>Factor</th>' ...
+        '<th>Default, whole grid</th><th>Default, partial FOV</th><th>Difference</th><th>Bounds</th>' ...
         '</tr></thead><tbody>'];
     for r = find(show)'
-        if isfinite(m.factor(r))
-            f = sprintf('%.4g', m.factor(r));
-        else
-            f = 'not rescaled';
-        end
         if isfinite(m.diff_pct(r))
             d = sprintf('%+.2f %%', m.diff_pct(r));
+            if strcmp(m.kind{r}, 'rise'); d = [d ' (rise)']; end
         else
             d = 'N/A';
         end
+        if m.reliable(r)
+            b = 'shown as simulated';
+        elseif strcmp(m.kind{r}, 'geometry')
+            b = '<strong>not reliable in the partial FOV</strong> (geometry)';
+        else
+            b = '<strong>not reliable in the partial FOV</strong>';
+        end
         html = [html sprintf('<tr><td><strong>%s</strong></td><td>%.4g</td><td>%.4g</td><td>%s</td><td>%s</td></tr>', ...
-            html_utils.escape(m.metric{r}), m.full(r), m.fov(r), d, f)]; %#ok<AGROW>
+            html_utils.escape(m.metric{r}), m.full(r), m.fov(r), d, b)]; %#ok<AGROW>
     end
     html = [html '</tbody></table></div>'];
-    unscaled = m.metric(strcmp(m.kind, 'none') & isfinite(m.diff_pct) & abs(m.diff_pct) > 0);
-    if ~isempty(unscaled)
-        html = [html sprintf('<p>Not rescaled, and different between the two default runs: %s.</p>', ...
-            html_utils.escape(strjoin(unscaled', ', ')))];
-    end
     [~, name, ext] = fileparts(fov.csv);
-    html = [html sprintf('<p>Factors and the bound variants'' values before and after rescaling: <code>%s</code>.</p>', ...
-        html_utils.escape([name ext]))];
+    html = [html sprintf(['<p>The comparison, with each bound variant''s simulated values (also those not ' ...
+        'shown): <code>%s</code>.</p>'], html_utils.escape([name ext]))];
 end
 
 function trio = pair_trio(variants, pair)
@@ -415,17 +469,89 @@ function html = build_header(subject_id, medium, parameters, variants, variant_a
             html_utils.escape(variants(v).label), html_utils.escape(variant_affixes{v}))]; %#ok<AGROW>
     end
     edits = edited_bounds(parameters, variants);
+    try
+        src = uncertainty_bounds_source();
+        src_html = sprintf('%s (%s; <a href="%s" target="_blank" rel="noopener">%s</a>)', ...
+            html_utils.escape(src.name), html_utils.escape(src.dataset_short), src.url, src.url);
+    catch ME
+        warn('generate_uncertainty_report:boundsSource', 'Data set of the bounds not read: %s', ME.message);
+        src_html = 'config/uncertainty/ (data set not identified)';
+    end
     if isempty(edits)
-        html = [html '<tr><th>Variant bounds</th><td>ITRUSST bounds (config/uncertainty/), unchanged</td></tr>'];
+        html = [html sprintf('<tr><th>Variant bounds</th><td>ITRUSST bounds from %s, unchanged</td></tr>', src_html)];
     else
         html = [html sprintf(['<tr><th>Variant bounds</th><td style="color:#b91c1c;font-weight:600;">' ...
-            'Edited (simulation.uncertainty_overrides): %s. These variants no longer bracket the ' ...
-            'ITRUSST bounds.</td></tr>'], html_utils.escape(strjoin(edits, '; ')))];
+            'ITRUSST bounds from %s, edited (simulation.uncertainty_overrides): %s. These variants no ' ...
+            'longer bracket the ITRUSST bounds.</td></tr>'], src_html, html_utils.escape(strjoin(edits, '; ')))];
     end
     html = [html sprintf('<tr><th>Output dir</th><td>%s</td></tr>', html_utils.escape(parameters.io.dir_output))];
     html = [html sprintf('<tr><th>Generated</th><td>%s</td></tr>', datestr(now, 'yyyy-mm-dd HH:MM:SS'))];
     html = [html '</table>'];
     html = [html '</section>'];
+end
+
+function html = build_unc_methods(parameters, variants, fov)
+% Manuscript-ready description of the uncertainty analysis, citing the data set
+% of the bounds (UNCERTAINTY_BOUNDS_SOURCE) and the paper that derives the
+% variants. PRESTUS and the data set share author and year, so they are
+% lettered (2026a, 2026b) when both are cited.
+    src   = uncertainty_bounds_source();
+    esc   = @html_utils.escape;
+    prestus_short = 'Kosciessa et al., 2026';
+    data_short    = src.dataset_short;
+    if strcmp(data_short, prestus_short)
+        prestus_short = [prestus_short 'a'];
+        data_short    = [data_short 'b'];
+    end
+    heat_any = any([variants(~strcmp({variants.name}, 'default')).heating]) && ...
+        isfield(parameters, 'modules') && isfield(parameters.modules, 'run_heating_sims') && ...
+        logical(parameters.modules.run_heating_sims);
+    txt = sprintf(['<strong>Uncertainty analysis.</strong> To bracket the effect of uncertain tissue ' ...
+        'properties, the simulation was repeated with PRESTUS (%s) for four media besides the default ' ...
+        'medium, following the ITRUSST tissue-property bounds (%s). Temp-H and Temp-L took, per brain and ' ...
+        'skull property, the lower or upper bound that maximises or minimises brain heating; Trans-H and ' ...
+        'Trans-L took, per acoustic property, the bound that maximises or minimises brain intensity. ' ...
+        'Bounds were taken from %s (%s; %s). Attenuation and absorption bounds at 500&#8201;kHz were ' ...
+        'converted to coefficients at 1&#8201;MHz assuming a linear frequency dependence (y&#8201;=&#8201;1), ' ...
+        'and the skull bound was applied to all skull compartments.'], ...
+        esc(prestus_short), esc(src.paper_short), esc(src.name), esc(data_short), src.url);
+    if heat_any
+        txt = [txt ' The Trans variants were simulated acoustically only.'];
+    else
+        txt = [txt ' No thermal simulations were run.'];
+    end
+    edits = edited_bounds(parameters, variants);
+    if ~isempty(edits)
+        txt = [txt sprintf(' The following bound values were edited: %s.', esc(strjoin(edits, '; ')))];
+    end
+    if pct_skull_mapped(parameters)
+        txt = [txt ' The default variant mapped skull properties from a pseudo-CT; the bound variants ' ...
+            'kept its head geometry with a homogeneous skull at the bound values.'];
+    end
+    if fov.active
+        txt = [txt ' The default variant was simulated on the whole grid and the bound variants in a ' ...
+            'partial acoustic field of view. Bounds are reported, as simulated, only for intensity, pressure, ' ...
+            'mechanical-index, temperature, thermal-dose, and thermal-index metrics whose default-medium value ' ...
+            'in the partial field of view was within 5&#8201;% of the whole-grid value; no bounds are reported ' ...
+            'for the other metrics or for focus geometry.'];
+    end
+
+    refs = { ...
+        ['Kosciessa, J. Q., Chetverikov, A., Cornelissen, M., van der Zee, K., Carpino, E., Wimmers, M., ' ...
+         'Adelh&ouml;fer, N., Meijer, S., &amp; Verhagen, L. (2026). PRESTUS. <em>Zenodo</em>. ' ...
+         '<a href="https://doi.org/10.5281/zenodo.15095860" target="_blank" rel="noopener">' ...
+         'https://doi.org/10.5281/zenodo.15095860</a>'], ...
+        src.dataset_html, src.paper_html};
+    html = ['<div class="methods-toolbar">' ...
+            '<button type="button" class="filter-btn methods-copy" data-refs="0">Copy methods text</button>' ...
+            '<button type="button" class="filter-btn methods-copy" data-refs="1">Copy text + references</button>' ...
+            '<span class="methods-copy-status" aria-live="polite"></span>' ...
+            '</div>' ...
+            '<div class="boilerplate-text" id="methods-text"><p>' txt '</p></div>' ...
+            '<details class="boilerplate-refs" id="methods-refs">' ...
+            '<summary class="boilerplate-refs-toggle">References</summary>' ...
+            '<ol class="boilerplate-ref-list">' sprintf('<li>%s</li>', refs{:}) '</ol>' ...
+            '</details>'];
 end
 
 function edits = edited_bounds(parameters, variants)
@@ -509,7 +635,13 @@ function [status, txt] = unc_category(o, limits, tables, variants, basis)
         status = 'met';
     end
     if any(strcmp(st, 'met')); parts{end+1} = ['met in ' unc_join(labels(strcmp(st, 'met')))]; end
-    if any(strcmp(st, 'na'));  parts{end+1} = ['no data in ' unc_join(labels(strcmp(st, 'na')))]; end
+    if any(strcmp(st, 'na'))
+        if fov_unreliable(variants, keys{1})
+            parts{end+1} = ['not reliable in the partial FOV for ' unc_join(labels(strcmp(st, 'na')))];
+        else
+            parts{end+1} = ['no data in ' unc_join(labels(strcmp(st, 'na')))];
+        end
+    end
     txt = sprintf('%s %s (default: %s)', o.label, strjoin(parts, '; '), tx{is_def});
 end
 
@@ -532,6 +664,14 @@ function html = build_unc_banner(tables, variants, is_layered, parameters)
     sub = sprintf('Mechanical: %s. Thermal: %s.', mtxt, ttxt);
     if strcmp(basis, 'range')
         scope = 'across the investigated range';
+        applied = [crit.mechanical.option.metrics(:); crit.thermal.option.metrics(:)];
+        applied = applied(isfield(limits, applied));
+        unrel = applied(cellfun(@(k) fov_unreliable(variants, k), applied));
+        if ~isempty(unrel)
+            scope = 'in the default run and the bounds a partial FOV estimates reliably';
+            sub = [sub sprintf(' Bounds not reliable in the partial FOV, so not judged: %s.', ...
+                html_utils.escape(strjoin(unrel', ', ')))];
+        end
     else
         scope = 'in the default run';
     end
@@ -654,7 +794,9 @@ function html = unc_card(name, info, tables, variants, basis)
         return
     end
     html = [html sprintf('<div class="safety-value">%.3g</div>', display_val)];
-    if ~isnan(high_val) && ~isnan(low_val)
+    if fov_unreliable(variants, name)
+        html = [html sprintf('<div class="risk-limit">%s-H/L: not reliable in the partial FOV</div>', pair_label(pair))];
+    elseif ~isnan(high_val) && ~isnan(low_val)
         html = [html sprintf('<div class="risk-limit">%s-H/L: %.3g&ndash;%.3g %s</div>', ...
             pair_label(pair), min(low_val, high_val), max(low_val, high_val), unit)];
     end
@@ -743,6 +885,10 @@ function html = unc_bullets(keys, limits, tables, variants)
             else
                 val = sprintf('%.3g <span class="u">%s</span>', t(2), html_utils.escape(info.unit));
             end
+        end
+        if fov_unreliable(variants, keys{i}) && isfinite(t(2))
+            note = strjoin([{note}, {'bounds not reliable in the partial FOV'}], '; ');
+            if startsWith(note, '; '); note = note(3:end); end
         end
         html = [html sprintf(['<div class="bullet-row"><span class="bullet-label">%s</span>%s' ...
             '<span class="bullet-value">%s</span><span class="bullet-note">%s</span></div>'], ...
@@ -836,11 +982,12 @@ function html = build_thermal_section(tables, heating, variants, variant_affixes
 
         html = [html '<h3 style="margin-top:28px;">Temperature Timeseries — Global Maximum (Uncertainty)</h3>'];
         html = [html caption];
-        html = [html build_metric_uncertainty_svg(heating, 'T', 37, 'Temp (&#176;C)', false)];
+        html = [html fov_ts_svg(heating, variants, {'maxT'}, 'T', 37, 'Temp (&#176;C)', false)];
 
         html = [html '<h3 style="margin-top:20px;">CEM43 Timeseries — Global Maximum (Uncertainty)</h3>'];
         html = [html caption];
-        html = [html build_metric_uncertainty_svg(heating, 'CEM43', 0, 'CEM43 (min)', false)];
+        html = [html fov_ts_svg(heating, variants, {'CEM43_brain', 'CEM43_skull', 'CEM43_skin'}, ...
+            'CEM43', 0, 'CEM43 (min)', false)];
 
         % Per-layer plots when layered data is present
         layer_names = get_ts_layer_names(heating, 'T');
@@ -851,7 +998,7 @@ function html = build_thermal_section(tables, heating, variants, variant_affixes
                 lname = layer_names{li};
                 html = [html sprintf('<h4 style="margin:12px 0 4px;color:#475569;">%s</h4>', ...
                     html_utils.escape(strrep(lname, '_', ' ')))];
-                html = [html build_metric_uncertainty_svg(heating, 'T', 37, 'Temp (&#176;C)', lname)];
+                html = [html fov_ts_svg(heating, variants, {['maxT_' lname]}, 'T', 37, 'Temp (&#176;C)', lname)];
             end
 
             layer_names_cem = get_ts_layer_names(heating, 'CEM43');
@@ -862,7 +1009,7 @@ function html = build_thermal_section(tables, heating, variants, variant_affixes
                     lname = layer_names_cem{li};
                     html = [html sprintf('<h4 style="margin:12px 0 4px;color:#475569;">%s</h4>', ...
                         html_utils.escape(strrep(lname, '_', ' ')))];
-                    html = [html build_metric_uncertainty_svg(heating, 'CEM43', 0, 'CEM43 (min)', lname)];
+                    html = [html fov_ts_svg(heating, variants, {['CEM43_' lname]}, 'CEM43', 0, 'CEM43 (min)', lname)];
                 end
             end
         end
@@ -975,8 +1122,11 @@ function html = build_range_table(tables, variants, metric_names)
 
         html = [html sprintf('<tr class="row-%s">', row_color)];
         html = [html sprintf('<td><strong>%s</strong></td>', html_utils.escape(name))];
+        unrel = fov_unreliable(variants, name);
         for v = 1:numel(vals)
-            if isnan(vals(v))
+            if unrel && ~strcmp(variants(v).name, 'default')
+                html = [html '<td title="not reliable in the partial FOV">n/r</td>'];
+            elseif isnan(vals(v))
                 html = [html '<td>N/A</td>'];
             else
                 html = [html sprintf('<td>%.4g</td>', vals(v))];
@@ -986,7 +1136,9 @@ function html = build_range_table(tables, variants, metric_names)
         % Range column: default and the metric's pair
         valid = vals(trio);
         valid = valid(~isnan(valid));
-        if numel(valid) >= 2
+        if unrel
+            html = [html '<td>bounds not reliable in the partial FOV</td>'];
+        elseif numel(valid) >= 2
             html = [html sprintf('<td>%.3g &ndash; %.3g</td>', min(valid), max(valid))];
         elseif numel(valid) == 1
             html = [html sprintf('<td>%.3g</td>', valid)];
@@ -1103,6 +1255,19 @@ end
 %% ========================================================================
 %  UNCERTAINTY TIMESERIES SVG PLOT
 %% ========================================================================
+
+function html = fov_ts_svg(heating, variants, endpoints, metric, y_floor, y_label, layer)
+% BUILD_METRIC_UNCERTAINTY_SVG over the Temp trio [high, default, low], with
+% the bound traces left out when any endpoint metric of the plot is not
+% reliable in the partial FOV (ASSESS_FOV_VARIANTS).
+    if any(cellfun(@(e) fov_unreliable(variants, e), endpoints))
+        heating([1 3]) = {[]};
+        html = [build_metric_uncertainty_svg(heating, metric, y_floor, y_label, layer) ...
+            '<p class="crit-note">Temp-H/L traces not shown: not reliable in the partial FOV.</p>'];
+    else
+        html = build_metric_uncertainty_svg(heating, metric, y_floor, y_label, layer);
+    end
+end
 
 function html = build_metric_uncertainty_svg(heating, metric, y_floor, y_label, layer)
 % Build an inline SVG showing a timeseries metric with uncertainty band across
@@ -1471,6 +1636,7 @@ function html = build_toc(is_layered, has_thermal, has_fov)
         html = [html '<a href="#thermal">Thermal</a>'];
     end
     html = [html '<a href="#images">Images</a>'];
+    html = [html '<a href="#methods">Methods</a>'];
     html = [html '<a href="#timing">Timing</a>'];
     html = [html '<a href="#tables">Tables</a>'];
     html = [html '</nav>'];

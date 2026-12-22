@@ -190,8 +190,8 @@ Each edit is merged onto the variant's bounds; tissues and properties neither li
 
 ## Partial-FOV Bound Variants
 
-!!! warning "Experimental, not yet validated"
-    Whether one mismatch factor from the default medium carries over to the bound variants has not been tested against whole-grid runs. Use the rescaled bounds for planning, and confirm a final safety assessment with all variants on the whole grid.
+!!! warning "Experimental, validated on one head"
+    The reliability criterion below was validated on one head at two placements. Use partial-FOV bounds for planning, and confirm a final safety assessment with all variants on the whole grid.
 
 Five whole-head simulations are the main cost of an uncertainty run. With `simulation.uncertainty_fov: partial`, only the default variant runs on the whole grid. The four bound variants run in the [partial acoustic FOV](doc_partial-fov.md), and one more run repeats the default medium in that FOV:
 
@@ -209,12 +209,14 @@ simulation:
 
 The partial FOV uses `grid.acoustic_fov_length_mm` and `grid.acoustic_fov_diameter_mm` where set, else `'auto'`. The thermal simulation keeps the full grid unless `grid.thermal_use_acoustic_fov: 1`.
 
-A cropped grid changes the field, for example by removing reflections from skull outside the box. The two default runs measure that change: for each metric, the report takes the factor *whole grid / partial FOV* and applies it to the bound variants. Intensity, pressure, MI, temperature rise, and CEM43 are multiplied by their factor; absolute temperatures have their rise above the baseline (`thermal.temp_0`) multiplied. Focal position and size, volumes, and the temperature and CEM43 time courses are not rescaled. A metric whose partial-FOV default is zero or missing has no factor and stays as simulated.
+A cropped grid changes the field, for example by removing reflections from skull outside the box, and some metrics a partial FOV cannot estimate at all, such as a mean over a tissue the box cuts. The two default runs measure this per metric. An intensity, pressure, MI, temperature, thermal-dose, or TIC metric whose default-medium value in the partial FOV lies within 5 % of the whole-grid value is estimated reliably: the report shows its bounds as simulated, without correction. For any other metric, or when the difference cannot be computed, the report shows no bounds (*not reliable in the partial FOV*). Focus geometry (position, distance, size, and volume), grid indices, and air-cavity descriptors never get bounds from a partial FOV. In the report, the range table marks the bound cells `n/r`, the cards and rows say so, and the NSR verdict judges such a criterion on the default run only and names it. Absolute temperatures are compared by their rise above the baseline (`thermal.temp_0`). A Temp-H/L time course is shown only when its endpoint metric is reliable.
 
-The report's **Partial-FOV Rescaling** section lists each factor, and `sub-NNN_<medium>_desc-uncertainty_fovmismatch<base>.csv` holds the factors with the bound variants' values before and after rescaling. The variants' own CSVs, images, and per-variant reports keep the partial-FOV values.
+??? note "Why a criterion instead of a correction"
+    Whole-grid runs of all four bound variants on Ernie at two placements tested this. Correcting each bound variant by the default medium's *whole grid / partial FOV* ratio did not improve the estimates: the uncorrected partial-FOV values of peak intensity, pressure, MI, and temperature were already within about 6 % of the whole grid, and the correction made some worse (Temp-H brain I<sub>SPPA</sub>: +2.1 % uncorrected, +7.6 % corrected). The ratio of the default medium does not carry over to a bound that moves the focus. The default medium's own difference, in contrast, predicted where the partial FOV fails for field magnitudes: every intensity, pressure, MI, temperature, dose, or TIC metric within 5 % for the default medium was within 3.8 % of the whole grid in all four bound variants (286 variant-metric pairs). At a 10 % criterion, the Trans-L target pressure was 7.6 % and 17.3 % off. Metrics that failed include tissue means (errors of up to 5000 %), target and air-cavity metrics, and at one placement brain I<sub>SPPA</sub> (default medium −5.1 %). Focus geometry is excluded outright: at the frontal placement the default medium's focal distance agreed exactly, yet Trans-L's was 30–43 % off in the partial FOV, and its axial focal width 91 %, because that bound moved the focus.
 
-!!! warning "Assumption"
-    The factor comes from the default medium and is assumed to hold at the bounds. A bound that changes how much energy the cropped region returns to the beam, such as a lower skull attenuation, can break that assumption. CEM43 is exponential in temperature, so its factor is a first-order correction. Check a factor far from 1 against a whole-grid run of that variant (`uncertainty_fov: config`) before relying on the range.
+The report's **Partial-FOV Bounds** section lists each metric's difference between the two default runs and whether its bounds are shown. `sub-NNN_<medium>_desc-uncertainty_fovmismatch<base>.csv` holds that comparison with each bound variant's simulated values, also for metrics the report does not show. The variants' own CSVs, images, and per-variant reports keep their partial-FOV values.
+
+To get bounds for a metric the partial FOV cannot estimate, run all variants on the whole grid (`uncertainty_fov: config`).
 
 Not available with a multi-I<sub>SPPA</sub> sweep, async coupling, or sequential follow-up runs; these stop with an error before any job is submitted. On HPC the repeat is stage 7 (`PRESTUS-u7-sim-default_fov_sub-XXX`) and the report stage 8.
 
@@ -250,6 +252,7 @@ The uncertainty report is a self-contained HTML file. Acoustic metrics (I<sub>SP
 - **Thermal results**: range table with the values of all variants and the Temp range for thermal metrics (maxT, temperature rise, CEM43 per tissue); row colour follows the highest value of the default and the Temp pair. Side-by-side temperature-vs-time images (`thermal_max`) of the default and Temp variants. Per-layer and global timeseries plots show temperature and CEM43 over time with the Temp-L to Temp-H band shaded around the default trajectory.
 - **Pseudo-CT skull vs. bounds**: with `pct.enabled: 1`, histograms of the default run's mapped skull properties against the band of the bound variants' skull values (see [Pseudo-CT runs](#pseudo-ct-runs)).
 - **Additional maps**: side-by-side maximum temperature maps across the default and Temp variants.
+- **Methods**: a paragraph to copy into a manuscript, with references. It names the data set release and DOI of the bounds (from `config/uncertainty/uncertainty_bound_map.yaml`), states edited bounds, and, in partial-FOV mode, the criterion for showing bounds. The header's *Variant bounds* row names the same release. Each variant's own simulation report adds an *Uncertainty analysis* paragraph to its Methods text, with the same references.
 - **Raw data tables**: full CSV output tables for each variant.
 
 ## Combining with Multi-I<sub>SPPA</sub> or Async Modes
