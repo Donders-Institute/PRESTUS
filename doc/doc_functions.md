@@ -743,7 +743,7 @@ On this page:
 | `cleanup_uncertainty_intermediates`     | Delete preprocessing cache files after uncertainty analysis |
 | `uncertainty_bounds_source`             | Data set behind the uncertainty variant bounds, for reports |
 | `uncertainty_fov_baseline`              | Baseline temperature of an absolute-temperature metric |
-| `uncertainty_fov_metric_kind`           | How a metric's partial-FOV difference is measured |
+| `uncertainty_fov_metric_kind`           | How a metric is judged in a partial acoustic FOV |
 | `uncertainty_fov_mismatch`              | Which metrics a partial acoustic FOV estimates reliably |
 | `uncertainty_medium_layer`              | Medium-property layer of one uncertainty variant |
 | `uncertainty_variants`                  | The simulation variants of the uncertainty pipeline |
