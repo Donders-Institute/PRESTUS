@@ -100,35 +100,35 @@ def study(schema, prestus_root, tmp_path):
     return page, folder, home
 
 
-@pytest.mark.parametrize("value, expected", [
-    ("C:\\Users\\me\\demo\\prestus_sim", "D:\\home\\prestus_sim"),     # Windows: backslashes
-    ("c:/users/ME/demo/prestus_sim", "D:\\home/prestus_sim"),          # forward slashes, other case
-    ("C:\\Users\\me\\demo", "D:\\home"),                               # the folder itself
-    ("C:\\Users\\me\\demo2\\x", None),                                 # negative: a sibling folder
-    ("/data/demo/prestus_sim", None),                                  # negative: elsewhere
+class _Folder:
+    """A study folder as written, resolving to itself: Path would print '/' as '\\' on
+    Windows and prefix the working folder on resolve() for a Windows path on POSIX."""
+    def __init__(self, text):
+        self.text = text
+
+    def __str__(self):
+        return self.text
+
+    def resolve(self):
+        return self
+
+
+@pytest.mark.parametrize("folder, value, expected", [
+    ("C:\\Users\\me\\demo", "C:\\Users\\me\\demo\\prestus_sim", "D:\\home\\prestus_sim"),  # backslashes
+    ("C:\\Users\\me\\demo", "c:/users/ME/demo/prestus_sim", "D:\\home/prestus_sim"),    # slashes, other case
+    ("C:\\Users\\me\\demo", "C:\\Users\\me\\demo", "D:\\home"),                    # the folder itself
+    ("C:\\Users\\me\\demo", "C:\\Users\\me\\demo2\\x", None),                     # negative: a sibling
+    ("C:\\Users\\me\\demo", "/data/demo/prestus_sim", None),                      # negative: elsewhere
+    ("/tmp/x/demo", "/tmp/x/demo/prestus_sim", "D:\\home/prestus_sim"),             # POSIX
+    ("/tmp/x/demo", "/tmp/x/DEMO/prestus_sim", None),                               # POSIX keeps case
+    ("/tmp/x/demo", "/tmp/x/demo2", None),                                          # negative: a sibling
 ])
-def test_rebased_reads_windows_paths(value, expected):
-    """Runs on every OS, so the Windows path handling is tested without a Windows runner
-    (a stand-in folder: on POSIX, Path.resolve() would prefix the working folder)."""
+def test_rebased_on_every_os(folder, value, expected):
+    """Windows and POSIX paths on every runner, as strings, so the result does not depend
+    on the OS the test runs on."""
     pytest.importorskip("PyQt6")
     from prestus_nexus.ui.run_page import RunPage
-
-    class WinFolder:
-        def __str__(self):
-            return "C:\\Users\\me\\demo"
-
-        def resolve(self):
-            return self
-
-    assert RunPage._rebased(value, WinFolder(), "D:\\home") == expected
-
-
-def test_rebased_posix():
-    pytest.importorskip("PyQt6")
-    from prestus_nexus.ui.run_page import RunPage
-    f = Path("/tmp/x/demo")
-    assert RunPage._rebased("/tmp/x/demo/prestus_sim", f, Path("/h")) == "/h/prestus_sim"
-    assert RunPage._rebased("/tmp/x/demo2", f, Path("/h")) is None
+    assert RunPage._rebased(value, _Folder(folder), "D:\\home") == expected
 
 
 def _mount_home(monkeypatch, home):
