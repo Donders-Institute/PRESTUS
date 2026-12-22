@@ -672,7 +672,7 @@ On this page:
 | `annular_aperture_points`               | Sample points on the radiating surface of a curved annular array |
 | `annular_bowl_depth_mm`                 | Distance from the transducer position (bowl apex) to the exit plane |
 | `annular_geometric_phases`              | Ring phases that steer a curved annular array to a point, in water |
-| `check_transducer_head_clearance`       | Stop a run whose transducer lies inside the head |
+| `check_transducer_head_clearance`       | Find transducers that lie inside the head |
 | `convert_to_element_pos`                | Generate element positions for matrix transducers |
 | `exit_plane_depth_mm`                   | Distance from the bowl apex to the exit plane used for placement |
 | `extract_element_pos`                   | Read matrix transducer element positions from file |
@@ -687,6 +687,7 @@ On this page:
 | `reciprocity_pose_candidates`           | Transducer poses around the planned one, for scoring on one reverse field |
 | `reciprocity_score_poses`               | Score transducer poses on one reverse field (acoustic reciprocity) |
 | `resolve_target_focal_distance`         | Focal depth setting for a placement that knows its target |
+| `shift_transducers_outward`             | Move transducers back along their beam axis |
 | `tp_air_path`                           | Internal air on the beam path of each heuristic candidate |
 | `tp_candidate_mesh`                     | Build coordinate mesh and candidate transducer geometry |
 | `tp_ear_candidates`                     | Outer ear under each heuristic candidate; drop those that cover it |
