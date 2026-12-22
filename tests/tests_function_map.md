@@ -42,11 +42,11 @@ Levels are attributed per `methods (Test, TestTags = ...)` block (its own plus t
 | [source](#source) | 12 | 9 | 3 | 0 | 0 | 0 |
 | [telemetry](#telemetry) | 15 | 10 | 4 | 0 | 0 | 1 |
 | [thermal](#thermal) | 17 | 14 | 3 | 0 | 0 | 0 |
-| [transducer](#transducer) | 38 | 19 | 17 | 0 | 0 | 2 |
+| [transducer](#transducer) | 39 | 20 | 17 | 0 | 0 | 2 |
 | [transform](#transform) | 23 | 16 | 5 | 0 | 0 | 2 |
 | [uncertainty](#uncertainty) | 7 | 6 | 1 | 0 | 0 | 0 |
 | [(top level)](#top-level) | 1 | 1 | 0 | 0 | 0 | 0 |
-| **all** | **629** | **408** | **182** | **0** | **1** | **38** |
+| **all** | **630** | **409** | **182** | **0** | **1** | **38** |
 
 Nexus modules (132): direct 109, indirect only 22, MATLAB-marked tests only 0, none 1.
 
@@ -752,7 +752,7 @@ direct-unit: 14 | indirect-unit only: 3
 
 ## transducer
 
-direct-unit: 19 | indirect-unit only: 17 | none: 2
+direct-unit: 20 | indirect-unit only: 17 | none: 2
 
 | File | Status | Direct tests | Indirect tests | Levels |
 |---|---|---|---|---|
@@ -774,6 +774,7 @@ direct-unit: 19 | indirect-unit only: 17 | none: 2
 | `transducer/reciprocity_pose_candidates.m` | indirect-unit only | - | 15: `test_babelbrain_modes`, `test_handoff_guards`, `test_integration_demo` +12 more<br>via `test_legacy_bridge` → `prestus_pipeline` → `time_reversal_stage` → `reciprocity_pose_candidates` | acoustic, demo_acoustic, demo_thermal, standalone, thermal, unit, water |
 | `transducer/reciprocity_score_poses.m` | indirect-unit only | - | 15: `test_babelbrain_modes`, `test_handoff_guards`, `test_integration_demo` +12 more<br>via `test_legacy_bridge` → `prestus_pipeline` → `time_reversal_stage` → `reciprocity_score_poses` | acoustic, demo_acoustic, demo_thermal, standalone, thermal, unit, water |
 | `transducer/resolve_target_focal_distance.m` | direct-unit | `test_resolve_target_focal_distance` | 21: `test_babelbrain_modes`, `test_handoff_guards`, `test_integration_demo` +18 more | acoustic, demo_acoustic, demo_thermal, standalone, thermal, unit, water |
+| `transducer/shift_transducers_outward.m` | direct-unit | `test_tp_head_clearance` | 15: `test_babelbrain_modes`, `test_handoff_guards`, `test_integration_demo` +12 more | acoustic, demo_acoustic, demo_thermal, standalone, thermal, unit, water |
 | `transducer/tp_air_path.m` | indirect-unit only | - | 21: `test_babelbrain_modes`, `test_handoff_guards`, `test_integration_demo` +18 more<br>via `test_transducer_positioning_start` → `transducer_positioning` → `tp_air_path` | acoustic, demo_acoustic, demo_thermal, standalone, thermal, unit, water |
 | `transducer/tp_candidate_mesh.m` | indirect-unit only | - | 20: `test_babelbrain_modes`, `test_handoff_guards`, `test_integration_demo` +17 more<br>via `test_transducer_positioning_start` → `transducer_positioning` → `tp_evaluate_candidate_positions` → `tp_candidate_mesh` | acoustic, demo_acoustic, demo_thermal, standalone, thermal, unit, water |
 | `transducer/tp_ear_candidates.m` | direct-unit | `test_ear_mask` | 21: `test_babelbrain_modes`, `test_handoff_guards`, `test_integration_demo` +18 more | acoustic, demo_acoustic, demo_thermal, standalone, thermal, unit, water |
@@ -1163,7 +1164,7 @@ A pytest file counts as direct when it imports the module, indirect when it impo
 | `test_tic_itrusst` | unit | 4 |
 | `test_time_reversal` | unit | 5 |
 | `test_tp_air_path` | unit | 0 |
-| `test_tp_head_clearance` | unit | 2 |
+| `test_tp_head_clearance` | unit | 3 |
 | `test_transducer_library` | unit | 22 |
 | `test_transducer_model` | unit, water | 9 |
 | `test_transducer_placement` | head, unit | 6 |
