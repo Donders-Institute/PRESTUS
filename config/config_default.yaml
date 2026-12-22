@@ -839,6 +839,7 @@ babelbrain:
   air_regions: false        # pseudoCT path only (ct_mapping set): internal air (sinuses, mastoid) as BabelBrain's pressure-release reflector mask
   air_hu_window: [-1200, -400] # HU range classified as air for air_regions
   air_keep_boundary: false  # Keep air components touching the domain boundary (default: removed with the exterior air)
+  skin_island_relabel: 'off' # BabelBrain's own step setting isolated skin islands to brain: 'off' | 'largest' (all but the largest component; BabelBrain full-FOV default) | 'box10' (components < 10 % of the largest; BabelBrain box FOV, safer on a cropped grid)
   cleanup_cache: true       # Delete per-subject BabelBrain cache dir after reading output; set false to keep HDF5/NIfTI files for debugging
   dry_run: false            # Prepare the BabelBrain inputs only; the pipeline stops after the acoustic stage and caches nothing
 

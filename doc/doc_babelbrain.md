@@ -20,7 +20,7 @@ On this page:
     - **When you need it:** To cross-check a k-Wave result with an independent solver, or to use the Apple Silicon GPU.
     - **Before you start:** The `external/BabelBrain` submodule and a BabelBrain [conda](https://docs.conda.io/) environment ([Installation](#installation)).
 
-PRESTUS can run [BabelBrain](https://github.com/ProteusMRIgHIFU/BabelBrain) (Samuel Pichardo, University of Calgary) in place of k-Wave. Pre-processing (segmentation, grid, medium masks, placement) and post-processing (focal metrics, [CEM43](doc_glossary.md#cem43), [NIfTI](https://nifti.nimh.nih.gov/) export, HTML report) run unchanged. BabelBrain's solver, [BabelViscoFDTD](https://github.com/ProteusMRIgHIFU/BabelViscoFDTD), solves the viscoelastic wave equation and adds a Rayleigh integral step for the water coupling layer. PRESTUS runs it in fluid-bone mode by default (shear off, PRESTUS tissue properties injected), so results are comparable to k-Wave and jwave. On Apple Silicon it has a native [Metal](https://developer.apple.com/metal/) backend, where k-Wave has the slower `matlab_gpu` path and the experimental, not yet validated [`cpp_mlx`](doc_kwave.md) binary.
+PRESTUS can run [BabelBrain](https://github.com/ProteusMRIgHIFU/BabelBrain) (Samuel Pichardo, University of Calgary) in place of k-Wave. PRESTUS calls BabelBrain's own Step 2 (acoustic: material or CT mapping, transducer presets and steering, water calibration, and the simulation) and Step 3 (thermal), from the version pinned in the `external/BabelBrain` submodule (currently v0.8.8, with BabelViscoFDTD 1.2.7). BabelBrain's Step 1 does not run: PRESTUS supplies the segmentation, grid, medium masks, and transducer placement, so BabelBrain's own head mask, set-back rule, and skin-island relabelling do not apply unless a `babelbrain.*` option emulates them. A run is therefore not a BabelBrain GUI run on the same head. Post-processing (focal metrics, [CEM43](doc_glossary.md#cem43), [NIfTI](https://nifti.nimh.nih.gov/) export, HTML report) runs unchanged. BabelBrain's solver, [BabelViscoFDTD](https://github.com/ProteusMRIgHIFU/BabelViscoFDTD), solves the viscoelastic wave equation and adds a Rayleigh integral step for the water coupling layer. PRESTUS runs it in fluid-bone mode by default (shear off, PRESTUS tissue properties injected), so results are comparable to k-Wave and jwave. On Apple Silicon it has a native [Metal](https://developer.apple.com/metal/) backend, where k-Wave has the slower `matlab_gpu` path and the experimental, not yet validated [`cpp_mlx`](doc_kwave.md) binary.
 
 ## Quick Start
 
@@ -79,6 +79,7 @@ thermal_backend:  babelbrain   # BabelBrain Pennes BHTE instead of k-Wave; needs
       air_regions: false           # pseudo-CT path only: internal air as pressure-release reflector mask
       air_hu_window: [-1200, -400] # HU range classified as air
       air_keep_boundary: false     # keep air components touching the domain boundary
+      skin_island_relabel: 'off'   # BabelBrain's skin-island -> brain step: off | largest | box10
       cleanup_cache: true          # delete the per-subject BabelBrain cache after reading
       dry_run: false               # prepare inputs only; stop after the acoustic stage
       # isppa_w_per_cm2: ~         # thermal only; leave empty: derived from the scaled acoustic field (in-situ brain peak)
@@ -242,7 +243,7 @@ Conductivity, specific heat, and perfusion match the PRESTUS defaults, except tr
 | **Thermal tissue properties** | ⚠ Known limitation | BabelBrain heating is lower than k-Wave's for the same field, mostly in skull. See [Thermal tissue properties](#thermal-tissue-properties). |
 | **BabelBrain thermal without BabelBrain acoustic** | ✗ Not supported | `thermal_backend: babelbrain` needs the `*DataForSim.h5` of `acoustic_backend: babelbrain`. |
 | **CT-based skull properties** | ✓ Supported (via `ct_mapping`) | Raw HU from UTE/PETRA only. Pass the pseudo-CT HU volume as the 8th argument to `babelbrain_wrapper`. See [CT-based skull properties](doc_babelbrain_internals.md#ct-based-skull-properties-ct_mapping). |
-| **PRESTUS pCT acoustic properties** | ✗ Not supported | With `pct.enabled: 1`, BabelBrain uses the label path; k-Wave's per-voxel properties cannot be passed. |
+| **PRESTUS pCT acoustic properties** | ✓ Supported (via `babelbrain.medium: prestus`) | The default label path (`medium: labels`) uses BabelBrain's tissue labels, or `ct_mapping` for the skull. `medium: prestus` passes k-Wave's per-voxel properties, quantised into up to 1000 materials; acoustic only. See [PRESTUS Medium](#prestus-medium). |
 | **Water (coupling medium) properties** | ⚠ Known limitation, by design | PRESTUS `medium_properties.water` is not applied (see the warning above). |
 | **Uncertainty mode** | ⚠ Unit-tested; end-to-end pending | Each variant's density, sound speed, `alpha_coeff`, and `alpha_power` reach BabelBrain. With `ct_mapping`, skull variants have no effect, while skin and brain variants apply. Variants never change BabelBrain **thermal** properties. No BabelBrain uncertainty run exists yet. |
 

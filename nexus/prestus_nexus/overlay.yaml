@@ -79,7 +79,7 @@ sections:
   timing:             {label: Sonication protocol, icon: pulse, sub: 'Pulse duration, repetition, and the length of the sonication.', doc: doc_simulations-thermal.md#protocol-timing}
   thermal:            {label: Thermal model, icon: thermometer, sub: 'Time step, sensors, and thermal dose of the heating simulation.', doc: doc_simulations-thermal.md#step-temperature-and-sensor-settings}
   jwave:              {label: jwave options, icon: advanced, sub: Settings of the jwave solver., doc: doc_parameters_simulation.md#jwave-settings-jwave}
-  babelbrain:         {label: BabelBrain options, icon: advanced, sub: Settings of the BabelBrain solver., doc: doc_babelbrain.md}
+  babelbrain:         {label: BabelBrain options, icon: advanced, sub: "BabelBrain's acoustic and thermal steps, run on the PRESTUS head model and placement.", doc: doc_babelbrain.md}
   elastic:            {label: Elastic skull options, icon: tissue_skull, sub: 'Shear waves in the skull, for the k-Wave elastic solver.', doc: doc_kwave_elastic.md#elastic-model-settings}
   time_reversal:      {label: Time reversal, icon: redo, sub: 'Refocusing, aberration report, and pose search by time reversal.', advanced: true, doc: doc_time_reversal.md#main-settings}
   medium_properties:  {label: Tissue properties, icon: table, sub: 'Acoustic and thermal properties of each tissue, shown against the ITRUSST ranges.', locked: true, doc: doc_medium.md#default-tissue-properties}
@@ -444,6 +444,7 @@ fields:
   babelbrain.air_regions: {kind: bool, visible_if: [{key: pct.enabled, in: [1, true]}, {key: babelbrain.ct_mapping, not_in: ['', null]}]}
   babelbrain.air_hu_window: {kind: numbers, unit: HU, visible_if: [{key: pct.enabled, in: [1, true]}, {key: babelbrain.ct_mapping, not_in: ['', null]}, {key: babelbrain.air_regions, in: [1, true]}]}
   babelbrain.air_keep_boundary: {kind: bool, visible_if: [{key: pct.enabled, in: [1, true]}, {key: babelbrain.ct_mapping, not_in: ['', null]}, {key: babelbrain.air_regions, in: [1, true]}]}
+  babelbrain.skin_island_relabel: {choices: ['off', largest, box10], visible_if: {key: babelbrain.medium, not_in: [prestus]}}
 
   medium_properties.*.sound_speed: {unit: m/s}
   medium_properties.*.density: {unit: kg/m³}
@@ -1039,8 +1040,8 @@ display:
   simulation.medium: {label: Medium, group: __medium__, help: "'layered': head model from the SimNIBS segmentation (skin, skull, brain, …); 'water': free-field simulation in water; 'phantom': a user-defined phantom."}
   simulation.code_type: {label: k-Wave backend, group: compute, help: "Where k-Wave computes (acoustic and thermal k-Wave stages, time reversal): 'matlab_gpu' / 'matlab_cpu' (MATLAB), 'cpp_gpu' / 'cpp_cpu' (k-Wave's C++ binaries, fastest), 'cpp_mlx' (Apple Silicon GPU). A GPU choice also requests a GPU for cluster jobs."}
   jwave.use_gpu: {label: jwave GPU, group: compute}
-  babelbrain.computing_backend: {label: BabelBrain backend, group: compute}
-  babelbrain.device_name: {label: BabelBrain device, group: compute}
+  babelbrain.computing_backend: {label: BabelBrain compute platform, group: compute, help: "How BabelBrain computes: 'auto' picks Metal on a Mac, else CUDA if nvidia-smi finds a GPU, else CPU (with a warning). 'cuda' (NVIDIA), 'opencl' (AMD, Intel, some NVIDIA), 'metal' (Apple Silicon), 'cpu' (slow; BabelBrain's thermal step has no CPU path). Resolved on the machine that runs the job."}
+  babelbrain.device_name: {label: BabelBrain device, group: compute, help: "Which GPU, by the name the machine reports. 'auto' takes the first one found (nvidia-smi for CUDA, pyopencl for OpenCL, 'Apple' for Metal). Free text because the names depend on the machine that runs the job, e.g. 'NVIDIA A100-SXM4-40GB'; set it only to choose among several GPUs."}
   simulation.precision: {label: Numerical precision, advanced: true}
   simulation.interactive: {label: Interactive mode, advanced: true}
   simulation.debug: {label: Debug outputs, advanced: false, group: modules}
@@ -1486,6 +1487,7 @@ display:
   babelbrain.air_regions: {label: "BabelBrain internal air regions", group: pct}
   babelbrain.air_hu_window: {label: "BabelBrain air HU window", group: pct, advanced: true}
   babelbrain.air_keep_boundary: {label: "BabelBrain: keep air at the domain boundary", group: pct, advanced: true}
+  babelbrain.skin_island_relabel: {label: "BabelBrain: skin islands as brain", advanced: true}
   io.adopted_heatmap: {label: "Starting temperature map"}
   io.adopted_cem43: {label: "Starting CEM43 map"}
   io.adopted_cem43_iso: {label: "Starting CEM43 map (ISO)"}
@@ -1566,6 +1568,7 @@ choice_labels:
   babelbrain.computing_backend: {auto: Auto, cuda: CUDA, opencl: OpenCL, metal: Metal, cpu: CPU}
   babelbrain.shear: {'off': Off (fluid bone), prestus_elastic: k-Wave elastic skull properties}
   babelbrain.medium: {labels: BabelBrain tissue labels, prestus: PRESTUS medium (as k-Wave)}
+  babelbrain.skin_island_relabel: {'off': "Off", largest: All but the largest piece, box10: Pieces under 10 % of the largest}
   babelbrain.drive: {prestus: PRESTUS element phases, native: "BabelBrain's own steering"}
   babelbrain.focal_calibration_target: {flhm_center: 'FLHM centre, −3 dB', peak: Intensity peak}
 

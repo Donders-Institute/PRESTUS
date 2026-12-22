@@ -71,6 +71,12 @@ function sensor_data = babelbrain_wrapper( ...
 %                         air_keep_boundary, every component touching the domain boundary)
 %                         removed. Not applied to the free-water run.
 %   .air_hu_window      - [lo hi] HU range classified as air (default [-1200 -400], as BabelBrain).
+%   .skin_island_relabel - 'off' (default) | 'largest' | 'box10'. BabelBrain's own mask
+%                         step (0.4.1 and 0.8.8) that sets skin components apart from the
+%                         scalp to brain: all but the largest ('largest', its full-FOV
+%                         default) or those < 10 % of the largest ('box10', its box FOV;
+%                         safer on a cropped grid). With and without ct_mapping; not with
+%                         babelbrain.medium 'prestus'. See BABELBRAIN_SKIN_ISLAND_RELABEL.
 %   .air_keep_boundary  - logical (default false). Keep air components touching the domain boundary.
 %   .water_amp_calibration - logical (default true). Scale the output pressure by
 %                         k = sqrt(target_isppa_wcm2 / achieved free-water ISPPA), so the
@@ -255,6 +261,13 @@ bb = apply_default(bb, 'ct_use_petra',       false);
 bb = apply_default(bb, 'air_regions',        false);   % pseudoCT path: internal air as reflector
 bb = apply_default(bb, 'air_hu_window',      [-1200 -400]);
 bb = apply_default(bb, 'air_keep_boundary',  false);
+bb = apply_default(bb, 'skin_island_relabel', 'off');   % 'off' | 'largest' | 'box10': BabelBrain's skin-island -> brain step
+bb.skin_island_relabel = lower(char(bb.skin_island_relabel));
+if ~ismember(bb.skin_island_relabel, {'off', 'largest', 'box10'})
+    error('babelbrain_wrapper:unknownSkinIslandRelabel', ...
+        'Unknown babelbrain.skin_island_relabel "%s" (off | largest | box10).', bb.skin_island_relabel);
+end
+parameters.babelbrain.skin_island_relabel = bb.skin_island_relabel;   % read by write_babelbrain_input
 if bb.air_regions && isempty(bb.ct_mapping)
     warning('babelbrain_wrapper:airRegionsNeedCT', ...
         ['babelbrain.air_regions needs the pseudoCT path (babelbrain.ct_mapping set): air is ' ...
@@ -299,6 +312,7 @@ if prestus_medium
     if ~isempty(bb.ct_mapping); bad{end+1} = 'ct_mapping'; end
     if bone_shear; bad{end+1} = 'shear ''prestus_elastic'''; end
     if ~isempty(bb.q_correction); bad{end+1} = 'q_correction'; end
+    if ~strcmp(bb.skin_island_relabel, 'off'); bad{end+1} = 'skin_island_relabel'; end
     if isfield(parameters, 'thermal_backend') && strcmpi(char(parameters.thermal_backend), 'babelbrain') ...
             && isfield(parameters, 'modules') && isfield(parameters.modules, 'run_heating_sims') ...
             && logical(parameters.modules.run_heating_sims)

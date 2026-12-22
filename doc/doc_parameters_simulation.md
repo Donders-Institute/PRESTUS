@@ -65,6 +65,7 @@ Used when `acoustic_backend` or `thermal_backend` is `babelbrain`, or when `io.e
 | `air_regions` | Internal air (sinuses, mastoid) as a pressure-release reflector mask. | `false` | Pseudo-CT path only (`ct_mapping` set); not applied to the free-water run. See [Internal air](doc_babelbrain_internals.md#internal-air-air_regions). |
 | `air_hu_window` | HU range classified as air for `air_regions`. | `[-1200, -400]` | BabelBrain's default. |
 | `air_keep_boundary` | Keep air components touching the domain boundary. | `false` | By default they are removed with the exterior air (cropping can split it). |
+| `skin_island_relabel` | BabelBrain's own mask step that sets skin pieces apart from the scalp to brain: `'off'`, `'largest'` (all but the largest piece), or `'box10'` (pieces under 10 % of the largest). | `'off'` | Native BabelBrain (0.4.1 and 0.8.8) applies it; PRESTUS writes the labels itself and skips it unless set. `'largest'` is BabelBrain's full-FOV default; `'box10'` its box-FOV rule, safer on a cropped grid. With and without `ct_mapping`; not with `babelbrain.medium: prestus`. |
 | `ct_use_petra` | PETRA density formula for `Webb-Marsac`. | `false` | |
 | `tx_mech_adjust_z_m` | Additional transducer standoff [m]. | `0` | Added to the automatic placement correction. |
 | `z_steering_m` | Pin BabelBrain `ZSteering` [m]. | `~` | Empty = auto-derived. |

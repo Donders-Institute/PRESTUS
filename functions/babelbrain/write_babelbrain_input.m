@@ -208,6 +208,20 @@ if ~isempty(idx_skull_gen)
     label_map(unassigned_skull) = 2;  % treat as cortical when undifferentiated
 end
 
+% babelbrain.skin_island_relabel: BabelBrain's own mask step that sets isolated
+% skin islands to brain (bypassed because PRESTUS writes the labels itself)
+island_mode = 'off';
+if isfield(parameters, 'babelbrain') && isfield(parameters.babelbrain, 'skin_island_relabel') ...
+        && ~isempty(parameters.babelbrain.skin_island_relabel)
+    island_mode = parameters.babelbrain.skin_island_relabel;
+end
+if ~use_table && ~strcmpi(island_mode, 'off')
+    [label_map, isl] = babelbrain_skin_island_relabel(label_map, island_mode);
+    fprintf(['[write_babelbrain_input] Skin-island relabel (%s): %d skin components, %d set to brain ' ...
+        '(%d of %d skin voxels; largest component %d voxels).\n'], island_mode, isl.n_components, ...
+        isl.n_relabelled, isl.vox_relabelled, isl.vox_skin, isl.largest_vox);
+end
+
 % babelbrain.medium 'prestus': the material classes replace the tissue labels
 % (same geometry: the classes come from the medium built on these masks)
 label_class = 'uint8';
