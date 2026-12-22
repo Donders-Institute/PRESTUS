@@ -68,20 +68,20 @@ The bounds come from the ITRUSST one-at-a-time sensitivity analysis, which varie
 
 ## Medium Property Ranges
 
-The tables list the default medium (`config/config_default.yaml`) and the four variant files in `config/uncertainty/`. Attenuation and absorption coefficients are in dB/(cm·MHz^y); the variant values are the ITRUSST 500 kHz values converted with y = 1 (`alpha_coeff` = α_500 kHz / 0.5). "–" marks a property the variant file does not list: the Trans variants run no heating, so their thermal properties are not used.
+The tables list the default medium (`config/config_default.yaml`) and the four variant files in `config/uncertainty/`. The variant values are the LOW and HIGH bounds of [TUS Tissue Properties v0.2.2](https://doi.org/10.5281/zenodo.24753500); `config/uncertainty/uncertainty_bound_map.yaml` sets which bound each property takes in each variant. Attenuation and absorption coefficients are in dB/(cm·MHz^y); the variant values are the ITRUSST 500 kHz values converted with y = 1 (`alpha_coeff` = α_500 kHz / 0.5). "–" marks a property the variant file does not list: the Trans variants run no heating, so their thermal properties are not used.
 
 ??? note "Brain and skull property tables"
     **Brain**
 
     | Property | Default | Temp-H | Temp-L | Trans-H | Trans-L | Unit |
     |---|---|---|---|---|---|---|
-    | Sound speed | 1546 | 1573 | 1520 | 1520 | 1573 | m/s |
+    | Sound speed | 1546 | 1573 | 1532 | 1532 | 1573 | m/s |
     | Density | 1046 | 1040 | 1050 | 1050 | 1040 | kg/m³ |
     | Attenuation coeff. | 0.59 | 0.984 | 0.308 | 0.308 | 0.984 | dB/(cm·MHz^y) |
     | Attenuation power | 1.2 | 1 | 1 | 1 | 1 | – |
-    | Thermal conductivity | 0.51 | 0.48 | 0.55 | – | – | W/(m·K) |
-    | Specific heat | 3630 | 3525 | 3718 | – | – | J/(kg·K) |
-    | Perfusion | 559 | 196 | 809 | – | – | mL/min/kg |
+    | Thermal conductivity | 0.51 | 0.502 | 0.565 | – | – | W/(m·K) |
+    | Specific heat | 3630 | 3598 | 3682 | – | – | J/(kg·K) |
+    | Perfusion | 559 | 187 | 797 | – | – | mL/min/kg |
     | Absorption fraction | 1 | 1 | 0.29 | – | – | – |
 
     **Skull**
@@ -90,18 +90,23 @@ The tables list the default medium (`config/config_default.yaml`) and the four v
 
     | Property | Default | Temp-H | Temp-L | Trans-H | Trans-L | Unit |
     |---|---|---|---|---|---|---|
-    | Sound speed | 2800 | 2871 | 2190 | 2190 | 2871 | m/s |
-    | Density | 1850 | 1080 | 1991 | 1080 | 1991 | kg/m³ |
+    | Sound speed | 2800 | 2903 | 2240 | 2240 | 2903 | m/s |
+    | Density | 1850 | 1711 | 1914 | 1711 | 1914 | kg/m³ |
     | Attenuation coeff. | 13.3 | 8.04 | 23.4 | 8.04 | 23.4 | dB/(cm·MHz^y) |
     | Attenuation power | 1 | 1 | 1 | 1 | 1 | – |
-    | Thermal conductivity | 0.32 | 0.30 | 0.36 | – | – | W/(m·K) |
-    | Specific heat | 1793 | 826 | 2524 | – | – | J/(kg·K) |
-    | Perfusion | 20 | 0 | 30 | – | – | mL/min/kg |
+    | Thermal conductivity | 0.32 | 0.30 | 0.435 | – | – | W/(m·K) |
+    | Specific heat | 1793 | 1330 | 2200 | – | – | J/(kg·K) |
+    | Perfusion | 20 | 0 | 43 | – | – | mL/min/kg |
     | Absorption | fraction 0.28 | coeff. 8.04 | coeff. 2.1 | – | – | –, dB/(cm·MHz^y) |
 
     **Rationale.** Temp-H combines low skull attenuation and density, which let more energy into the brain, with high brain attenuation and full brain absorption, which convert more of it to heat, and with the thermal bounds that raise temperature (low conductivity, specific heat, and perfusion). Temp-L takes the opposite bound of each. Trans-H combines low skull impedance and attenuation with low brain attenuation, so more energy reaches the target; Trans-L takes the opposite bound of each. Skull density and attenuation take the same bound in Temp-H and Trans-H; brain sound speed, density and attenuation and skull sound speed take opposite bounds.
 
     **Multi-compartment skull models.** With separate `skull_cortical` and `skull_trabecular` compartments, both get the single ITRUSST skull bound. To assign compartment-specific ranges, edit their values per compartment (see [Customising medium property ranges](#customising-medium-property-ranges)).
+
+??? developer "Where the variant values come from"
+    The four variant files are generated, not edited by hand. `config/uncertainty/tissue_properties/` holds `bounds.csv`, `meta.json`, and `LICENSE.md` of the TUS Tissue Properties release, unchanged (CC BY 4.0). `config/uncertainty/uncertainty_bound_map.yaml` names the data set version and DOI and, per variant, tissue, and property, the bound the variant takes (`low` or `high`). `functions/uncertainty/gen_uncertainty_bounds.py` combines the two and writes `config_medium_<variant>.yaml`, converting attenuation and skull absorption to 1 MHz coefficients (× 2, y = 1) and writing the skull bound to all three skull compartments.
+
+    To move to a new release, replace the three files in `tissue_properties/`, set `source.version` and `source.doi` in the bound map, run `python functions/uncertainty/gen_uncertainty_bounds.py`, and review the diff. The generator stops if the map and `meta.json` name different versions, a mapped bound is missing, or a unit differs from the expected one. CI runs it with `--check`, and `tests/test_uncertainty_bounds_source.m` recomputes every value from the CSV independently.
 
 ## Workflow Stages
 

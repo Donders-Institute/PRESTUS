@@ -1,0 +1,69 @@
+# Which ITRUSST tissue-property bound each uncertainty variant takes.
+#
+# The values come from tissue_properties/bounds.csv (TUS Tissue Properties, shipped unchanged with
+# its meta.json and LICENSE.md, CC BY 4.0). functions/uncertainty/gen_uncertainty_bounds.py writes
+# config_medium_<variant>.yaml from this file and the CSV; CI runs it with --check, so edit here
+# (or replace the CSV) and regenerate instead of editing the variant files.
+#
+# To move to a new data set version: replace the three files in tissue_properties/ with those of the
+# release, set source.version and source.doi below, run the generator, and review the diff.
+#
+# Bounds: low | high, per tissue and property, with the property names of bounds.csv. The skull bound
+# is written to skull, skull_trabecular and skull_cortical alike. Attenuation and skull absorption
+# are converted from dB/cm at 500 kHz to 1 MHz coefficients with y = 1 (x 2); brain absorption is a
+# fraction of attenuation. A variant lists only the properties it changes; the rest keep the default
+# medium. The directions follow the ITRUSST one-at-a-time sweep; they were assigned with the v0.1.0
+# bounds and kept for v0.2.2.
+
+source:
+  version: 0.2.2                      # must equal tissue_properties/meta.json
+  doi: 10.5281/zenodo.24753500
+  # Cited in the variant files, the uncertainty report and the Methods text of each variant's
+  # report (short: in-text citation; text: reference list entry).
+  citations:
+    dataset:
+      short: Kosciessa et al., 2026
+      text: >-
+        Kosciessa, J. Q., Webb, T., Martin, E., Treeby, B., Butts Pauly, K., Verhagen, L., & Pichardo, S.
+        (2026). TUS Tissue Properties (Version v0.2.2) [Computer software]. Zenodo.
+        https://doi.org/10.5281/zenodo.24753500
+    paper:
+      short: Kosciessa et al., in preparation
+      text: >-
+        Kosciessa, J. Q., Webb, T., Martin, E., Treeby, B., Butts Pauly, K., Verhagen, L., & Pichardo, S.
+        (in preparation). Impact of acoustic property uncertainty on transcranial ultrasound simulation.
+
+variants:
+  temp_high:
+    title: "Temp-H: medium properties that maximise brain heating (uncertainty variant temp_high)."
+    note: >-
+      Per property, the bound that raised brain heating in the ITRUSST one-at-a-time sweep. Heating
+      runs; the acoustic results of this variant do not bound intensity (see config_medium_trans_high).
+    brain: {sound_speed: high, density: low, attenuation: high, thermal_conductivity: low,
+            specific_heat: low, perfusion: low, absorption: high}
+    skull: {sound_speed: high, density: low, attenuation: low, thermal_conductivity: low,
+            specific_heat: low, perfusion: low, absorption: high}
+  temp_low:
+    title: "Temp-L: medium properties that minimise brain heating (uncertainty variant temp_low)."
+    note: >-
+      Per property, the bound that lowered brain heating in the ITRUSST one-at-a-time sweep.
+    brain: {sound_speed: low, density: high, attenuation: low, thermal_conductivity: high,
+            specific_heat: high, perfusion: high, absorption: low}
+    skull: {sound_speed: low, density: high, attenuation: high, thermal_conductivity: high,
+            specific_heat: high, perfusion: high, absorption: low}
+  trans_high:
+    title: "Trans-H: medium properties that maximise brain intensity (uncertainty variant trans_high)."
+    note: >-
+      Per acoustic property, the bound that raised brain intensity in the ITRUSST one-at-a-time
+      sweep. Acoustic only: the uncertainty pipeline does not run heating for this variant, so no
+      thermal properties are listed.
+    brain: {sound_speed: low, density: high, attenuation: low}
+    skull: {sound_speed: low, density: low, attenuation: low}
+  trans_low:
+    title: "Trans-L: medium properties that minimise brain intensity (uncertainty variant trans_low)."
+    note: >-
+      Per acoustic property, the bound that lowered brain intensity in the ITRUSST one-at-a-time
+      sweep. Acoustic only: the uncertainty pipeline does not run heating for this variant, so no
+      thermal properties are listed.
+    brain: {sound_speed: high, density: low, attenuation: high}
+    skull: {sound_speed: high, density: high, attenuation: high}

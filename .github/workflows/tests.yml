@@ -35,6 +35,8 @@ jobs:
         run: python tests/docs/gen_doc_icons.py --check
       - name: Load calculator data matches throughput.yaml
         run: python tests/docs/gen_load_data.py --check
+      - name: Uncertainty variant media match the ITRUSST bounds (bounds.csv + bound map)
+        run: python functions/uncertainty/gen_uncertainty_bounds.py --check
       - name: Every config key is documented, defaults match
         run: python tests/docs/check_param_docs.py
       - name: Relative links resolve
