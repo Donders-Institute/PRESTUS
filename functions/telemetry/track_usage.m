@@ -61,7 +61,9 @@ function payload = build_payload(event, parameters, options, pipe_options, level
     % changes. 2: run_id and uuid drawn independently of MATLAB's rand.
     % 3: fields grouped by consent level; outcomes added.
     % 4: category fields outside their valid set sent as 'other' (KNOWN_VALUE).
-    p.telemetry_schema = 4;
+    % 5: prestus_ver names the version the code leads to (VERSION-<n>-g<hash>
+    %    between tags, PRESTUS_VERSION), not git describe's last tag.
+    p.telemetry_schema = 5;
     p.consent_levels   = levels;
     p.consent_notice   = notice;
     p.run_type         = telemetry_run_type();

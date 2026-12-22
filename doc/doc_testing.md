@@ -190,7 +190,7 @@ cd nexus && python -m pytest -q      # includes the MATLAB round trip when MATLA
 
 ## Release Checklist
 
-1. CI green (levels 0–1 in `Tests`, and the latest physics run in `Tests (weekly)`; start one under Actions > Tests (weekly) > Run workflow if the last is stale).
+1. CI green (levels 0–1 in `Tests`, and the latest physics run in `Tests (weekly)`; start one under Actions > Tests (weekly) > Run workflow if the last is stale). GitHub runs scheduled and manual workflows from the default branch only: while `tests_weekly.yml` is not on `main`, run `run_all_tests('physics')` instead.
 2. `run_all_tests('itrusst')` and `run_all_tests('physics_3d')` on the GPU node.
 3. `run_all_tests('demo_acoustic')`, `run_all_tests('demo_thermal')`, `run_all_tests('demo_golden')`.
 4. `test_babelbrain` (`full`) and `test_jwave` if a backend or its environment changed.

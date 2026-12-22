@@ -88,12 +88,12 @@ Each pipeline run emits a `run_start` record and then `run_end` (on clean exit) 
     | Field | Description |
     |---|---|
     | `event` | Event type: `run_start`, `run_end`, or `run_error` |
-    | `telemetry_schema` | Version of the record format (currently `4`) |
+    | `telemetry_schema` | Version of the record format (currently `5`) |
     | `consent_levels`, `consent_notice` | The shared levels, and the version of the notice the choice was made under |
     | `run_type` | `technical` (test/CI run), `development`, or `deployment` (default). See [Technical, Development, and Deployment Runs](#technical-development-and-deployment-runs). |
     | `uuid` | Random UUID generated locally on first send; stored in `~/.prestus/uuid.txt`. Not linked to your identity or machine. |
     | `run_id` | Random UUID generated per pipeline run, so the records of one run can be told apart |
-    | `prestus_ver`, `prestus_hash` | Version string (from `git describe` or the `VERSION` file, e.g. `v0.5.1`) and short [git](https://git-scm.com/) commit hash of the running PRESTUS |
+    | `prestus_ver`, `prestus_hash` | Version (a tagged release as its tag, e.g. `v0.7.0`; other code as the version it leads to, e.g. `v0.8.0-dev-15-g1a2b3c4d`) and short [git](https://git-scm.com/) commit hash of the running PRESTUS |
     | `status` | `"success"` or `"error"` (on `run_end` and `run_error`) |
 
 ### Usage and Errors (`basic`)

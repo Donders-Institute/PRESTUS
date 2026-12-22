@@ -296,7 +296,7 @@ classdef (SharedTestFixtures = {prestus_paths}, TestTags = {'unit'}) test_teleme
             tc.verifyEqual(payload.event, 'run_end');
             tc.verifyEqual(payload.run_type, 'technical');
             tc.verifyEqual(payload.status, 'success');
-            tc.verifyEqual(payload.telemetry_schema, 4, 'event format version');
+            tc.verifyEqual(payload.telemetry_schema, 5, 'event format version');
             tc.verifyEqual(payload.consent_levels(:)', {'basic', 'performance', 'outcomes'});
             for f = {'toolboxes', 'timestamp_utc', 'hpc_gpu', 'transducer_name', 'os_version', ...
                      'use_gpu', 'hpc_name', 'layers', 'n_cpu_cores'}

@@ -59,7 +59,7 @@ Limits:
       "sidecar_version": 1,
       "kind": "acoustic_pressure",
       "created": "2026-10-07T16:00:00",
-      "generated_by": {"name": "PRESTUS", "version": "v0.6.1-42-gabc1234",
+      "generated_by": {"name": "PRESTUS", "version": "v0.7.0-dev-42-gabc1234",
                        "commit": "abc1234", "commit_date": "2026-10-07", "dirty": "no"},
       "subject_id": 1,
       "...": "kind-specific fields",

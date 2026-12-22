@@ -56,7 +56,7 @@ cache/                                     ← regenerable intermediates
 
 log/
     sub-XXX_<medium>_<timestamp><affix>.txt                MATLAB diary of the run
-    sub-XXX_<medium>_parameters<affix>.yaml                resolved parameters (human-readable; io.prestus_version: version, commit, commit date, uncommitted changes)
+    sub-XXX_<medium>_parameters<affix>.yaml                resolved parameters (human-readable; io.prestus_version: version, commit, commit date, uncommitted changes, git describe)
 
 debug/                                     ← diagnostic artefacts (simulation.debug: 1 only)
     manifest.jsonl  one line per debug file: stage, caption, writing function

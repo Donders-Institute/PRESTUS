@@ -205,14 +205,14 @@ python -c "import pydeface; print('pydeface OK')"
 
 ## Upgrade PRESTUS
 
-A new version can change default settings and results. Before upgrading, read its entry in the [changelog](CHANGELOG.md): the *Upgrade notes* list changed defaults and renamed keys, and the *Rerun guide* lists which earlier results change. To finish a study on the version it started with, keep that checkout and upgrade a second clone. `git describe --tags` names the version of a checkout, and each run log records its git hash.
+A new version can change default settings and results. Before upgrading, read its entry in the [changelog](CHANGELOG.md): the *Upgrade notes* list changed defaults and renamed keys, and the *Rerun guide* lists which earlier results change. To finish a study on the version it started with, keep that checkout and upgrade a second clone. `prestus_version` (in MATLAB) names the version of a checkout: a release as its tag, other code as the version it leads to with the commit (`v0.8.0-dev-15-g1a2b3c4d`); each run log records it.
 
 1. **Update the clone.** Check out a release or pull the branch you follow, then update the submodules you already have:
 
     ```bash
     cd PRESTUS
     git fetch --tags
-    git checkout v0.6.1     # a tagged release; or stay on main / development and run git pull
+    git checkout vX.Y.Z     # a release tag (vX.Y.Z-rcN: a release candidate); or stay on main / development and run git pull
     git submodule update
     ```
 
