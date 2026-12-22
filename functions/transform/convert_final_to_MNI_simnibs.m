@@ -96,10 +96,17 @@ function convert_simnibs(input_list, output_list, n, m2m_folder, parameters, opt
     env_overrides = simnibs_env_overrides(parameters);
     subject2mni_bin = fullfile(parameters.startup.simnibs_bin_path, 'subject2mni');
 
-    % SimNIBS always appends '_MNI' to the output stem
+    % SimNIBS always appends '_MNI' to the output stem. Each call writes to a
+    % unique temporary stem next to the output and renames the finished file
+    % onto it, so runs converting the same volume at the same time (e.g. two
+    % runs of one subject sharing <seg>/../mni) cannot overwrite or half-read
+    % each other's file.
+    tag = sprintf('_tmp%s', strrep(char(java.util.UUID.randomUUID()), '-', ''));
+    tmp_list = cell(1, n);
     simnibs_names = cell(1, n);
     for k = 1:n
-        simnibs_names{k} = strrep(output_list{k}, '.nii.gz', '_MNI.nii.gz');
+        tmp_list{k} = strrep(output_list{k}, '.nii.gz', [tag '.nii.gz']);
+        simnibs_names{k} = strrep(tmp_list{k}, '.nii.gz', '_MNI.nii.gz');
     end
 
     % Up to MaxParallel conversions at once; each is waited for and checked,
@@ -120,7 +127,7 @@ function convert_simnibs(input_list, output_list, n, m2m_folder, parameters, opt
             k = batch(b);
             logs{b} = [tempname() '_subject2mni.log'];
             [start_status(b), start_out{b}, procs{b}] = run_command({subject2mni_bin, ...
-                '--in', input_list{k}, '--out', output_list{k}, '--m2mpath', m2m_folder, ...
+                '--in', input_list{k}, '--out', tmp_list{k}, '--m2mpath', m2m_folder, ...
                 '--interpolation_order', num2str(orders(k))}, ...
                 'Env', env_overrides, 'Background', true, 'OutputFile', logs{b});
         end
@@ -142,19 +149,20 @@ function convert_simnibs(input_list, output_list, n, m2m_folder, parameters, opt
         end
     end
     if ~isempty(failed)
+        for k = 1:n
+            if isfile(simnibs_names{k}); delete(simnibs_names{k}); end
+        end
         error('PRESTUS:MNIConversionFailed', ...
             'subject2mni failed for %d of %d volumes:\n  %s', numel(failed), n, ...
             strjoin(failed, sprintf('\n  ')));
     end
 
+    % Post-hoc fill (SimNIBS writes 0 for out-of-FOV voxels) on the temporary
+    % file, then one rename onto the output (atomic on the same file system)
+    apply_fill_values(simnibs_names, n, options.FillValues);
     for k = 1:n
-        if ~strcmp(simnibs_names{k}, output_list{k}) && isfile(simnibs_names{k})
-            movefile(simnibs_names{k}, output_list{k});
-        end
+        movefile(simnibs_names{k}, output_list{k}, 'f');
     end
-
-    % Post-hoc fill: SimNIBS writes 0 for out-of-FOV voxels
-    apply_fill_values(output_list, n, options.FillValues);
 end
 
 % -------------------------------------------------------------------------

@@ -2,11 +2,12 @@ classdef (SharedTestFixtures = {prestus_paths}, TestTags = {'unit'}) test_mni_co
 % TEST_MNI_CONVERSION_PARALLEL  convert_final_to_MNI_simnibs, SimNIBS method.
 %
 % A fake subject2mni (POSIX sh) sleeps 1 s, copies --in to <out stem>_MNI.nii.gz
-% as SimNIBS does, and records --interpolation_order; an input whose name
+% as SimNIBS does, and records --interpolation_order next to the input; an input whose name
 % contains 'fail' exits 3 without output. Checks: every volume converted and
 % renamed, per-input interpolation orders, conversions overlap in time
 % (MaxParallel 1 as the negative control), and a failure still fails the
-% call and names only the failed volume.
+% call and names only the failed volume. Conversions go through a temporary
+% name: none is left behind, and a failed call leaves existing outputs as they were.
 %
 % Run with:   results = runtests('tests/test_mni_conversion_parallel.m');
 
@@ -32,7 +33,7 @@ classdef (SharedTestFixtures = {prestus_paths}, TestTags = {'unit'}) test_mni_co
                 'sleep 1', ...
                 'stem=${out%.nii.gz}', ...
                 'cp "$in" "${stem}_MNI.nii.gz"', ...
-                'echo "$ord" > "${stem}.order"');
+                'echo "$ord" > "${in%.nii.gz}.order"');
             fclose(fid);
             fileattrib(fake, '+x');
             tc.Params = struct('startup', struct('simnibs_bin_path', fullfile(tc.TmpDir, 'bin')));
@@ -50,7 +51,7 @@ classdef (SharedTestFixtures = {prestus_paths}, TestTags = {'unit'}) test_mni_co
                 tc.verifyTrue(isfile(out{k}), sprintf('%s not written', out{k}));
                 tc.verifyFalse(isfile(strrep(out{k}, '.nii.gz', '_MNI.nii.gz')), ...
                     'SimNIBS name must be renamed to the requested path');
-                order = strtrim(fileread(strrep(out{k}, '.nii.gz', '.order')));
+                order = strtrim(fileread(strrep(in{k}, '.nii.gz', '.order')));
                 tc.verifyEqual(order, expected{k}, sprintf('interpolation order of volume %d', k));
             end
         end
@@ -60,7 +61,7 @@ classdef (SharedTestFixtures = {prestus_paths}, TestTags = {'unit'}) test_mni_co
             convert_final_to_MNI_simnibs(in, fullfile(tc.TmpDir, 'm2m'), out, tc.Params, ...
                 'interpolation_order', 0);
             for k = 1:numel(out)
-                tc.verifyEqual(strtrim(fileread(strrep(out{k}, '.nii.gz', '.order'))), '0');
+                tc.verifyEqual(strtrim(fileread(strrep(in{k}, '.nii.gz', '.order'))), '0');
             end
         end
 
@@ -96,6 +97,25 @@ classdef (SharedTestFixtures = {prestus_paths}, TestTags = {'unit'}) test_mni_co
                 tc.verifySubstring(ME.message, 'fake failure');
                 tc.verifyFalse(contains(ME.message, 'ok1'), 'successful volumes are not listed');
             end
+        end
+
+        function no_temporary_files_left(tc)
+            [in, out] = tc.volumes({'t1', 't2', 't3'});
+            convert_final_to_MNI_simnibs(in, fullfile(tc.TmpDir, 'm2m'), out, tc.Params, 'MaxParallel', 3);
+            tc.verifyEmpty(dir(fullfile(tc.TmpDir, '*_tmp*')), 'temporary conversion files remain');
+            for k = 1:numel(out)
+                tc.verifyEqual(fileread(out{k}), sprintf('t%d', k));
+            end
+        end
+
+        function failure_keeps_existing_outputs(tc)
+            % negative control: a failed call renames nothing onto the outputs
+            [in, out] = tc.volumes({'keep1', 'fail_x'});
+            fid = fopen(out{1}, 'w'); fprintf(fid, 'previous'); fclose(fid);
+            tc.verifyError(@() convert_final_to_MNI_simnibs(in, fullfile(tc.TmpDir, 'm2m'), out, ...
+                tc.Params, 'MaxParallel', 2), 'PRESTUS:MNIConversionFailed');
+            tc.verifyEqual(fileread(out{1}), 'previous');
+            tc.verifyEmpty(dir(fullfile(tc.TmpDir, '*_tmp*')), 'temporary conversion files remain');
         end
 
         function missing_program_fails(tc)
