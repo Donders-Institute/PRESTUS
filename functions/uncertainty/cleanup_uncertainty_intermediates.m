@@ -25,7 +25,8 @@ arguments
     parameters (1,1) struct
 end
 
-    medium    = parameters.simulation.medium;
+    medium    = char(parameters.simulation.medium);   % a string scalar from YAML would make
+                                                     % [subj '_' medium ...] a string array
     subj      = sprintf('sub-%03d', parameters.subject_id);
     cache_dir = fullfile(get_output_dir(parameters), 'cache');
 

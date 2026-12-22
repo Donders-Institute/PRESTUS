@@ -43,22 +43,31 @@ classdef (SharedTestFixtures = {prestus_paths}, TestTags = {'unit'}) test_cleanu
         end
 
         function test_removes_only_its_own_affix(tc)
-            % Caches carry the run's affix (HEAD_CACHE_FILENAME); another run's stay
-            root = tc.applyFixture(matlab.unittest.fixtures.TemporaryFolderFixture).Folder;
-            p = struct('subject_id', 1, 'simulation', struct('medium', 'layered'), ...
-                'path', struct('sim', root), 'io', struct('save_matrices', 0, 'output_affix', '_A'));
-            cache_dir = fullfile(root, 'sub-001', 'cache');
-            mkdir(cache_dir);
-            removed = {'sub-001_layered_rotated_scaled_A.mat', 'sub-001_layered_cropped_smoothed_A.mat'};
-            kept    = {'sub-001_layered_rotated_scaled_B.mat', 'sub-001_layered_cropped_smoothed_B.mat', ...
-                       'sub-001_layered_cropped_smoothed.mat'};
-            cellfun(@(f) touch(fullfile(cache_dir, f)), [kept, removed]);
-            evalc('cleanup_uncertainty_intermediates(p)');
-            for f = removed
-                tc.verifyFalse(isfile(fullfile(cache_dir, f{1})), f{1});
-            end
-            for f = kept   % negative control: other runs' caches
-                tc.verifyTrue(isfile(fullfile(cache_dir, f{1})), f{1});
+            % Caches carry the run's affix (HEAD_CACHE_FILENAME); another run's stay.
+            % Medium and affix as char and as string scalars: load_parameters
+            % returns YAML text as strings (2026-12-21: a string medium made
+            % the cleanup fail in delete)
+            forms = {@char, @string};
+            for im = 1:2
+                for ia = 1:2
+                    root = tc.applyFixture(matlab.unittest.fixtures.TemporaryFolderFixture).Folder;
+                    p = struct('subject_id', 1, 'simulation', struct('medium', forms{im}('layered')), ...
+                        'path', struct('sim', root), 'io', struct('save_matrices', 0, 'output_affix', forms{ia}('_A')));
+                    cache_dir = fullfile(root, 'sub-001', 'cache');
+                    mkdir(cache_dir);
+                    removed = {'sub-001_layered_rotated_scaled_A.mat', 'sub-001_layered_cropped_smoothed_A.mat'};
+                    kept    = {'sub-001_layered_rotated_scaled_B.mat', 'sub-001_layered_cropped_smoothed_B.mat', ...
+                               'sub-001_layered_cropped_smoothed.mat'};
+                    cellfun(@(f) touch(fullfile(cache_dir, f)), [kept, removed]);
+                    form = sprintf('medium %s, affix %s', func2str(forms{im}), func2str(forms{ia}));
+                    evalc('cleanup_uncertainty_intermediates(p)');
+                    for f = removed
+                        tc.verifyFalse(isfile(fullfile(cache_dir, f{1})), [f{1} ' (' form ')']);
+                    end
+                    for f = kept   % negative control: other runs' caches
+                        tc.verifyTrue(isfile(fullfile(cache_dir, f{1})), [f{1} ' (' form ')']);
+                    end
+                end
             end
         end
 
