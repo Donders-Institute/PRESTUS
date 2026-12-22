@@ -45,13 +45,15 @@ To look up a setting, see [Parameters](doc_parameters.md); for an error message,
 
 ## Versions
 
-The `main` branch is the stable release line and the [`development` branch](https://github.com/Donders-Institute/PRESTUS/tree/development) carries new features. [Releases](https://github.com/Donders-Institute/PRESTUS/releases) are tagged with a version number; the run log prints the git hash of the checkout. Use the version selector in the page header to read the documentation of another branch.
+The `main` branch is the stable release line and the [`development` branch](https://github.com/Donders-Institute/PRESTUS/tree/development) carries new features. [Releases](https://github.com/Donders-Institute/PRESTUS/releases) are tagged with a version number (release candidates `vX.Y.Z-rcN` are test versions of the next release); the run log records the version and git hash of the checkout. Use the version selector in the page header to read the documentation of another branch.
 
 ## Citation
 
 If you use PRESTUS for a publication, please cite:
 
-> Kosciessa, J. Q., Chetverikov, A., Cornelissen, M., van der Zee, K., Carpino, E., Wimmers, M., Adelhöfer, N., Meijer, S., & Verhagen, L. (2026). PRESTUS (0.6.0). Zenodo. https://doi.org/10.5281/zenodo.15095860
+> Kosciessa, J. Q., Chetverikov, A., Cornelissen, M., Carpino, E., van der Zee, K., Wimmers, M., Adelhöfer, N., Meijer, S., & Verhagen, L. (2026). PRESTUS [Computer software]. Zenodo. https://doi.org/10.5281/zenodo.15095860
+
+This DOI covers all versions. Please also report the PRESTUS version you used: `prestus_version` prints it, and every run log records it.
 
 ## License and Disclaimer
 
