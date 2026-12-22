@@ -73,7 +73,7 @@ Adds the PRESTUS Nexus, an app to configure, check, and run simulations; a libra
 - Methods section to copy into a manuscript
 - ITRUSST reporting overview
 - Cranial thermal index (TIC)
-- Uncertainty variants from the ITRUSST tissue-property bounds (TUS Tissue Properties v0.2.2) (*experimental*)
+- Uncertainty variants from the ITRUSST tissue-property bounds (ITRUSST Tissue Properties Database v0.2.3) (*experimental*)
 - Study manifests
 - Targeting accuracy
 - Group MNI maps (*experimental*)

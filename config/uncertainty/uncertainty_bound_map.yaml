@@ -1,6 +1,6 @@
 # Which ITRUSST tissue-property bound each uncertainty variant takes.
 #
-# The values come from tissue_properties/bounds.csv (TUS Tissue Properties, shipped unchanged with
+# The values come from tissue_properties/bounds.csv (ITRUSST Tissue Properties Database, shipped unchanged with
 # its meta.json and LICENSE.md, CC BY 4.0). functions/uncertainty/gen_uncertainty_bounds.py writes
 # config_medium_<variant>.yaml from this file and the CSV; CI runs it with --check, so edit here
 # (or replace the CSV) and regenerate instead of editing the variant files.
@@ -13,25 +13,26 @@
 # are converted from dB/cm at 500 kHz to 1 MHz coefficients with y = 1 (x 2); brain absorption is a
 # fraction of attenuation. A variant lists only the properties it changes; the rest keep the default
 # medium. The directions follow the ITRUSST one-at-a-time sweep; they were assigned with the v0.1.0
-# bounds and kept for v0.2.2.
+# bounds and kept since (values unchanged from v0.2.2 to v0.2.3).
 
 source:
-  version: 0.2.2                      # must equal tissue_properties/meta.json
-  doi: 10.5281/zenodo.24753500
+  version: 0.2.3                      # must equal tissue_properties/meta.json
+  doi: 10.5281/zenodo.25527410
   # Cited in the variant files, the uncertainty report and the Methods text of each variant's
   # report (short: in-text citation; text: reference list entry).
   citations:
     dataset:
-      short: Kosciessa et al., 2026
+      short: Kosciessa et al., 2026b
       text: >-
-        Kosciessa, J. Q., Webb, T., Martin, E., Treeby, B., Butts Pauly, K., Verhagen, L., & Pichardo, S.
-        (2026). TUS Tissue Properties (Version v0.2.2) [Computer software]. Zenodo.
-        https://doi.org/10.5281/zenodo.24753500
+        Kosciessa, J. Q., Webb, T., Martin, E., Treeby, B., Yengul, S., Butts Pauly, K., Verhagen, L., &
+        Pichardo, S. (2026b). ITRUSST Tissue Properties Database (Version v0.2.3) [Data set]. Zenodo.
+        https://doi.org/10.5281/zenodo.25527410
     paper:
-      short: Kosciessa et al., in preparation
+      short: Kosciessa et al., 2026a
       text: >-
         Kosciessa, J. Q., Webb, T., Martin, E., Treeby, B., Butts Pauly, K., Verhagen, L., & Pichardo, S.
-        (in preparation). Impact of acoustic property uncertainty on transcranial ultrasound simulation.
+        (2026a). Impact of acoustic property uncertainty on transcranial ultrasound simulation. bioRxiv.
+        https://doi.org/10.64898/2026.10.30.763065
 
 variants:
   temp_high:

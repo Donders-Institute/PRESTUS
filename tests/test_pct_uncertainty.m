@@ -58,7 +58,7 @@ classdef (SharedTestFixtures = {prestus_paths}, TestTags = {'unit'}) test_pct_un
             tc.verifyEqual(s.properties.pseudoCT_HU.min, 500);
             tc.verifyEqual(s.reference.skull.sound_speed, p.medium_properties.skull.sound_speed);
             tc.verifyEqual(sort(fieldnames(s.bounds)), sort({'temp_high'; 'temp_low'; 'trans_high'; 'trans_low'}));
-            tc.verifyEqual(s.bounds.trans_high.sound_speed, 2240);   % TUS Tissue Properties v0.2.2 skull LOW
+            tc.verifyEqual(s.bounds.trans_high.sound_speed, 2240);   % ITRUSST Tissue Properties Database v0.2.3 skull LOW
         end
 
         function rejectedBoundIsSkipped(tc)

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Write the uncertainty variant media from the ITRUSST tissue-property bounds.
 
-Reads config/uncertainty/tissue_properties/bounds.csv (TUS Tissue Properties, shipped unchanged with
+Reads config/uncertainty/tissue_properties/bounds.csv (ITRUSST Tissue Properties Database, shipped unchanged with
 its meta.json) and config/uncertainty/uncertainty_bound_map.yaml (which bound each variant takes) and
 writes config/uncertainty/config_medium_<variant>.yaml, the files UNCERTAINTY_MEDIUM_LAYER and the
 Nexus read. Conversions: attenuation and skull absorption from dB/cm at 500 kHz to 1 MHz
@@ -79,7 +79,7 @@ def render(name: str, spec: dict, bounds: dict, source: dict) -> str:
     lines += comment(spec["note"]) + ["#"]
     lines += comment(
         f"Brain and skull values: lower (LOW) or upper (HIGH) bound of each property in the ITRUSST "
-        f"tissue property table (TUS Tissue Properties v{source['version']}, bounds.csv). Attenuation "
+        f"tissue property table (ITRUSST Tissue Properties Database v{source['version']}, bounds.csv). Attenuation "
         f"and absorption are 1 MHz coefficients with y = 1 (alpha_coeff = alpha_500kHz / 0.5). The "
         f"single skull bound is used for all skull compartments. Tissues and properties not listed "
         f"keep the default medium.")

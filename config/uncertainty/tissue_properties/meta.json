@@ -1,6 +1,6 @@
 {
-  "version": "0.2.2",
-  "date": "2026-12-02",
-  "title": "TUS Tissue Properties",
-  "description": "Literature values and LOW/reference/HIGH bounds from Supplementary Table S1 and Table 1 of Kosciessa et al. (in preparation), checked against the source papers. Absorption is given as absorption coefficient only."
+  "version": "0.2.3",
+  "date": "2026-12-22",
+  "title": "ITRUSST Tissue Properties Database",
+  "description": "Literature values and LOW/reference/HIGH bounds from Supplementary Table S1 and Table 1 of Kosciessa et al. (2026, bioRxiv), checked against the source papers. Absorption is given as absorption coefficient only."
 }

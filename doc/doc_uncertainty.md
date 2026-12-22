@@ -68,7 +68,7 @@ The bounds come from the ITRUSST one-at-a-time sensitivity analysis, which varie
 
 ## Medium Property Ranges
 
-The tables list the default medium (`config/config_default.yaml`) and the four variant files in `config/uncertainty/`. The variant values are the LOW and HIGH bounds of [TUS Tissue Properties v0.2.2](https://doi.org/10.5281/zenodo.24753500); `config/uncertainty/uncertainty_bound_map.yaml` sets which bound each property takes in each variant. Attenuation and absorption coefficients are in dB/(cm·MHz^y); the variant values are the ITRUSST 500 kHz values converted with y = 1 (`alpha_coeff` = α_500 kHz / 0.5). "–" marks a property the variant file does not list: the Trans variants run no heating, so their thermal properties are not used.
+The tables list the default medium (`config/config_default.yaml`) and the four variant files in `config/uncertainty/`. The variant values are the LOW and HIGH bounds of [ITRUSST Tissue Properties Database v0.2.3](https://doi.org/10.5281/zenodo.25527410); `config/uncertainty/uncertainty_bound_map.yaml` sets which bound each property takes in each variant. Attenuation and absorption coefficients are in dB/(cm·MHz^y); the variant values are the ITRUSST 500 kHz values converted with y = 1 (`alpha_coeff` = α_500 kHz / 0.5). "–" marks a property the variant file does not list: the Trans variants run no heating, so their thermal properties are not used.
 
 ??? note "Brain and skull property tables"
     **Brain**
@@ -104,7 +104,7 @@ The tables list the default medium (`config/config_default.yaml`) and the four v
     **Multi-compartment skull models.** With separate `skull_cortical` and `skull_trabecular` compartments, both get the single ITRUSST skull bound. To assign compartment-specific ranges, edit their values per compartment (see [Customising medium property ranges](#customising-medium-property-ranges)).
 
 ??? developer "Where the variant values come from"
-    The four variant files are generated, not edited by hand. `config/uncertainty/tissue_properties/` holds `bounds.csv`, `meta.json`, and `LICENSE.md` of the TUS Tissue Properties release, unchanged (CC BY 4.0). `config/uncertainty/uncertainty_bound_map.yaml` names the data set version and DOI and, per variant, tissue, and property, the bound the variant takes (`low` or `high`). `functions/uncertainty/gen_uncertainty_bounds.py` combines the two and writes `config_medium_<variant>.yaml`, converting attenuation and skull absorption to 1 MHz coefficients (× 2, y = 1) and writing the skull bound to all three skull compartments.
+    The four variant files are generated, not edited by hand. `config/uncertainty/tissue_properties/` holds `bounds.csv`, `meta.json`, and `LICENSE.md` of the ITRUSST Tissue Properties Database release, unchanged (CC BY 4.0). `config/uncertainty/uncertainty_bound_map.yaml` names the data set version and DOI and, per variant, tissue, and property, the bound the variant takes (`low` or `high`). `functions/uncertainty/gen_uncertainty_bounds.py` combines the two and writes `config_medium_<variant>.yaml`, converting attenuation and skull absorption to 1 MHz coefficients (× 2, y = 1) and writing the skull bound to all three skull compartments.
 
     To move to a new release, replace the three files in `tissue_properties/`, set `source.version` and `source.doi` in the bound map, run `python functions/uncertainty/gen_uncertainty_bounds.py`, and review the diff. The generator stops if the map and `meta.json` name different versions, a mapped bound is missing, or a unit differs from the expected one. CI runs it with `--check`, and `tests/test_uncertainty_bounds_source.m` recomputes every value from the CSV independently.
 
@@ -317,7 +317,7 @@ stats.bounds                                        % skull values of each bound
 The prediction applies the configured `pct.mapping_*` to the skull voxels of the head-preprocessing cache when it exists (`stats.source = 'grid'`, as modelled), else of `pseudoCT.nii.gz` and `tissues_mask.nii.gz` before cropping, resampling, and smoothing (`'native'`).
 
 ??? note "References"
-    The variant bounds are the lower and upper values of the ITRUSST tissue property table (in preparation) and the property directions of its one-at-a-time sensitivity analysis. Sources cited in the table for the bounds include:
+    The variant bounds are the lower and upper values of the ITRUSST Tissue Properties Database (Kosciessa et al., 2026a, bioRxiv, https://doi.org/10.64898/2026.10.30.763065) and the property directions of its one-at-a-time sensitivity analysis. Sources cited in the table for the bounds include:
 
     - Aubry, J.-F., et al. ITRUSST consensus on biophysical safety for transcranial ultrasound stimulation. *Brain Stimulation* **18**, 1896–1905 (2025). https://doi.org/10.1016/j.brs.2025.10.007 (safety limits of the report)
     - Aubry, J.-F. et al. Benchmark problems for transcranial ultrasound simulation: Intercomparison of compressional wave models. *J Acoust Soc Am* **152**, 1003–1019 (2022). https://doi.org/10.1121/10.0013426 (skull reference values).

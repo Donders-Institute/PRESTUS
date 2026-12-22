@@ -1,50 +1,50 @@
-version,tissue,property,bound,value,unit,id,notes
-0.2.2,skull,sound_speed,low,2240,m/s,skull-c-002,
-0.2.2,skull,sound_speed,high,2903,m/s,skull-c-016,
-0.2.2,skull,sound_speed,reference,2550,m/s,,reference benchmark (Table 1)
-0.2.2,skull,density,low,1711,kg/m3,skull-rho-011,
-0.2.2,skull,density,high,1914,kg/m3,skull-rho-016,
-0.2.2,skull,density,reference,1775,kg/m3,,reference benchmark (Table 1)
-0.2.2,skull,attenuation,low,4.02,dB/cm @0.5 MHz,skull-att-003,
-0.2.2,skull,attenuation,high,11.7,dB/cm @0.5 MHz,skull-att-013,
-0.2.2,skull,attenuation,reference,6,dB/cm @0.5 MHz,,reference benchmark (Table 1)
-0.2.2,skull,thermal_conductivity,low,0.3,W/m/K,skull-k-012,midpoint of the reported range 0.26–0.34 (fresh femur); non-skull bone; no cranial measurement found
-0.2.2,skull,thermal_conductivity,high,0.435,W/m/K,skull-k-011,midpoint of the reported range 0.373–0.496 (rib); non-skull bone
-0.2.2,skull,thermal_conductivity,reference,0.375,W/m/K,,reference (Table 1): median of the included human bone values; not a single measurement
-0.2.2,skull,specific_heat,low,1330,J/kg/K,skull-cp-006,"non-human, non-skull bone (cow cortical); tier 3 added because human bone holds one study"
-0.2.2,skull,specific_heat,high,2200,J/kg/K,skull-cp-014,non-skull bone (fresh femur ends); no cranial measurement found
-0.2.2,skull,specific_heat,reference,1950,J/kg/K,,"reference (Table 1): mean of compact and cancellous human femur (Biyikli et al., 1986)"
-0.2.2,skull,perfusion,low,0,mL/min/kg,skull-w-001,physical limit
-0.2.2,skull,perfusion,high,43,mL/min/kg,skull-w-006,"non-skull bone (whole skeleton; men ≤ 55 y); no cranial measurement found; marrow-rich trochanter values (skull-w-007, skull-w-008) excluded"
-0.2.2,skull,perfusion,reference,19,mL/min/kg,,"reference (Table 1): mean of cortical (0) and cancellous bone (38.4; Kubo et al., 2001, age ≤ 55 years); not a single measurement"
-0.2.2,brain,sound_speed,low,1532,m/s,brain-c-003,
-0.2.2,brain,sound_speed,high,1573,m/s,brain-c-009,
-0.2.2,brain,sound_speed,reference,1560,m/s,,reference benchmark (Table 1)
-0.2.2,brain,density,low,1040,kg/m3,brain-rho-001,
-0.2.2,brain,density,high,1050,kg/m3,brain-rho-007,
-0.2.2,brain,density,reference,1040,kg/m3,,reference benchmark (Table 1)
-0.2.2,brain,attenuation,low,0.154,dB/cm @0.5 MHz,brain-att-002,named exception: non-human (cow); pairs with the absorption values of the same study
-0.2.2,brain,attenuation,high,0.492,dB/cm @0.5 MHz,brain-att-014,
-0.2.2,brain,attenuation,reference,0.3,dB/cm @0.5 MHz,,reference benchmark (Table 1)
-0.2.2,brain,thermal_conductivity,low,0.502,W/m/K,brain-k-004,
-0.2.2,brain,thermal_conductivity,high,0.565,W/m/K,brain-k-006,
-0.2.2,brain,thermal_conductivity,reference,0.533,W/m/K,,"reference (Table 1): mean of white and grey matter (Cooper & Trezek, 1972)"
-0.2.2,brain,specific_heat,low,3598,J/kg/K,brain-cp-010,
-0.2.2,brain,specific_heat,high,3682,J/kg/K,brain-cp-011,
-0.2.2,brain,specific_heat,reference,3682,J/kg/K,brain-cp-012,"reference (Table 1): mixed grey and white matter (Cooper & Trezek, 1972); equals the HIGH"
-0.2.2,brain,perfusion,low,187,mL/min/kg,brain-w-018,
-0.2.2,brain,perfusion,high,797,mL/min/kg,brain-w-026,
-0.2.2,brain,perfusion,reference,540,mL/min/kg,,reference (Table 1): median of the included whole-brain values
-0.2.2,skull,absorption,low,1.05,dB/cm @0.5 MHz,skull-alpha-003,"named exception: White et al. (1978) fresh sample, listed separately from the formalin-stored samples"
-0.2.2,skull,absorption,high,4.02,dB/cm @0.5 MHz,skull-alpha-004,attenuation LOW (skull-att-003) as upper limit of absorption
-0.2.2,skull,absorption,reference,1.35,dB/cm @0.5 MHz,skull-alpha-001,"reference (Table 1): Pinton et al. (2012), human cortical skull bone; b = 1 assumed"
-0.2.2,brain,absorption,low,0.29,fraction,,"fraction of brain attenuation; gray matter ratio of absorption to attenuation (Lyons & Parker, 1988; brain-alpha-004)"
-0.2.2,brain,absorption,high,1.00,fraction,,"fraction of brain attenuation; full absorption (absorption equals attenuation); physical limit, not a measurement"
-0.2.2,brain,absorption,reference,0.77,fraction,,"fraction of brain attenuation; white matter (Lyons & Parker, 1988, who report 77–100% for brain; brain-alpha-007)"
-0.2.2,water,sound_speed,uniform,1482,m/s,water-c-001,Table 1 uses 1482 (IT'IS v5.0: 1482.3)
-0.2.2,water,density,uniform,994,kg/m3,water-rho-001,Table 1 uses 994 (IT'IS v5.0: 994.04)
-0.2.2,water,attenuation,uniform,0.00055,dB/cm @0.5 MHz,water-att-002,
-0.2.2,water,thermal_conductivity,uniform,0.6,W/m/K,water-k-001,Table 1 uses 0.6 (IT'IS v5.0: 0.6045)
-0.2.2,water,specific_heat,uniform,4178,J/kg/K,water-cp-001,
-0.2.2,water,perfusion,uniform,0,mL/min/kg,water-w-001,
-0.2.2,water,absorption,uniform,0.00055,dB/cm @0.5 MHz,water-alpha-001,all attenuation absorbed in water; equals the attenuation water-att-002
+version,tissue,property,bound,value,unit,id,ref,notes
+0.2.3,skull,sound_speed,low,2240,m/s,skull-c-002,fry1978,
+0.2.3,skull,sound_speed,high,2903,m/s,skull-c-016,fry1978,
+0.2.3,skull,sound_speed,reference,2550,m/s,,aubry2022,mean of cortical (2800) and trabecular (2300) bone
+0.2.3,skull,density,low,1711,kg/m3,skull-rho-011,webb2021,
+0.2.3,skull,density,high,1914,kg/m3,skull-rho-016,fry1978,
+0.2.3,skull,density,reference,1775,kg/m3,,aubry2022,mean of cortical (1850) and trabecular (1700) bone
+0.2.3,skull,attenuation,low,4.02,dB/cm @0.5 MHz,skull-att-003,white2006,
+0.2.3,skull,attenuation,high,11.7,dB/cm @0.5 MHz,skull-att-013,fry1978,
+0.2.3,skull,attenuation,reference,6,dB/cm @0.5 MHz,,aubry2022,mean of cortical (4) and trabecular (8) bone
+0.2.3,skull,thermal_conductivity,low,0.3,W/m/K,skull-k-012,biyikli1986,midpoint of 0.26–0.34; femur (no cranial data)
+0.2.3,skull,thermal_conductivity,high,0.435,W/m/K,skull-k-011,bowman1981,midpoint of 0.373–0.496; rib (no cranial data)
+0.2.3,skull,thermal_conductivity,reference,0.375,W/m/K,,bowman1979;bowman1981;biyikli1986;grafstein1957,"median of skull-k-010, skull-k-011, skull-k-012, skull-k-016 (ranges at midpoints)"
+0.2.3,skull,specific_heat,low,1330,J/kg/K,skull-cp-006,morley1986,cow cortical bone; non-human tier added (one human bone study)
+0.2.3,skull,specific_heat,high,2200,J/kg/K,skull-cp-014,biyikli1986,fresh femur ends (no cranial data)
+0.2.3,skull,specific_heat,reference,1950,J/kg/K,,biyikli1986,"mean of compact and cancellous femur (skull-cp-013, skull-cp-014)"
+0.2.3,skull,perfusion,low,0,mL/min/kg,skull-w-001,mcintosh2010,physical limit
+0.2.3,skull,perfusion,high,43,mL/min/kg,skull-w-006,wootton1976,"whole skeleton, men ≤ 55 y (no cranial data); marrow-rich skull-w-007, skull-w-008 excluded"
+0.2.3,skull,perfusion,reference,19,mL/min/kg,,kubo2001;mcintosh2010,"mean of cortical (0) and cancellous bone (38.4, age ≤ 55 y): skull-w-001, skull-w-005"
+0.2.3,brain,sound_speed,low,1532,m/s,brain-c-003,schiefer1968,
+0.2.3,brain,sound_speed,high,1573,m/s,brain-c-009,kremkau1981,
+0.2.3,brain,sound_speed,reference,1560,m/s,,aubry2022,benchmark value
+0.2.3,brain,density,low,1040,kg/m3,brain-rho-001,cooper1972,
+0.2.3,brain,density,high,1050,kg/m3,brain-rho-007,cooper1972,
+0.2.3,brain,density,reference,1040,kg/m3,,aubry2022,benchmark value
+0.2.3,brain,attenuation,low,0.154,dB/cm @0.5 MHz,brain-att-002,lyons1988,named exception: cow; pairs with the absorption of the same study
+0.2.3,brain,attenuation,high,0.492,dB/cm @0.5 MHz,brain-att-014,kremkau1981,
+0.2.3,brain,attenuation,reference,0.3,dB/cm @0.5 MHz,,aubry2022,benchmark value
+0.2.3,brain,thermal_conductivity,low,0.502,W/m/K,brain-k-004,cooper1972,
+0.2.3,brain,thermal_conductivity,high,0.565,W/m/K,brain-k-006,cooper1972,
+0.2.3,brain,thermal_conductivity,reference,0.533,W/m/K,,cooper1972,"mean of white and grey matter (brain-k-004, brain-k-006)"
+0.2.3,brain,specific_heat,low,3598,J/kg/K,brain-cp-010,cooper1972,
+0.2.3,brain,specific_heat,high,3682,J/kg/K,brain-cp-011,cooper1972,
+0.2.3,brain,specific_heat,reference,3682,J/kg/K,brain-cp-012,cooper1972,mixed grey/white matter; equals HIGH
+0.2.3,brain,perfusion,low,187,mL/min/kg,brain-w-018,meyer1978,
+0.2.3,brain,perfusion,high,797,mL/min/kg,brain-w-026,ingvar1965,
+0.2.3,brain,perfusion,reference,540,mL/min/kg,,kety1948;madsen1992;muer2024;parkes2004;scheinberg1954,"median of whole-brain values (brain-w-006, brain-w-010, brain-w-020, brain-w-021, brain-w-022)"
+0.2.3,skull,absorption,low,1.05,dB/cm @0.5 MHz,skull-alpha-003,white1978,"named exception: fresh sample, listed apart from the formalin-stored samples"
+0.2.3,skull,absorption,high,4.02,dB/cm @0.5 MHz,skull-alpha-004,white2006,skull attenuation LOW (skull-att-003) as upper limit of absorption
+0.2.3,skull,absorption,reference,1.35,dB/cm @0.5 MHz,skull-alpha-001,pinton2012,human cortical skull; b = 1 assumed
+0.2.3,brain,absorption,low,0.29,fraction,,lyons1988,fraction of attenuation; gray matter (brain-alpha-004)
+0.2.3,brain,absorption,high,1.00,fraction,,,fraction of attenuation; physical limit (absorption = attenuation)
+0.2.3,brain,absorption,reference,0.77,fraction,,lyons1988,fraction of attenuation; white matter (brain-alpha-007; brain 77–100 %)
+0.2.3,water,sound_speed,uniform,1482,m/s,water-c-001,baumgartner2025,rounded from 1482.3
+0.2.3,water,density,uniform,994,kg/m3,water-rho-001,baumgartner2025,rounded from 994.04
+0.2.3,water,attenuation,uniform,0.00055,dB/cm @0.5 MHz,water-att-002,baumgartner2025,
+0.2.3,water,thermal_conductivity,uniform,0.6,W/m/K,water-k-001,baumgartner2025,rounded from 0.6045
+0.2.3,water,specific_heat,uniform,4178,J/kg/K,water-cp-001,baumgartner2025,
+0.2.3,water,perfusion,uniform,0,mL/min/kg,water-w-001,baumgartner2025,
+0.2.3,water,absorption,uniform,0.00055,dB/cm @0.5 MHz,water-alpha-001,hill2004,all attenuation absorbed; equals water-att-002

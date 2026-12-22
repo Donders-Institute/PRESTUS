@@ -9,10 +9,10 @@ function src = uncertainty_bounds_source()
 %
 % Output:
 %   src - struct with fields
-%         .version        data set version, e.g. '0.2.2'
-%         .doi            version DOI, e.g. '10.5281/zenodo.24753500'
+%         .version        data set version, e.g. '0.2.3'
+%         .doi            version DOI, e.g. '10.5281/zenodo.25527410'
 %         .url            'https://doi.org/<doi>'
-%         .name           'TUS Tissue Properties v0.2.2'
+%         .name           'ITRUSST Tissue Properties Database v0.2.3'
 %         .dataset_short  in-text citation of the data set
 %         .dataset_html   reference-list entry of the data set (HTML, DOI linked)
 %         .paper_short    in-text citation of the paper that derives the variants
@@ -31,7 +31,7 @@ function src = uncertainty_bounds_source()
     src.version       = char(string(s.version));
     src.doi           = char(string(s.doi));
     src.url           = ['https://doi.org/' src.doi];
-    src.name          = ['TUS Tissue Properties v' src.version];
+    src.name          = ['ITRUSST Tissue Properties Database v' src.version];
     src.dataset_short = char(string(c.dataset.short));
     src.dataset_html  = reference_html(c.dataset.text);
     src.paper_short   = char(string(c.paper.short));
