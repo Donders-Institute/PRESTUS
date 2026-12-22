@@ -113,12 +113,12 @@ Results from v0.6.x change if your runs used any of the following. Fixes to feat
 
 **Interface**
 
-- **PRESTUS Nexus** (`prestus_nexus`; see [doc_nexus.md](doc_nexus.md)): a standalone app to build, check, and run configs locally or on a cluster, also over SSH. It covers a free-water demo, a QuickStart from a T1 and an MNI target, transducers and calibration, placement with a 3D viewer, medium and pseudo-CT settings, sonication sequences, run-time, memory, and CO₂e prediction, study manifests, results with an ITRUSST reporting overview, and follow-up runs. `calibration_gui` and `neuronav_gui` remain
+- **PRESTUS Nexus** (`prestus_nexus`; see [doc_nexus.md](doc_nexus.md)): a standalone app to build, check, and run configs locally or on a cluster, also over SSH. It covers a free-water demo, a QuickStart from a T1 and an MNI target, transducers and calibration, placement with a 3D viewer, medium and pseudo-CT settings, sonication sequences, run-time, memory, and CO₂e prediction, study manifests, results with an ITRUSST reporting overview, and follow-up runs. Over SSH, mounted Donders project and home shares count as folder mappings, and a study whose files the cluster cannot read can be saved to the cluster home and submitted from there. `calibration_gui` and `neuronav_gui` remain
 - Nexus first run and accessibility: a new study shows *Not set up yet* instead of errors; a GPU code type on a computer without an NVIDIA GPU is an error with a one-click switch to `matlab_cpu`; status shows as ✗/⚠ and in words, not colour alone; text colours meet WCAG AA contrast (4.5:1); inputs and icon buttons have screen-reader names and links are reachable by keyboard; labels come before config keys; the Results overview shows three significant digits
-- Updating: *Help ▸ Check for updates…* in the Nexus and `prestus-nexus --update` (no window needed) move a PRESTUS clone to the latest release; see [doc_nexus.md](doc_nexus.md#updating-prestus)
+- Updating: *Help ▸ Check for updates…* in the Nexus and `prestus-nexus --update` (no window needed) move a PRESTUS clone to the latest release, optionally including release candidates, or follow the `development` branch (*Development versions*), with a switch back to the release; see [doc_nexus.md](doc_nexus.md#updating-prestus)
 - Installation: `prestus_setup` puts PRESTUS on the path and fetches submodules; `prestus_check_install` reports the installation, including the optional BabelBrain, jwave, PlanTUS, and TUS_entry environments; `nexus/install.sh` and `nexus/install.bat` set up the Nexus environment
 - Runs check the external tools their stages need before starting (`prestus:missingTools`); `predict_outputs` lists what a run will write
-- Run progress (stage, solver progress, time left) in the Nexus for local runs and cluster jobs; `simulation.live_view` plots the evolving pressure and temperature fields without the MATLAB desktop and saves them for the Nexus
+- Run progress (stage, solver progress, time left) in the Nexus for local runs and cluster jobs, with a strip of the run's stages and, for stages without solver progress, progress from the predicted time; `simulation.live_view` plots the evolving pressure and temperature fields without the MATLAB desktop and saves them for the Nexus, which draws the transducer bowl in the field
 
 **Transducers and calibration**
 
@@ -147,7 +147,7 @@ Results from v0.6.x change if your runs used any of the following. Fixes to feat
 
 - Backends: BabelBrain (acoustic and thermal), jwave (Helmholtz and time domain), and k-Wave elastic (*draft*); see [doc_backend.md](doc_backend.md)
 - BabelBrain parity: build the PRESTUS grid at BabelBrain's own step (`babelbrain.match_grid`)
-- BabelBrain on the PRESTUS medium: BabelViscoFDTD runs on the acoustic medium k-Wave sees, including smoothed properties and a pseudo-CT skull (`babelbrain.medium: prestus`)
+- BabelBrain on the PRESTUS medium: BabelViscoFDTD runs on the acoustic medium k-Wave sees, including smoothed properties and a pseudo-CT skull (`babelbrain.medium: prestus`); `babelbrain.skin_island_relabel` applies BabelBrain's own step that sets skin pieces apart from the scalp to brain (default off)
 - Head model: `pct.bone_open_mm` opens the CT-defined bone mask before the closing, and `pct.soft_hu_threshold` lets the CT separate soft tissue from water on the simulation grid, so a head model can follow density-threshold segmentation as in k-Plan; `pct.bone_fill_cavity_ml` fills enclosed cavities in the bone mask up to a volume, and `headmodel.fill_enclosed_water` turns water enclosed by the head (for example sinus air) into the nearest soft tissue
 - Partial acoustic field of view along the beam (`grid.acoustic_fov_*`), a separate thermal grid, a free-water baseline on a box around the beam (`grid.water_baseline_grid`) that runs only as long as the box needs (`grid.water_baseline_time`), and configurable time axis, PML, and band-limiting
 - Temperature time courses at each transducer's focus and at extra points (`thermal.record_pos`), recorded at every thermal step (`results_heating.timeseries.points`)
@@ -268,7 +268,7 @@ Results from v0.6.x change if your runs used any of the following. Fixes to feat
     - ⚠️ **Fixed:** the pseudo-CT soft-tissue peak was the lower edge of the modal UTE histogram bin instead of its centre; regenerate UTE pseudo-CTs
     - jwave: removed `jwave.precision`; jwave runs in single precision (float32/complex64), so `'double'` had no effect
     - Reports: banners, verdicts, safety cards, error sections, the licence note, and over-limit roster rows are plain tinted boxes instead of boxes with a coloured left bar (all skins)
-    - The uncertainty medium configs cite the TUS Tissue Properties data set (Zenodo, https://doi.org/10.5281/zenodo.23811004)
+    - The uncertainty medium configs use and cite TUS Tissue Properties v0.2.2 (Zenodo, https://doi.org/10.5281/zenodo.24753500); the four variant files are generated from the release's bounds.csv, shipped in config/uncertainty/tissue_properties/, and a bound map (functions/uncertainty/gen_uncertainty_bounds.py, checked in CI).
 
     **Core / Config**
 
@@ -545,7 +545,7 @@ Results from v0.6.x change if your runs used any of the following. Fixes to feat
     - `PRESTUS_TELEMETRY` (`off` / `on`) sets the telemetry decision for the current process
     - Fixed: `matlab -batch` and SLURM/PBS sessions no longer prompt for consent; they print the notice and record nothing
     - Category fields copied from the configuration (platform, `code_type`, backends, medium, precision, transducer type and coupling, pseudo-CT mapping names) are sent only as a value PRESTUS accepts; any other value, such as a typo, as `other` (`telemetry_schema` 4)
-    - Usage statistics page: the last three months by default (*Show all-time metrics* for all time); the timeline covers the last 12 months, per month or per week, with empty months and weeks shown; the success-rate chart selects deployment or technical runs (replaces the *Technical pass rate* card); the platform, backend, and pipeline-mode charts count only runs with a valid value (config typos and clients that did not send the field are left out)
+    - Usage statistics page: the last three months by default (*Show all-time metrics* for all time); the timeline covers the last 12 months, per month or per week, with empty months and weeks shown; the success-rate chart selects deployment or technical runs (replaces the *Technical pass rate* card); the platform, backend, and pipeline-mode charts count only runs with a valid value (config typos and clients that did not send the field are left out); the timeline groups runs by build (release, fixes on `main`, pre-release, or development towards the next release by code month, shown on a colour bar; *Group by build only* drops the split), resolved with git by `tests/docs/gen_usage_versions.py` instead of from the version string, which misnamed builds from clones without the newer tags (e.g. as v0.4.0) and labelled development builds as v0.6.1; the run-count card and timeline say *finished* runs (failed runs included)
 
     **Documentation**
 
