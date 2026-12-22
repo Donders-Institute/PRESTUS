@@ -1,15 +1,25 @@
-function gaps = check_transducer_head_clearance(parameters, medium_masks, planimg)
-% CHECK_TRANSDUCER_HEAD_CLEARANCE  Stop a run whose transducer lies inside the head
+function [gaps, shifts] = check_transducer_head_clearance(parameters, medium_masks, planimg, opts)
+% CHECK_TRANSDUCER_HEAD_CLEARANCE  Find transducers that lie inside the head
 %
 % For each transducer, measures the gap between its exit plane and the head
-% within the aperture on the simulation grid (TP_HEAD_CLEARANCE) and errors
+% within the aperture on the simulation grid (TP_HEAD_CLEARANCE) and acts
 % when head tissue lies more than placement.max_head_overlap_mm behind the
 % exit plane, that is inside the bowl or the housing. This holds for every
 % placement mode; heuristic, mni, plantus and tus_entry placement keep
 % placement.skin_gap_mm by construction, while manual and neuronavigation
 % poses can end up inside the head (e.g. a pose outside the head converted
-% through the nonlinear MNI warp). The error names the outward shift and,
-% for annular transducers, the corrected apex in T1 voxels.
+% through the nonlinear MNI warp, or a tracked pose registered a few mm
+% into the scalp).
+%
+% placement.head_overlap_action sets what happens then:
+%   'shift' (default) - warn and return the outward shift that puts the exit
+%                       plane on the scalp (shifts(i) = overlap); PRESTUS_PIPELINE
+%                       moves the transducer and its focus back along the beam
+%                       axis by that amount (SHIFT_TRANSDUCERS_OUTWARD) and repeats
+%                       the grid stage. Annular transducers only; an overlap above
+%                       placement.max_head_shift_mm, or a matrix array, still errors.
+%   'error'           - stop the run; the error names the outward shift and,
+%                       for annular transducers, the corrected apex in T1 voxels.
 %
 % The outer ear is left out of the measure when placement.ears.ignore_in_clearance
 % is set (default): the pinna is soft and folds under a transducer. Only when
@@ -21,28 +31,52 @@ function gaps = check_transducer_head_clearance(parameters, medium_masks, planim
 % Runs for layered 3D media only; water runs and axisymmetric grids are skipped.
 %
 % Use as:
-%   gaps = check_transducer_head_clearance(parameters, medium_masks, planimg)
+%   [gaps, shifts] = check_transducer_head_clearance(parameters, medium_masks, planimg)
+%   [gaps, shifts] = check_transducer_head_clearance(..., Action='error')
 %
 % Input:
 %   parameters   - PRESTUS config struct after the grid stage (transducer
 %                  positions in simulation-grid voxels)
 %   medium_masks - label map on the simulation grid
 %   planimg      - planning image struct (t1_header for the corrected apex; optional)
+%   Action       - 'shift' or 'error'; overrides placement.head_overlap_action
+%                  (PRESTUS_PIPELINE passes 'error' after a shift)
 %
 % Output:
-%   gaps - [n_transducers x 1] exit plane to head [mm] (negative: overlap;
-%          NaN: no head within 30 mm, or check skipped)
+%   gaps   - [n_transducers x 1] exit plane to head [mm] (negative: overlap;
+%            NaN: no head within 30 mm, or check skipped)
+%   shifts - [n_transducers x 1] outward shift to apply [mm]; 0 where none
 %
-% See also: TP_HEAD_CLEARANCE, EAR_MASK, EAR_POINTS_GRID, EAR_OPTIONS, PRESTUS_PIPELINE
+% See also: TP_HEAD_CLEARANCE, SHIFT_TRANSDUCERS_OUTWARD, EAR_MASK, EAR_POINTS_GRID,
+%   EAR_OPTIONS, PRESTUS_PIPELINE
 
 arguments
     parameters   (1,1) struct
     medium_masks
     planimg      (1,1) struct = struct()
+    opts.Action  {mustBeTextScalar} = ''
 end
 
     n = numel(parameters.transducer);
     gaps = NaN(n, 1);
+    shifts = zeros(n, 1);
+    action = char(opts.Action);
+    if isempty(action)
+        action = 'shift';
+        if isfield(parameters, 'placement') && isfield(parameters.placement, 'head_overlap_action') && ...
+                ~isempty(parameters.placement.head_overlap_action)
+            action = char(parameters.placement.head_overlap_action);
+        end
+    end
+    if ~any(strcmp(action, {'shift', 'error'}))
+        error('PRESTUS:placement:badOverlapAction', ...
+            'placement.head_overlap_action must be ''shift'' or ''error'', not ''%s''.', action);
+    end
+    max_shift = 15;
+    if isfield(parameters, 'placement') && isfield(parameters.placement, 'max_head_shift_mm') && ...
+            ~isempty(parameters.placement.max_head_shift_mm)
+        max_shift = double(parameters.placement.max_head_shift_mm);
+    end
     if ~strcmp(parameters.simulation.medium, 'layered') || isempty(medium_masks) || ...
             ~isnumeric(medium_masks) || ndims(medium_masks) ~= 3
         return
@@ -108,6 +142,29 @@ end
         overlap = -c.gap_mm;
         at_least = '';
         if c.saturated, at_least = 'at least '; end
+        % Move back: exit plane on the scalp (gap 0, inside the tolerance with a
+        % margin for voxelisation). A saturated measure has no known overlap.
+        if strcmp(action, 'shift') && strcmp(tr.type, 'annular') && ~c.saturated && overlap <= max_shift
+            shifts(ti) = overlap;
+            warning('PRESTUS:placement:transducerShifted', ...
+                ['Transducer %d lies inside the head: head tissue reaches %.1f mm behind its exit plane ' ...
+                 '(tolerance placement.max_head_overlap_mm = %g mm)%s. MOVING IT %.1f mm OUTWARD along the ' ...
+                 'beam axis so that the exit plane sits on the scalp; the focus moves %.1f mm with it ' ...
+                 '(focal_distance_ep unchanged). The simulated pose differs from the input pose; ' ...
+                 'state.head_clearance_shift_mm records the shift. Set placement.head_overlap_action: ''error'' to stop instead.'], ...
+                ti, overlap, tol, ear_text, overlap, overlap);
+            continue
+        end
+        shift_note = '';
+        if strcmp(action, 'shift')
+            if ~strcmp(tr.type, 'annular')
+                shift_note = ' No automatic shift for matrix arrays.';
+            elseif c.saturated
+                shift_note = ' No automatic shift: the overlap is deeper than the measured range.';
+            else
+                shift_note = sprintf(' No automatic shift above placement.max_head_shift_mm = %g mm.', max_shift);
+            end
+        end
         shift = overlap + skin_gap;
         fix = '';
         if strcmp(tr.type, 'annular') && isfield(parameters, 'state') && ...
@@ -124,9 +181,9 @@ end
         end
         error('PRESTUS:placement:transducerInHead', ...
             ['Transducer %d lies inside the head: head tissue reaches %s%.1f mm behind its exit plane ' ...
-             '(inside the bowl or housing; tolerance placement.max_head_overlap_mm = %g mm)%s.%s ' ...
+             '(inside the bowl or housing; tolerance placement.max_head_overlap_mm = %g mm)%s.%s%s ' ...
              'Check trans_pos and its coordinate space, or use a placement mode that keeps a skin gap (mni, heuristic).'], ...
-            ti, at_least, overlap, tol, ear_text, fix);
+            ti, at_least, overlap, tol, ear_text, shift_note, fix);
     end
 end
 

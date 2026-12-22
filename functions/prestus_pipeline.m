@@ -201,6 +201,7 @@ function [parameters] = prestus_pipeline(parameters, options, legacy_options)
     % grid stage replaces transducer(i).trans_pos/focus_pos with grid indices.
     % For a non-RAS+ T1, GRID_TISSUE_SETUP re-records them in the reoriented grid.
     parameters = record_planned_t1_positions(parameters);
+    parameters_placed = parameters;     % T1-voxel positions, for a clearance shift
 
     % ====================================================================
     %% STAGE 3 — GRID SETUP & HEAD PREPROCESSING
@@ -211,8 +212,41 @@ function [parameters] = prestus_pipeline(parameters, options, legacy_options)
 
     [parameters, planimg, medium_masks, segmentation, bone_mask, pseudoCT, trans_pos, focus_pos] = ...
         grid_stage(parameters);
-    % No transducer inside the head (placement.max_head_overlap_mm), whatever the placement mode
-    check_transducer_head_clearance(parameters, medium_masks, planimg);
+    % No transducer inside the head (placement.max_head_overlap_mm), whatever the placement mode.
+    % placement.head_overlap_action 'shift': move it back along the beam axis until the exit
+    % plane sits on the scalp, with a warning, and set up the grid again from the moved pose.
+    [~, clearance_shift] = check_transducer_head_clearance(parameters, medium_masks, planimg);
+    if any(clearance_shift > 0)
+        if ~isfield(planimg, 't1_header') || isempty(planimg.t1_header)
+            error('PRESTUS:placement:shiftNoHeader', ...
+                'A transducer lies inside the head and no T1 header is available to move it back.');
+        end
+        parameters = shift_transducers_outward(parameters_placed, clearance_shift, planimg.t1_header);
+        parameters = record_planned_t1_positions(parameters);
+        % Build the grid from the moved pose: never load the unmoved grid cache. A sub-job
+        % that reused an upstream grid cache does not overwrite it (other sub-jobs read it).
+        io_run = parameters.io;
+        reused = isfield(io_run, 'reuse_upstream_caches') && ...
+            any(strcmp(cellstr(io_run.reuse_upstream_caches), 'grid'));
+        if isfield(io_run, 'reuse_upstream_caches')
+            parameters.io.reuse_upstream_caches = setdiff(cellstr(io_run.reuse_upstream_caches), {'grid'});
+        end
+        parameters.io.overwrite_files = 'always';
+        if reused
+            parameters.io.save_grid_cache = 0;
+        end
+        [parameters, planimg, medium_masks, segmentation, bone_mask, pseudoCT, trans_pos, focus_pos] = ...
+            grid_stage(parameters);
+        parameters.io = io_run;
+        if reused
+            % the upstream medium cache was built on the unmoved grid: build and keep it locally
+            parameters.io.reuse_upstream_caches = setdiff(cellstr(io_run.reuse_upstream_caches), {'grid', 'medium'});
+            parameters.io.save_grid_cache = 0;
+            parameters.io.save_medium_cache = 0;
+        end
+        check_transducer_head_clearance(parameters, medium_masks, planimg, Action='error');
+    end
+    clear parameters_placed
     % Internal air from the charm atlas labelling (headmodel.air_cavities.source
     % 'simnibs', the default), mapped like the segmentation; [] for every other
     % source and when the acoustic analysis does not run

@@ -259,6 +259,8 @@ fields:
   placement.mode: {choices: [manual, localite, heuristic, mni, plantus, tus_entry]}
   placement.reuse: {choices: [auto, always, never]}
   placement.skin_gap_mm: {unit: mm}
+  placement.head_overlap_action: {choices: [shift, error]}
+  placement.max_head_shift_mm: {unit: mm}
   placement.save_localite_t1: {kind: bool}
   placement.manual: {visible_if: {key: placement.mode, in: [manual]}}
   placement.manual.coordinate_space: {choices: [voxel, ras, mni]}

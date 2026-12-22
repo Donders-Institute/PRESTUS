@@ -6,7 +6,10 @@ classdef (SharedTestFixtures = {prestus_paths}, TestTags = {'unit'}) test_tp_hea
 % radius 30.4 mm) on the +z axis. Poses: exit plane 5 mm off the scalp, apex
 % on the scalp (exit plane 10.56 mm deep), within the tolerance, wholly inside
 % the head, and pointing away. The pipeline check errors only past
-% placement.max_head_overlap_mm and skips water and axisymmetric runs.
+% placement.max_head_overlap_mm and skips water and axisymmetric runs. With
+% placement.head_overlap_action 'shift' it warns and returns the overlap as the
+% outward shift; SHIFT_TRANSDUCERS_OUTWARD then clears the check, while
+% saturated, matrix and over-limit overlaps still stop the run.
 %
 %   results = runtests('tests/test_tp_head_clearance.m');
 
@@ -104,6 +107,78 @@ classdef (SharedTestFixtures = {prestus_paths}, TestTags = {'unit'}) test_tp_hea
             tc.verifyError(@() check_transducer_head_clearance(p, m, pl), ...
                 'PRESTUS:placement:transducerInHead');
         end
+
+        function shift_action_warns_and_returns_overlap(tc)
+            [m, ~, p, pl] = pipeline_case(tc, tc.C + [0 0 tc.R + tc.EXIT - 3]);   % 3 mm overlap
+            p.placement.head_overlap_action = 'shift';
+            tc.verifyWarning(@() check_transducer_head_clearance(p, m, pl), ...
+                'PRESTUS:placement:transducerShifted');
+            [~, ~, shifts] = evalc_warning_off(@() check_transducer_head_clearance(p, m, pl));
+            tc.verifyEqual(shifts, 3, 'AbsTol', 1);
+            % the Action argument overrides the config
+            tc.verifyError(@() check_transducer_head_clearance(p, m, pl, Action='error'), ...
+                'PRESTUS:placement:transducerInHead');
+        end
+
+        function shifted_pose_passes_the_check(tc)
+            % grid = T1 here (1 mm, identity): move back, then the check passes with gap ~0
+            for ov = [3, 8, 12]
+                [m, ~, p, pl] = pipeline_case(tc, tc.C + [0 0 tc.R + tc.EXIT - ov]);
+                p.placement.head_overlap_action = 'shift';
+                [~, ~, shifts] = evalc_warning_off(@() check_transducer_head_clearance(p, m, pl));
+                q = shift_transducers_outward(p, shifts, pl.t1_header);
+                tc.verifyEqual(q.state.head_clearance_shift_mm, shifts', 'AbsTol', 1e-12);
+                tc.verifyEqual(norm(q.transducer.focus_pos - q.transducer.trans_pos), ...
+                    norm(p.transducer.focus_pos - p.transducer.trans_pos), 'AbsTol', 1e-9);
+                [~, gaps] = evalc('check_transducer_head_clearance(q, m, pl, Action=''error'')');
+                tc.verifyEqual(gaps, 0, 'AbsTol', 1, sprintf('overlap %g mm', ov));
+            end
+        end
+
+        function shift_action_negative_controls(tc)
+            % no shift within the tolerance
+            [m, ~, p, pl] = pipeline_case(tc, tc.C + [0 0 tc.R + tc.EXIT + 5]);
+            p.placement.head_overlap_action = 'shift';
+            [~, ~, shifts] = evalc_warning_off(@() check_transducer_head_clearance(p, m, pl));
+            tc.verifyEqual(shifts, 0);
+            % overlap above max_head_shift_mm still stops the run
+            [m, ~, p, pl] = pipeline_case(tc, tc.C + [0 0 tc.R]);                % 10.6 mm overlap
+            p.placement.head_overlap_action = 'shift';
+            p.placement.max_head_shift_mm = 5;
+            tc.verifyError(@() check_transducer_head_clearance(p, m, pl), ...
+                'PRESTUS:placement:transducerInHead');
+            err = capture_error(@() check_transducer_head_clearance(p, m, pl));
+            tc.verifySubstring(err.message, 'max_head_shift_mm');
+            % saturated overlap (wholly inside) has no known shift
+            [m, ~, p, pl] = pipeline_case(tc, tc.C);
+            p.placement.head_overlap_action = 'shift';
+            tc.verifyError(@() check_transducer_head_clearance(p, m, pl), ...
+                'PRESTUS:placement:transducerInHead');
+            % matrix arrays are not moved
+            [m, ~, p, pl] = pipeline_case(tc, tc.C - [0 0 tc.R]);
+            p.placement.head_overlap_action = 'shift';
+            p.transducer.type = 'matrix';
+            p.transducer.matrix = struct('curv_radius_mm', 63.2, 'dist_geom_ep_mm', 52.64, 'outer_diameter_mm', 60.8);
+            p.transducer.focus_pos = p.transducer.trans_pos + [20 0 1];
+            tc.verifyError(@() check_transducer_head_clearance(p, m, pl), ...
+                'PRESTUS:placement:transducerInHead');
+            % unknown action
+            p.placement.head_overlap_action = 'move';
+            tc.verifyError(@() check_transducer_head_clearance(p, m, pl), ...
+                'PRESTUS:placement:badOverlapAction');
+        end
+
+        function shift_uses_mm_with_anisotropic_voxels(tc)
+            p = struct();
+            p.transducer = struct('type', 'annular', 'annular', struct(), ...
+                'trans_pos', [10 10 10], 'focus_pos', [10 10 60]);
+            hdr = struct('PixelDimensions', [1 1 2]);                         % axis along z, 2 mm voxels
+            q = shift_transducers_outward(p, 4, hdr);
+            tc.verifyEqual(q.transducer.trans_pos, [10 10 8], 'AbsTol', 1e-12);   % 4 mm = 2 voxels
+            tc.verifyEqual(q.transducer.focus_pos, [10 10 58], 'AbsTol', 1e-12);
+            q = shift_transducers_outward(p, 0, hdr);                         % no shift: unchanged
+            tc.verifyEqual(q.transducer.trans_pos, p.transducer.trans_pos);
+        end
     end
 
     methods (Access = private)
@@ -123,10 +198,28 @@ classdef (SharedTestFixtures = {prestus_paths}, TestTags = {'unit'}) test_tp_hea
             p.simulation.medium = 'layered';
             p.grid = struct('resolution_mm', 1, 'axisymmetric', 0);
             p.medium_properties = struct('water', struct(), 'skin', struct());
-            p.placement = struct('max_head_overlap_mm', 1, 'skin_gap_mm', 5);
+            p.placement = struct('max_head_overlap_mm', 1, 'skin_gap_mm', 5, 'head_overlap_action', 'error');
             p.transducer = struct('type', 'annular', 'annular', g, 'trans_pos', tp, 'focus_pos', fp);
             p.state = struct('planned_trans_t1_vox', tp, 'planned_focus_t1_vox', fp);
             pl = struct('t1_header', struct('PixelDimensions', [1 1 1]));
         end
+    end
+end
+
+
+function [txt, gaps, shifts] = evalc_warning_off(fn)
+% Run fn with its log captured and the shift warning silenced
+    s = warning('off', 'PRESTUS:placement:transducerShifted');
+    restore = onCleanup(@() warning(s));
+    gaps = []; shifts = [];
+    txt = evalc('[gaps, shifts] = fn();');
+end
+
+
+function err = capture_error(fn)
+    err = [];
+    try
+        fn();
+    catch err
     end
 end

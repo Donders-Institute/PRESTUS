@@ -198,7 +198,7 @@ classdef (SharedTestFixtures = {prestus_paths}, TestTags = {'unit'}) test_ear_ma
             p.simulation.medium = 'layered';
             p.grid = struct('resolution_mm', 1, 'axisymmetric', 0);
             p.medium_properties = struct('water', struct(), 'brain', struct(), 'skin', struct(), 'skull', struct());
-            p.placement = struct('max_head_overlap_mm', 1, 'skin_gap_mm', 5);
+            p.placement = struct('max_head_overlap_mm', 1, 'skin_gap_mm', 5, 'head_overlap_action', 'error');
             p.transducer = struct('type', 'annular', 'annular', g, 'trans_pos', tp, 'focus_pos', tc.C);
             p.state = struct('planned_trans_t1_vox', tp, 'planned_focus_t1_vox', tc.C);
             % SimNIBS folder with fiducials; identity T1 header and T1-to-grid transform

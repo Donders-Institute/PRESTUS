@@ -373,9 +373,15 @@ placement:
   skin_gap_mm: 5    # Gap between scalp and transducer exit plane along the beam axis [mm] (e.g. gel pad),
                     #   for heuristic, mni, plantus and tus_entry placement and their time-reversal pose search. The exit plane is
                     #   curv_radius_mm - dist_geom_ep_mm in front of the bowl apex (BabelBrain's SkinDistance).
-  max_head_overlap_mm: 1 # Stop the run when head tissue lies more than this far behind a transducer's exit plane
+  max_head_overlap_mm: 1 # Act when head tissue lies more than this far behind a transducer's exit plane
                     #   (inside the bowl or housing), within the aperture, for every placement mode [mm].
-                    #   The error gives the outward shift; covers voxelisation of the scalp at the exit plane.
+                    #   Covers voxelisation of the scalp at the exit plane.
+  head_overlap_action: shift # What to do beyond max_head_overlap_mm:
+                    #   'shift' move the transducer back along the beam axis until its exit plane sits on the scalp,
+                    #           with a warning; the focus moves with it (focal_distance_ep unchanged); annular only;
+                    #           the shift is recorded in state.head_clearance_shift_mm |
+                    #   'error' stop the run; the error gives the outward shift and the corrected apex.
+  max_head_shift_mm: 15 # Largest automatic shift [mm]; a deeper overlap stops the run (likely a wrong coordinate space).
   ears:                 # Outer ear (pinna), found from the SimNIBS fiducials and the head's shape
     ignore_in_clearance: 1 # 1: leave the pinna out of the max_head_overlap_mm check (it folds under a transducer); 0: whole head
     avoid_in_heuristic: 1  # 1: heuristic placement drops candidates whose transducer would cover the pinna; 0: keep them
