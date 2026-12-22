@@ -55,11 +55,12 @@ classdef (SharedTestFixtures = {prestus_paths}, TestTags = {'unit'}) test_uncert
             tc.verifyEqual(sort(out.all), sort(cellfun(@(j) j.id, jobs)), ...
                 'every submitted job is returned to the caller');
             verify_no_reentry(tc, jobs);
+            verify_no_idle_baseline(tc, jobs);
             verify_unique_names(tc, jobs);
 
             s1 = find_jobs(jobs, 'u1-preproc');
             tc.verifyNumElements(s1, 1);
-            tc.verifyTrue(all(isnan(s1{1}.targets{1})), 'stage 1 must not carry the sweep');
+            tc.verifyEqual(s1{1}.targets{1}, 10, 'stage 1 keeps only the first sweep value (drive level)');
             tc.verifyEqual(s1{1}.output_affix, base, 'stage 1 caches carry the base affix');
 
             all_variant_ids = s1{1}.id;
@@ -103,7 +104,7 @@ classdef (SharedTestFixtures = {prestus_paths}, TestTags = {'unit'}) test_uncert
                     tc.verifyEqual(r.report_affixes.(name{v}), [variants{v} point]);
                 end
                 tc.verifyEqual(r.modules.run_grid_setup, 0);
-                tc.verifyTrue(all(isnan(r.targets{1})));
+                tc.verifyEqual(r.targets{1}, 10, 'the report carries no sweep');
             end
         end
 
@@ -122,6 +123,7 @@ classdef (SharedTestFixtures = {prestus_paths}, TestTags = {'unit'}) test_uncert
             % No stage 1; 5 x (preproc + 2 acoustic + 2 combine + 2 joint) + 2 reports
             tc.verifyNumElements(jobs, 37);
             verify_no_reentry(tc, jobs);
+            verify_no_idle_baseline(tc, jobs);
             verify_unique_names(tc, jobs);
             tc.verifyEmpty(find_jobs(jobs, 'u1-preproc'));
 
@@ -206,6 +208,7 @@ classdef (SharedTestFixtures = {prestus_paths}, TestTags = {'unit'}) test_uncert
             jobs = recorded();
             tc.verifyNumElements(jobs, 23);
             verify_no_reentry(tc, jobs);
+            verify_no_idle_baseline(tc, jobs);
             kinds = cellfun(@stage_kind, jobs, 'UniformOutput', false);
             tc.verifyEqual(kinds, [{'stage1'}, ...
                 repmat({'acoustic', 'thermal', 'thermal', 'summary'}, 1, 3), ...
@@ -289,6 +292,7 @@ classdef (SharedTestFixtures = {prestus_paths}, TestTags = {'unit'}) test_uncert
             jobs = recorded();
             tc.verifyNumElements(jobs, 7);
             verify_no_reentry(tc, jobs);
+            verify_no_idle_baseline(tc, jobs);
             r = find_jobs(jobs, 'u7-report');
             tc.verifyNumElements(r, 1);
             tc.verifyEqual(r{1}.report_suffix, p.io.output_affix, ...
@@ -328,6 +332,41 @@ classdef (SharedTestFixtures = {prestus_paths}, TestTags = {'unit'}) test_uncert
             p.io.output_affix = '_A';
             evalc('uncertainty_pipeline(p)');
             tc.verifyEmpty(find_jobs(recorded(), 'u1-preproc'), 'run _A reuses its stage 1');
+        end
+
+        function matlabResumesUnderNever(tc)
+            % MATLAB platform, as on HPC: with io.overwrite_files 'never' a
+            % variant whose output CSV exists is not rerun (2026-12-22: a
+            % validation job that stopped after three variants reran all of
+            % them). Negative control: 'always' reruns every variant.
+            [names, affixes] = variant_list('');
+            done = {'default', 'temp_high'};
+            for mode = {'never', 'always'}
+                setappdata(0, 'prestus_test_jobs', {});
+                p = base_parameters(fullfile(tc.TmpDir, mode{1}), 'matlab');
+                p.io.output_affix    = '';
+                p.io.overwrite_files = mode{1};
+                out = get_output_dir(p);
+                if ~isfolder(out); mkdir(out); end
+                for d = done
+                    fid = fopen(fullfile(out, sprintf('sub-%03d_layered%s.csv', p.subject_id, ...
+                        affixes{strcmp(names, d{1})})), 'w'); fclose(fid);
+                end
+                evalc('uncertainty_pipeline(p)');
+                jobs = recorded();
+                sims = jobs(cellfun(@(j) ~ismember(stage_kind(j), {'stage1', 'report'}), jobs));
+                ran  = cellfun(@(j) j.output_affix, sims, 'UniformOutput', false);
+                if strcmp(mode{1}, 'never')
+                    tc.verifyNumElements(sims, numel(names) - numel(done), 'never: variants run');
+                    for d = done
+                        tc.verifyFalse(ismember(affixes{strcmp(names, d{1})}, ran), ...
+                            ['never: reran ' d{1}]);
+                    end
+                else
+                    tc.verifyNumElements(sims, numel(names), 'always: variants run');
+                end
+                tc.verifyNumElements(find_jobs_kind(jobs, 'report'), 1, [mode{1} ': report']);
+            end
         end
 
         function plainVariantsMediumAndHeating(tc)
@@ -502,6 +541,10 @@ function out = find_jobs(jobs, varargin)
     out = jobs(keep);
 end
 
+function out = find_jobs_kind(jobs, kind)
+    out = jobs(cellfun(@(j) strcmp(stage_kind(j), kind), jobs));
+end
+
 function kind = stage_kind(j)
     m = j.modules;
     if isfield(m, 'uncertainty_report') && m.uncertainty_report
@@ -517,6 +560,27 @@ function kind = stage_kind(j)
     else
         kind = 'stage1';
     end
+end
+
+function verify_no_idle_baseline(tc, jobs)
+% A job that sets up the source but simulates nothing must not run the
+% free-water baseline: source setup would run it, on the CPU in Stage 1
+% (2026-12-22: 2 h 40 min on Ernie, unused). Negative control: the
+% simulating jobs keep it.
+    n_sim = 0;
+    for k = 1:numel(jobs)
+        m = jobs{k}.modules;
+        mode = get_field(jobs{k}.p, {'modules', 'run_water_baseline'}, 'auto');
+        off = isnumeric(mode) || islogical(mode);
+        off = off && isscalar(mode) && double(mode) == 0;
+        if get_field(jobs{k}.p, {'modules', 'run_source_setup'}, 0) && ~m.run_acoustic_sims
+            tc.verifyTrue(off, sprintf('%s sets up the source without simulating but runs the baseline', jobs{k}.name));
+        elseif m.run_acoustic_sims
+            n_sim = n_sim + 1;
+            tc.verifyFalse(off, sprintf('%s simulates but has the baseline switched off', jobs{k}.name));
+        end
+    end
+    tc.verifyGreaterThan(n_sim, 0, 'no simulating job recorded');
 end
 
 function verify_no_reentry(tc, jobs)

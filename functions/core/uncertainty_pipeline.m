@@ -371,20 +371,26 @@ switch platform
             return
         end
 
+        % As on HPC, a variant whose output CSV exists, and the report when
+        % its HTML exists, are skipped unless the run re-runs outputs
+        % (io.overwrite_files 'never': a restarted pipeline resumes).
         run_stage(1, 'Preprocessing & source setup', @() prestus_pipeline(p_stage1));
         for v = 1:n_var
             run_stage(v + 1, variant_stage_label(variants(v)), ...
-                      @() prestus_pipeline(p_variants{v}));
+                      @() prestus_pipeline(p_variants{v}), ...
+                      variant_csv(parameters, options.affixes.(variants(v).name)), ow);
         end
 
         if fov_partial
             run_stage(n_var + 2, 'Default simulation in the partial FOV (mismatch reference)', ...
-                      @() prestus_pipeline(p_fovref));
+                      @() prestus_pipeline(p_fovref), variant_csv(parameters, fov_affix), ow);
         end
 
         % Warn about any missing variant outputs before attempting report
         assert_variant_outputs_exist(parameters, options.affixes);
-        run_stage(report_stage, 'Uncertainty report', @() prestus_pipeline(p_report));
+        run_stage(report_stage, 'Uncertainty report', @() prestus_pipeline(p_report), ...
+                  fullfile(get_output_dir(parameters), sprintf('sub-%03d_%s_desc-uncertainty_report%s.html', ...
+                      parameters.subject_id, char(parameters.simulation.medium), options.affixes.default)), ow);
 
         % Clean up intermediate files when save_matrices = 0
         if ~should_save_output(parameters.io, 'save_matrices')
@@ -804,13 +810,24 @@ end
 %% Stage runner (MATLAB platform only)
 % =========================================================================
 
-function run_stage(n, label, fn)
-% Print a consistent stage header and run fn().
+function run_stage(n, label, fn, output_file, ow)
+% Print a consistent stage header and run fn(). With output_file and ow, the
+% stage is skipped when output_file exists and ow.rerun_outputs is false.
     fprintf('────────────────────────────────────────\n');
     fprintf('[Stage %d] %s\n', n, label);
     fprintf('────────────────────────────────────────\n');
+    if nargin >= 5 && isfile(output_file) && ~ow.rerun_outputs
+        fprintf('— output exists, skipping (%s).\n\n', output_file);
+        return
+    end
     fn();
     fprintf('\n');
+end
+
+function f = variant_csv(base, affix)
+% Output CSV of a variant run (the file SUBMIT_SIM tests on HPC).
+    f = fullfile(get_output_dir(base), sprintf('sub-%03d_%s%s.csv', ...
+        base.subject_id, char(base.simulation.medium), affix));
 end
 
 % =========================================================================
@@ -867,12 +884,16 @@ end
 
 function p = clear_nested_modes(p)
 % Stage 1 and the report run once for all variants (and all sweep points):
-% clear sweep targets and async coupling so neither re-enters a chained
-% pipeline. Neither stage uses the drive level (CACHE_SIGNATURE excludes it).
+% reduce sweep targets to their first value and clear async coupling so
+% neither re-enters a chained pipeline. The target stays set because stage 1
+% may resolve a library drive (RESOLVE_TRANSDUCER_FROM_SERIAL needs it when the
+% focal depth is only known after placement); the first value is the level
+% the acoustic run of a sweep is driven at. The caches do not depend on it
+% (CACHE_SIGNATURE excludes the drive level).
     if isfield(p, 'transducer')
         for ti = 1:numel(p.transducer)
-            if isfield(p.transducer(ti), 'target_isppa_wcm2')
-                p.transducer(ti).target_isppa_wcm2 = NaN;
+            if isfield(p.transducer(ti), 'target_isppa_wcm2') && numel(p.transducer(ti).target_isppa_wcm2) > 1
+                p.transducer(ti).target_isppa_wcm2 = p.transducer(ti).target_isppa_wcm2(1);
             end
         end
     end
@@ -1040,11 +1061,15 @@ function p = make_stage1_params(base, ow, base_affix)
 % source matrix (via io.output_affix) because the time axis depends on the
 % variant's medium sound speed.
 %
-% GPU is not required: no k-Wave simulation runs in this stage.
+% GPU is not required: no k-Wave simulation runs in this stage. The free-water
+% baseline is off: each variant runs its own (its source depends on the
+% variant's sound speed), and source setup would otherwise run it here on the
+% CPU (2 h 40 min on Ernie at 0.5 mm, unused; 2026-12-22).
     p = clear_uncertainty_flag(base);
     p = clear_nested_modes(p);
     p.modules.run_source_setup         = 1;
     p.modules.run_acoustic_sims        = 0;
+    p.modules.run_water_baseline       = 0;
     p.modules.run_heating_sims         = 0;
     p.modules.run_thermal_analysis     = 0;
     p.modules.run_posthoc_water_sims   = 0;
