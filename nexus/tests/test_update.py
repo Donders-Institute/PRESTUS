@@ -320,7 +320,9 @@ def test_dialog_offers_the_update_only_when_it_can_run(name, upstream, tmp_path,
     d.start_check()
     _finish(d)
     assert d.status.relation == relation
-    assert d.update_btn.isEnabled() == (relation == "behind")
+    # a newer release: Update; a development version (ahead, diverged): Switch, when asked
+    assert d.update_btn.isEnabled() == (relation in ("behind", "ahead", "diverged"))
+    assert d.update_btn.text().startswith("Switch to") == (relation in ("ahead", "diverged"))
     assert "v0.2.0" in d.details.text()
 
 
@@ -391,3 +393,182 @@ def test_messages_use_no_git_terms(name, upstream, tmp_path):
     assert not found, f"{found} in:\n{text}"
     if st.technical():                                             # negative control: the
         assert "commit" in st.technical()                          # git state is still shown
+
+
+# ── channels: release candidates and development versions ────────────────────
+
+def test_version_key_orders_candidates_below_their_release():
+    order = ["v0.6.1", "v0.7.0-rc1", "v0.7.0-rc2", "v0.7.0", "v0.7.1-rc1", "v0.10.0"]
+    assert sorted(reversed(order), key=update.version_key) == order
+    assert update.is_prerelease("v0.7.0-rc1") and not update.is_prerelease("v0.7.0")
+    assert update.version_key("v0.7.0-dev") is None and update.release_key("v0.7.0-rc1") is None
+
+
+def test_release_candidates_only_when_asked(upstream, tmp_path):
+    c = clone_at(upstream, tmp_path / "clone", "v0.1.0")
+    assert update.check(c, str(upstream)).latest == "v0.2.0"                     # default
+    st = update.check(c, str(upstream), prereleases=True)
+    assert st.latest == "v0.3.0-rc1" and "release candidate" in st.headline()
+    res = update.apply(c, remote=str(upstream), prereleases=True)
+    assert res.changed and (c / "VERSION").read_text().strip() == "v0.3.0-dev"
+    git(upstream, "tag", "v0.3.0")                                               # the release is out
+    assert update.check(c, str(upstream), prereleases=True).latest == "v0.3.0"   # replaces the rc
+
+
+def with_development(upstream: Path) -> str:
+    """A development branch off v0.2.0 with two commits of its own; main keeps a commit
+    development lacks (as on GitHub, where main is not in development). Its tip."""
+    git(upstream, "checkout", "-q", "-b", update.DEV_BRANCH, "v0.2.0")
+    commit(upstream, "v0.3.0-dev.1")
+    tip = commit(upstream, "v0.3.0-dev.2")
+    git(upstream, "checkout", "-q", "main")
+    return tip
+
+
+def _on_dev(upstream, dest, back: int = 0):
+    """A clone on its development branch, `back` commits behind the remote's."""
+    c = clone_at(upstream, dest, f"origin/{update.DEV_BRANCH}~{back}" if back else
+                 f"origin/{update.DEV_BRANCH}", branch=update.DEV_BRANCH)
+    return c
+
+
+def _dev_local_work(upstream, dest):
+    c = _on_dev(upstream, dest, back=1)
+    (c / "functions" / "mine.m").write_text("% mine\n", encoding="utf-8")
+    git(c, "add", "-A")
+    git(c, "commit", "-q", "-m", "local work")
+    return c
+
+
+DEV_STATES = {   # name: (how the clone stands, relation, does apply() move it)
+    "on_release": (lambda u, d: clone_at(u, d, "v0.2.0"), "behind", True),
+    "on_main": (lambda u, d: clone_at(u, d, "main", branch="main2"), "behind", True),
+    "dev_behind": (lambda u, d: _on_dev(u, d, back=1), "behind", True),
+    "dev_current": (lambda u, d: _on_dev(u, d), "current", False),
+    "dev_local_work": (_dev_local_work, "diverged", False),
+}
+
+
+@pytest.mark.parametrize("name", DEV_STATES)
+def test_development_channel_per_state(name, upstream, tmp_path):
+    tip = with_development(upstream)
+    make, relation, moves = DEV_STATES[name]
+    c = make(upstream, tmp_path / "clone")
+    before, branch = git(c, "rev-parse", "HEAD"), git(c, "branch", "--show-current")
+    st = update.check(c, str(upstream), channel="development")
+    assert (st.relation, st.target_commit, st.error) == (relation, tip, "")
+    assert st.can_update == (relation == "behind") and not st.can_switch
+    assert git(c, "rev-parse", "HEAD") == before                   # a check changes nothing
+
+    res = update.apply(c, remote=str(upstream), channel="development")
+    assert res.changed == moves and res.ok == (relation != "diverged")
+    if moves:
+        assert git(c, "rev-parse", "HEAD") == tip
+        assert git(c, "branch", "--show-current") == update.DEV_BRANCH
+        assert (c / "VERSION").read_text().strip() == "v0.3.0-dev.2"
+        assert update.DEV_WARNING in res.messages
+        if branch and branch != update.DEV_BRANCH:
+            assert git(c, "rev-parse", branch) == before           # the branch it left is kept
+        assert update.check(c, str(upstream), channel="development").relation == "current"
+    else:
+        assert git(c, "rev-parse", "HEAD") == before
+    if name == "dev_local_work":
+        assert (c / "functions" / "mine.m").is_file()              # local work kept
+        assert "Ask whoever maintains" in res.messages[-1]
+
+
+def test_development_channel_refuses_a_local_development_with_own_work(upstream, tmp_path):
+    with_development(upstream)
+    c = _dev_local_work(upstream, tmp_path / "clone")
+    git(c, "checkout", "-q", "--detach", "v0.2.0")                 # elsewhere, but that work exists
+    st = update.check(c, str(upstream), channel="development")
+    assert st.relation == "diverged" and not st.can_update
+    res = update.apply(c, remote=str(upstream), channel="development")
+    assert not res.ok and not res.changed and git(c, "branch", "--show-current") == ""
+
+
+def test_switch_from_development_to_the_release_keeps_the_development_version(upstream, tmp_path):
+    tip = with_development(upstream)
+    c = _on_dev(upstream, tmp_path / "clone")
+    st = update.check(c, str(upstream))                            # release channel
+    assert st.relation == "ahead" and st.can_switch and not st.can_update
+    assert any("Development versions" in line for line in st.lines())
+    res = update.apply(c, remote=str(upstream))                    # not asked: stays
+    assert not res.changed and git(c, "rev-parse", "HEAD") == tip
+    res = update.apply(c, remote=str(upstream), switch=True)
+    assert res.ok and res.changed and (c / "VERSION").read_text().strip() == "v0.2.0"
+    assert git(c, "branch", "--show-current") == ""                # on the release
+    assert git(c, "rev-parse", update.DEV_BRANCH) == tip           # development kept
+    back = update.apply(c, remote=str(upstream), channel="development")
+    assert back.ok and git(c, "rev-parse", "HEAD") == tip          # and the way back
+
+
+def test_switch_is_not_offered_with_edited_files(upstream, tmp_path):
+    with_development(upstream)
+    c = _on_dev(upstream, tmp_path / "clone")
+    (c / "functions" / "f.m").write_text("% edit\n", encoding="utf-8")
+    st = update.check(c, str(upstream))
+    assert not st.can_switch
+    assert not update.apply(c, remote=str(upstream), switch=True).ok
+
+
+def test_default_channel_follows_the_folder(upstream, tmp_path):
+    with_development(upstream)
+    assert update.default_channel(_on_dev(upstream, tmp_path / "a")) == "development"
+    assert update.default_channel(clone_at(upstream, tmp_path / "b", "v0.2.0")) == "release"
+
+
+def test_cli_development_channel(upstream, tmp_path, capsys):
+    tip = with_development(upstream)
+    c = clone_at(upstream, tmp_path / "clone", "v0.2.0")
+    common = ["--prestus-root", str(c), "--remote", str(upstream)]
+    assert update.main(["--check", "--channel", "development", *common]) == update.EXIT_AVAILABLE
+    assert "--channel development" in capsys.readouterr().out
+    assert update.main(["--channel", "development", *common]) == update.EXIT_OK
+    assert git(c, "rev-parse", "HEAD") == tip
+    assert update.main(["--check", *common]) == update.EXIT_OK      # now defaults to development
+    assert "latest development version" in capsys.readouterr().out
+    assert update.main(["--check", "--channel", "release", *common]) == update.EXIT_OK
+    assert "--switch" in capsys.readouterr().out
+    assert update.main(["--channel", "release", "--switch", *common]) == update.EXIT_OK
+    assert (c / "VERSION").read_text().strip() == "v0.2.0"
+
+
+@pytest.mark.parametrize("name", [*DEV_STATES, "switch"])
+def test_channel_messages_use_no_git_terms(name, upstream, tmp_path):
+    with_development(upstream)
+    if name == "switch":
+        c = _on_dev(upstream, tmp_path / "clone")
+        st = update.check(c, str(upstream))
+        res = update.apply(c, remote=str(upstream), switch=True)
+    else:
+        c = DEV_STATES[name][0](upstream, tmp_path / "clone")
+        st = update.check(c, str(upstream), channel="development")
+        res = update.apply(c, remote=str(upstream), channel="development")
+    text = _plain("\n".join([st.headline(), *st.lines()[1:], *res.messages, update.DEV_WARNING]))
+    found = [t for t in GIT_TERMS if __import__("re").search(rf"\b{t}", text)]
+    assert not found, f"{found} in:\n{text}"
+
+
+def test_dialog_channel_choice(upstream, tmp_path, qapp, monkeypatch):
+    from prestus_nexus.session import Session
+    from prestus_nexus.ui.update_dialog import UpdateDialog
+    tip = with_development(upstream)
+    c = _on_dev(upstream, tmp_path / "clone", back=1)
+    s = Session(tmp_path / "s.yaml")
+    d = UpdateDialog(c, remote=str(upstream), session=s)
+    assert d.channel_key() == "development" and not d.prereleases.isVisibleTo(d)   # follows the folder
+    d.start_check()
+    _finish(d)
+    assert d.status.development and d.update_btn.isEnabled()
+    assert "development version" in d.update_btn.text()
+    d.channel.setCurrentIndex(update.CHANNELS.index("release"))   # re-checks, remembers
+    _finish(d)
+    assert s.get("update_channel") == "release" and d.prereleases.isVisibleTo(d)
+    assert d.status.can_switch and d.update_btn.text().startswith("Switch to v0.2.0")
+    monkeypatch.setattr(d, "confirm", lambda: True)
+    d.start_update()
+    _finish(d)
+    assert d.result_.changed and (c / "VERSION").read_text().strip() == "v0.2.0"
+    assert git(c, "rev-parse", update.DEV_BRANCH) != tip           # its own (older) position, kept
+    assert UpdateDialog(c, remote=str(upstream), session=s).channel_key() == "release"   # remembered

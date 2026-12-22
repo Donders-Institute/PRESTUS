@@ -31,25 +31,33 @@ If macOS refuses to open `install.command` (a PRESTUS folder downloaded as an ar
 
 ### Updating PRESTUS
 
-**Help ▸ Check for updates…** compares your PRESTUS folder with the latest release and, on **Update to …**, moves it there. Without a window (e.g. on a cluster), use the command line:
+**Help ▸ Check for updates…** compares your PRESTUS folder with the latest release and, on **Update to …**, moves it there. The dialog offers two channels:
+
+- **Releases** (the default): tested versions `vX.Y.Z`. Tick **Include release candidates** to also be offered test versions of the next release (`vX.Y.Z-rcN`); a candidate counts below its release, so the final release replaces it.
+- **Development versions (unstable)**: the newest state of the `development` branch, for testing new features before a release. Results may change between updates.
+
+A folder on the `development` branch opens on the development channel, unless another channel was chosen earlier in this session. To go back, choose **Releases**: the dialog then offers **Switch to vX.Y.Z…**, which moves the folder to the latest release and keeps the development version in place for a later switch back. Without a window (e.g. on a cluster), use the command line:
 
 ```bash
 prestus-nexus --update --check     # report the installed and the latest release
 prestus-nexus --update             # move to the latest release (--to v0.7.1: to that release)
+prestus-nexus --update --prereleases              # include release candidates
+prestus-nexus --update --channel development      # follow the development branch
+prestus-nexus --update --channel release --switch # from a development version back to the latest release
 python3 nexus/prestus_nexus/update.py --check   # the same without the Nexus environment
 ```
 
-The update needs a PRESTUS folder made with `git clone`. It changes nothing when PRESTUS files were edited in the folder, or when the folder holds a version with changes of its own (a development version); the message then says what to do. The bundled toolboxes that are installed (such as k-Wave) follow the release. Afterwards, restart the Nexus and MATLAB; when the result says so, run the installer again first. Let running and queued simulations finish before updating: they would switch to the new version part-way through.
+The update needs a PRESTUS folder made with `git clone`. It changes nothing when PRESTUS files were edited in the folder, or when the folder holds changes of its own that are in neither channel; the message then says what to do. The bundled toolboxes that are installed (such as k-Wave) follow the update. Afterwards, restart the Nexus and MATLAB; when the result says so, run the installer again first. Let running and queued simulations finish before updating: they would switch to the new version part-way through.
 
 ??? note "What an update leaves alone"
     - Untracked files (your study configs, results) and submodules you did not install.
     - A study's own copy of `config_default.yaml`: see [Project defaults](#project-defaults).
     - A PRESTUS folder downloaded as an archive: the check names the latest release, which you download yourself.
 
-    The check reads the list of release tags from the PRESTUS repository on GitHub. Nothing is contacted unless you ask for a check or an update.
+    The check reads the release tags and the `development` branch from the PRESTUS repository on GitHub. Nothing is contacted unless you ask for a check or an update. The channel and the release-candidate choice are remembered between sessions.
 
 ??? developer "How the update moves the checkout"
-    A release is a git tag `vX.Y.Z` (`nexus/prestus_nexus/update.py`). Changed tracked files stop the update. On a branch the update fast-forwards to the tag (`git merge --ff-only`); a checkout that sits on a tag is switched to the new one (`git checkout --detach`), and only there `--to` can also go back to an earlier release. `--check` exits with 10 when a newer release exists, 0 when not, and 1 on an error.
+    A release is a git tag `vX.Y.Z`, a release candidate `vX.Y.Z-rcN` (`nexus/prestus_nexus/update.py`, `version_key`). Changed tracked files stop the update. On the release channel, a branch fast-forwards to the tag (`git merge --ff-only`); a checkout that sits on a tag is switched to the new one (`git checkout --detach`), and only there `--to` can also go back to an earlier release. A branch that is ahead of or diverged from the latest release is refused unless `--switch` is given, which detaches to the tag and leaves the branch untouched. On the development channel, the update fetches `refs/heads/development`; on that branch it fast-forwards, elsewhere it runs `git checkout -B development <commit>` only when there is no local `development` branch or it is an ancestor of the fetched commit, so local commits on it are never dropped. `default_channel` picks the development channel when the checkout is on the `development` branch. `--check` exits with 10 when a newer version exists, 0 when not, and 1 on an error.
 
 ### Installation Options
 
@@ -109,7 +117,7 @@ When the study folder holds a copy of `config_default.yaml` (from *File ▸ New 
 
 ## A First Simulation
 
-To check your installation before you use a head image, start in free water: *Start from ▸ Free-water demo* at the top of QuickStart (or **File ▸ New free-water demo**) opens a ready study with the settings of `examples/example_progress_water.yaml`. QuickStart then shows three steps: *Folder* (`prestus_water_demo` beside the open study, else in your home folder; *Change…* picks another), *Transducer*, and *Check and run*, which writes `config_water_demo.yaml` to that folder and opens the Run tab. The demo needs no head image or target: it aims at the transducer's geometric focus. The run needs no MRI or SimNIBS and takes a few minutes on a CPU: the bowl is rotationally symmetric, so the acoustic simulation runs on a 2D axisymmetric grid, and the field is expanded to 3D for the thermal simulation. Both show in the live view. Results go to `prestus_sim` in that folder. *Start from ▸ Head image* returns to an empty study for your own participant.
+To check your installation before you use a head image, start in free water: *Start from ▸ Free-water demo* at the top of QuickStart (or **File ▸ New free-water demo**) opens a ready study with the settings of `examples/example_progress_water.yaml`. QuickStart then shows three steps: *Folder* (`prestus_water_demo` beside the open study, else in your home folder; when the open study is a demo, its own folder; when you [submit over SSH](doc_nexus_tabs.md#run-tab) with your cluster home mounted, `PRESTUS/prestus_water_demo` there; *Change…* picks another), *Transducer*, and *Check and run*, which writes `config_water_demo.yaml` to that folder and opens the Run tab. The demo needs no head image or target: it aims at the transducer's geometric focus. The run needs no MRI or SimNIBS and takes a few minutes on a CPU: the bowl is rotationally symmetric, so the acoustic simulation runs on a 2D axisymmetric grid, and the field is expanded to 3D for the thermal simulation. Both show in the live view. Results go to `prestus_sim` in that folder. *Start from ▸ Head image* returns to an empty study for your own participant.
 
 The steps below take one participant from a T1 image to results. The screenshots show the demo subject `sub-009`.
 

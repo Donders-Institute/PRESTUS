@@ -1,16 +1,20 @@
-"""Help ▸ Check for updates…: compare the PRESTUS checkout with the latest release and,
-when asked, move to it (update.py does the work; here it runs off the GUI thread)."""
+"""Help ▸ Check for updates…: compare the PRESTUS checkout with the newest version of the
+chosen channel (releases, optionally with release candidates, or development versions) and,
+when asked, move to it (update.py does the work; here it runs off the GUI thread). The
+choice is kept in the session (update_channel, update_prereleases)."""
 
 from __future__ import annotations
 
 from pathlib import Path
 
 from PyQt6.QtCore import Qt, QThread, pyqtSignal
-from PyQt6.QtWidgets import (QDialog, QDialogButtonBox, QLabel, QMessageBox, QPlainTextEdit,
-                             QVBoxLayout)
+from PyQt6.QtWidgets import (QCheckBox, QComboBox, QDialog, QDialogButtonBox, QHBoxLayout, QLabel,
+                             QMessageBox, QPlainTextEdit, QVBoxLayout)
 
 from .. import update
 from . import style
+
+CHANNEL_LABELS = {"release": "Releases", "development": "Development versions (unstable)"}
 
 
 class _Worker(QThread):
@@ -30,16 +34,36 @@ class _Worker(QThread):
 
 
 class UpdateDialog(QDialog):
-    def __init__(self, prestus_root: Path, parent=None, remote: str = update.REPO_URL):
+    def __init__(self, prestus_root: Path, parent=None, remote: str = update.REPO_URL,
+                 session=None):
         super().__init__(parent)
         self.setWindowTitle("PRESTUS updates")
-        self.root, self.remote = Path(prestus_root), remote
+        self.root, self.remote, self.session = Path(prestus_root), remote, session
         self.status: update.Status | None = None
         self.result_: update.Result | None = None
         self._worker: _Worker | None = None
 
         v = QVBoxLayout(self)
-        self.headline = QLabel("<b>Checking for a new release…</b>")
+        row = QHBoxLayout()
+        row.addWidget(QLabel("Updates:"))
+        self.channel = QComboBox()
+        for key, label in CHANNEL_LABELS.items():
+            self.channel.addItem(label, key)
+        saved = session.get("update_channel", None) if session is not None else None
+        start = saved if saved in update.CHANNELS else update.default_channel(self.root)
+        self.channel.setCurrentIndex(update.CHANNELS.index(start))
+        self.channel.setToolTip("Releases are tested versions. Development versions are the "
+                                "newest state of PRESTUS: " + update.DEV_WARNING)
+        row.addWidget(self.channel)
+        self.prereleases = QCheckBox("Include release candidates")
+        self.prereleases.setToolTip("Release candidates (e.g. v0.7.0-rc1) come before a release, "
+                                    "for testing. The release itself replaces them when it is out.")
+        self.prereleases.setChecked(bool(session.get("update_prereleases", False)) if session is not None
+                                    else False)
+        row.addWidget(self.prereleases)
+        row.addStretch(1)
+        v.addLayout(row)
+        self.headline = QLabel("<b>Checking for a new version…</b>")
         self.headline.setTextFormat(Qt.TextFormat.RichText)
         self.details = QLabel()
         self.details.setWordWrap(True)
@@ -58,11 +82,34 @@ class UpdateDialog(QDialog):
         self.buttons.rejected.connect(self.reject)
         for w in (self.headline, self.details, self.log, self.technical, self.buttons):
             v.addWidget(w)
-        self.setMinimumWidth(520)
+        self.setMinimumWidth(560)
+        self._sync_prerelease_box()
+        self.channel.currentIndexChanged.connect(self._choice_changed)
+        self.prereleases.toggled.connect(self._choice_changed)
+
+    # ── the channel ──────────────────────────────────────────────────────
+    def channel_key(self) -> str:
+        return self.channel.currentData()
+
+    def _sync_prerelease_box(self) -> None:
+        self.prereleases.setVisible(self.channel_key() == "release")
+
+    def _choice_changed(self, *_a) -> None:
+        self._sync_prerelease_box()
+        if self.session is not None:
+            self.session.set("update_channel", self.channel_key())
+            self.session.set("update_prereleases", self.prereleases.isChecked())
+        if self._worker is not None and self._worker.isRunning():
+            self._worker.wait()
+        self.start_check()
 
     # ── checking ─────────────────────────────────────────────────────────
     def start_check(self) -> None:
-        self._run(lambda _log: update.check(self.root, self.remote), self.show_status)
+        self.status = None
+        self.update_btn.setEnabled(False)
+        self.headline.setText("<b>Checking for a new version…</b>")
+        channel, pre = self.channel_key(), self.prereleases.isChecked()
+        self._run(lambda _log: update.check(self.root, self.remote, channel, pre), self.show_status)
 
     def show_status(self, st) -> None:
         if isinstance(st, Exception):
@@ -73,30 +120,50 @@ class UpdateDialog(QDialog):
         self.headline.setText(f"<b>{st.headline()}</b>")
         self.details.setText("\n\n".join(st.lines()[1:]))
         self.technical.setText("\n".join(t for t in (f"Folder: {st.root}", st.technical()) if t))
-        self.update_btn.setText(f"Update to {st.latest}…" if st.latest else "Update…")
-        self.update_btn.setEnabled(st.can_update)
+        if st.can_switch:
+            self.update_btn.setText(f"Switch to {st.latest}…")
+            self.update_btn.setEnabled(True)
+        else:
+            name = "the latest development version" if st.development else st.latest
+            self.update_btn.setText(f"Update to {name}…" if name else "Update…")
+            self.update_btn.setEnabled(st.can_update)
 
     # ── updating ─────────────────────────────────────────────────────────
     def confirm(self) -> bool:
         """Ask before the checkout moves (running simulations would switch code)."""
+        st = self.status
         box = QMessageBox(self)
         box.setWindowTitle("PRESTUS updates")
         box.setIcon(QMessageBox.Icon.Question)
-        box.setText(f"Update PRESTUS to {self.status.latest}?")
-        box.setInformativeText(f"{update.RUNNING_JOBS_NOTE}\n\nFolder: {self.root}")
-        go = box.addButton("Update", QMessageBox.ButtonRole.AcceptRole)
+        notes = [update.RUNNING_JOBS_NOTE]
+        if st.can_switch:
+            box.setText(f"Switch PRESTUS to {st.target_name}?")
+            notes.insert(0, "This can be an older version than the one in this folder; configs "
+                            "that use newer settings may then not load. The version in this "
+                            "folder is kept.")
+        else:
+            box.setText(f"Update PRESTUS to {st.target_name}?")
+            if st.development:
+                notes.insert(0, update.DEV_WARNING)
+        box.setInformativeText("\n\n".join(notes + [f"Folder: {self.root}"]))
+        go = box.addButton("Switch" if st.can_switch else "Update", QMessageBox.ButtonRole.AcceptRole)
         box.setDefaultButton(box.addButton(QMessageBox.StandardButton.Cancel))
         box.exec()
         return box.clickedButton() is go
 
     def start_update(self) -> None:
-        if self.status is None or not self.status.can_update or not self.confirm():
+        st = self.status
+        if st is None or not (st.can_update or st.can_switch) or not self.confirm():
             return
         self.update_btn.setEnabled(False)
-        self.headline.setText(f"<b>Updating to {self.status.latest}…</b>")
+        self.channel.setEnabled(False)
+        self.prereleases.setEnabled(False)
+        self.headline.setText(f"<b>{'Switching' if st.can_switch else 'Updating'} to {st.target_name}…</b>")
         self.log.setVisible(True)
-        target = self.status.latest
-        self._run(lambda log: update.apply(self.root, target, self.remote, log=log),
+        target = None if st.development else st.latest
+        channel, pre, switch = st.channel, st.prereleases, st.can_switch
+        self._run(lambda log: update.apply(self.root, target, self.remote, log=log, channel=channel,
+                                           prereleases=pre, switch=switch),
                   self.show_result)
 
     def show_result(self, res) -> None:
@@ -108,7 +175,8 @@ class UpdateDialog(QDialog):
         if not res.ok:
             self.headline.setText("<b>PRESTUS was not updated</b>")
         elif res.changed:
-            self.headline.setText(f"<b>PRESTUS is now on {res.target}: restart the Nexus</b>")
+            name = "the latest development version" if res.target == update.DEV_BRANCH else res.target
+            self.headline.setText(f"<b>PRESTUS is now on {name}: restart the Nexus</b>")
             self.details.setVisible(False)                 # the check is out of date
             self.technical.setText(f"Folder: {self.root}")
         else:
@@ -116,10 +184,11 @@ class UpdateDialog(QDialog):
 
     # ── plumbing ─────────────────────────────────────────────────────────
     def _run(self, fn, then) -> None:
-        self._worker = _Worker(fn, self)
-        self._worker.line.connect(self.log.appendPlainText)
-        self._worker.done.connect(then)
-        self._worker.start()
+        worker = self._worker = _Worker(fn, self)
+        worker.line.connect(self.log.appendPlainText)
+        # a check superseded by a newer one (the channel changed) must not overwrite it
+        worker.done.connect(lambda r, w=worker: then(r) if w is self._worker else None)
+        worker.start()
 
     def reject(self) -> None:
         if self._worker is not None and self._worker.isRunning():
@@ -128,6 +197,6 @@ class UpdateDialog(QDialog):
 
 
 def show_update_dialog(prestus_root: Path, parent=None) -> None:
-    dialog = UpdateDialog(prestus_root, parent)
+    dialog = UpdateDialog(prestus_root, parent, session=getattr(parent, "session", None))
     dialog.start_check()
     dialog.exec()
