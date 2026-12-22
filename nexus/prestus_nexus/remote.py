@@ -1,8 +1,8 @@
 """Submit to a cluster over SSH, from a computer without sbatch/qsub.
 
 The study folder must be visible on both sides, e.g. the project drive
-mounted on a laptop (/Volumes/2425122.01) and the same drive on the cluster
-(/project/2425122.01). Paths are translated by folder mappings (path_map, the
+mounted on a laptop (/Volumes/3000000.01) and the same drive on the cluster
+(/project/3000000.01). Paths are translated by folder mappings (path_map, the
 longest matching folder wins): the study folder, PRESTUS, and every config value
 under a mapped folder (classify_paths; passed to load_parameters as overrides, so
 the config file stays as it is). A config path on this computer outside every
@@ -459,6 +459,111 @@ def suggested_mappings(local_os: str | None = None) -> list[tuple[str, str]]:
     if local_os == "darwin":
         return [("/Volumes", "/project")]
     return []
+
+
+# ── shares of the Donders file server mounted on this computer ─────────────
+DCCN_FILESERVER = "fileserver.dccn.nl"
+CLUSTER_SHARES = ("project", "home")   # the server's share path is the cluster path: /project/..., /home/...
+HOME_SUBFOLDER = "PRESTUS"             # studies saved to the cluster home go to <home>/PRESTUS/<study folder>
+
+_MOUNT_MAC = re.compile(r"^//(?:[^@/\s]+@)?(?P<server>[^/\s]+)(?P<path>/\S*) on (?P<local>.+?) \((?:smbfs|cifs)\b")
+_MOUNT_LINUX = re.compile(r"^//(?P<server>[^/\s]+)(?P<path>/\S*) (?P<local>\S+) (?:cifs|smb3) ")
+_mount_cache: tuple[float, list[tuple[str, str]]] | None = None
+
+
+def parse_mounts(text: str) -> list[tuple[str, str]]:
+    """(folder here, folder on the cluster) for each project or home share of the Donders
+    file server in a mount table: `mount` on macOS, /proc/mounts on Linux. The server's
+    share path is the cluster path, whatever the local mount is called, so
+    //me@fileserver.dccn.nl/project/3000000.01 on /Volumes/3000000.01-1 (a second mount)
+    gives (/Volumes/3000000.01-1, /project/3000000.01), and
+    //me@fileserver.dccn.nl/home/group/me on /Volumes/me gives (/Volumes/me, /home/group/me)."""
+    from urllib.parse import unquote
+    out = []
+    for line in text.splitlines():
+        m = _MOUNT_MAC.match(line) or _MOUNT_LINUX.match(line)
+        if not m or m["server"].lower() != DCCN_FILESERVER:
+            continue
+        parts = unquote(m["path"].replace("\\040", " ")).strip("/").split("/")
+        if not parts[0] or parts[0].lower() not in CLUSTER_SHARES:
+            continue
+        local = m["local"].replace("\\040", " ").rstrip("/")
+        out.append((local, "/" + "/".join([parts[0].lower()] + parts[1:])))
+    return out
+
+
+def mounted_shares(max_age: float = 10.0) -> list[tuple[str, str]]:
+    """parse_mounts of this computer's mount table (macOS, Linux; [] on Windows, where
+    \\\\fileserver.dccn.nl paths need no mount, or if the table cannot be read). Read at
+    most every `max_age` seconds."""
+    global _mount_cache
+    import subprocess
+    import time
+    now = time.monotonic()
+    if _mount_cache is not None and now - _mount_cache[0] < max_age:
+        return list(_mount_cache[1])
+    try:
+        if sys.platform == "darwin":
+            text = subprocess.run(["/sbin/mount"], capture_output=True, text=True, timeout=10).stdout
+        elif sys.platform.startswith("linux"):
+            text = Path("/proc/mounts").read_text(encoding="utf-8", errors="replace")
+        else:
+            text = ""
+    except (OSError, subprocess.SubprocessError):
+        text = ""
+    shares = parse_mounts(text)
+    _mount_cache = (now, shares)
+    return list(shares)
+
+
+def home_share(shares: list[tuple[str, str]], user: str = "") -> tuple[str, str] | None:
+    """The mounted cluster home among `shares`: a share of /home/<group>/<user> (the one of
+    `user` when given). A mount of all of /home does not count: it does not say which
+    folder is the user's."""
+    homes = [(lp, rp) for lp, rp in shares
+             if len(PurePosixPath(rp).parts) == 4 and PurePosixPath(rp).parts[1] == "home"]
+    if user:
+        homes = [h for h in homes if PurePosixPath(h[1]).name == user]
+    return homes[0] if homes else None
+
+
+def host_user(host: str) -> str:
+    """The user name in 'user@host' ('' for a bare host or an ssh-config alias)."""
+    return host.split("@", 1)[0] if "@" in host else ""
+
+
+def home_command(remote: RemoteHost) -> list[str]:
+    """argv printing the cluster account's home folder."""
+    return remote.ssh('printf "PRESTUS_HOME=%s\\n" "$HOME"')
+
+
+def parse_home(text: str) -> str | None:
+    m = re.search(r"^PRESTUS_HOME=(/\S.*)$", text, re.M)
+    return m.group(1).strip() if m else None
+
+
+def cluster_home(remote: RemoteHost, runner=None, timeout: float = 30) -> tuple[str | None, str]:
+    """(the account's home folder on the host, or None; the error text). One ssh call;
+    runner(argv) -> (code, output) as for run_host_check."""
+    if runner is None:
+        import subprocess
+
+        def runner(a):
+            try:
+                r = subprocess.run(a, capture_output=True, text=True, timeout=timeout)
+            except (OSError, subprocess.TimeoutExpired) as e:
+                return 255, str(e)
+            return r.returncode, (r.stdout or "") + (r.stderr or "")
+    code, out = runner(home_command(remote))
+    home = parse_home(out)
+    return home, "" if home else (out.strip().splitlines() or [f"ssh exit {code}"])[-1]
+
+
+def home_share_url(host: str, home: str) -> str:
+    """smb:// address of a cluster home on the Donders file server (Finder: Connect to Server)."""
+    from urllib.parse import quote
+    user = host_user(host)
+    return f"smb://{user + '@' if user else ''}{DCCN_FILESERVER}{quote(home)}"
 
 
 def _override_value(v) -> str:

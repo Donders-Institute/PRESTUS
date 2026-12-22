@@ -447,7 +447,12 @@ class StartPage(QWidget):
                   (" (it is already there: you are asked before it is replaced)" if m.path.exists() else "")
         else:
             cfg = f"study config {m.path.name}"
-        self.folder_files.setText(f"Results go to {sim_txt}; {cfg}.")
+        note = ""
+        home = self.window.cluster_home_share() if folder is not None else None
+        if home is not None and Path(folder).resolve().is_relative_to(Path(home[0]).resolve()):
+            note = (" This folder is in your cluster home, so Submit over SSH can run it there. "
+                    "The cluster home has a limited quota: keep large studies on a project drive.")
+        self.folder_files.setText(f"Results go to {sim_txt}; {cfg}.{note}")
         self.step_folder.set_state("done" if folder is not None else "todo", "Done" if folder else "To do")
 
     # ── step 1: head image ──────────────────────────────────────────────

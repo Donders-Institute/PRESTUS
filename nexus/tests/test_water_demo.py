@@ -119,6 +119,31 @@ def test_demo_asks_before_replacing_an_existing_config(prestus_root, schema, tmp
     app.processEvents()
 
 
+@pytest.mark.parametrize("open_name, expected", [
+    (demo.DEMO_NAME, "demo"),                          # a demo again: its own folder, not demo/prestus_water_demo
+    ("config_study.yaml", "demo/prestus_water_demo"),  # any other study: beside it
+])
+def test_demo_folder_from_the_open_study(prestus_root, schema, tmp_path, open_name, expected):
+    pytest.importorskip("PyQt6")
+    from PyQt6.QtWidgets import QApplication
+
+    from prestus_nexus.equipment import EquipmentLibrary
+    from prestus_nexus.model import ConfigModel
+    from prestus_nexus.session import Session
+    from prestus_nexus.ui.main_window import MainWindow
+
+    app = QApplication.instance() or QApplication([])
+    w = MainWindow(ConfigModel(schema, EquipmentLibrary(prestus_root)), Session(tmp_path / "s.yaml"),
+                   prestus_root)
+    w.model.path = (tmp_path / "demo" / open_name).resolve()
+    new = w.new_water_demo()
+    assert new.model.path == (tmp_path / expected / demo.DEMO_NAME).resolve()
+    for x in (new, w):
+        x.dirty = False
+        x.close()
+    app.processEvents()
+
+
 @pytest.mark.parametrize("medium, space, needs_t1", [
     ("water", "voxel", False),     # voxel positions in free water: no head images read
     ("water", "ras", True),        # mm positions are converted through the T1

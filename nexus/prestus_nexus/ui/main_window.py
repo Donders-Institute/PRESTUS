@@ -14,6 +14,7 @@ from PyQt6.QtWidgets import (QApplication, QCheckBox, QComboBox, QFileDialog, QF
 
 from .. import checks
 from ..fsio import copy_atomic
+from .. import remote as rmt
 from .. import telemetry
 from ..undo import History
 from ..labels import label as field_label, plural
@@ -1853,15 +1854,32 @@ class MainWindow(QMainWindow):
         window.tabs.setCurrentIndex(0)
         return window
 
+    def cluster_home_share(self) -> tuple[str, str] | None:
+        """(folder here, folder on the cluster) of the cluster home, when submitting over SSH
+        (Run › Submit over SSH, with a host) and the home share is mounted here; else None."""
+        host = str(self.session.get("remote_host", "") or "").strip()
+        if not (self.session.get("remote_enabled", False) and host):
+            return None
+        return rmt.home_share(rmt.mounted_shares(), rmt.host_user(host))
+
     def new_water_demo(self, folder: str | Path | None = None) -> "MainWindow | None":
         """Open the free-water demo as a new study on QuickStart (examples/example_progress_water.yaml),
-        set to `folder` (default: prestus_water_demo beside the open study, else in the home folder).
-        Nothing is written until it is saved; QuickStart's Folder step changes the folder."""
+        set to `folder` (default: when the open study is a demo itself, its own folder; else,
+        submitting over SSH with the cluster home mounted here, <cluster home>/PRESTUS/
+        prestus_water_demo, which the cluster sees; else prestus_water_demo beside the open
+        study, or in the home folder). Nothing is written until it is saved; QuickStart's
+        Folder step changes the folder."""
         from ..demo import DEMO_NAME, demo_settings
         if not self._discard_ok():
             return None
         if folder is None:
-            folder = (self.model.path.parent if self.model.path else Path.home()) / "prestus_water_demo"
+            home = self.cluster_home_share()
+            if self.model.path is not None and self.model.path.name == DEMO_NAME:
+                folder = self.model.path.parent
+            elif home is not None:
+                folder = Path(home[0]) / rmt.HOME_SUBFOLDER / "prestus_water_demo"
+            else:
+                folder = (self.model.path.parent if self.model.path else Path.home()) / "prestus_water_demo"
         folder = Path(folder).expanduser().resolve()
         with guarded(self, "Opening the free-water demo") as g:
             model = ConfigModel(Schema(toolbox_default(self.prestus_root),

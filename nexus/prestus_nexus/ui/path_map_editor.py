@@ -103,10 +103,12 @@ class PathMapEditor(QWidget):
 
 def path_problem_box(parent: QWidget | None, title: str, intro: str,
                      rows: list[tuple[str, str, str]], footer: str = "",
-                     offer: tuple[str, str] | None = None) -> QMessageBox:
+                     offer: tuple[str, str] | None = None,
+                     actions: list[str] | None = None) -> QMessageBox:
     """A dialog that stops a submit: one entry per (key, value, how to fix it). With offer,
-    a button adds that folder mapping (box.add_button; clickedButton() tells). No way to
-    submit from here: the user fixes the paths and submits again."""
+    a button adds that folder mapping (box.add_button; clickedButton() tells); each of
+    `actions` adds a button too (box.action_buttons[label]). No way to submit from here
+    as the config stands: the user fixes the paths, or picks a button that does."""
     box = QMessageBox(parent)
     box.setIcon(QMessageBox.Icon.Warning)
     box.setWindowTitle(title)
@@ -121,5 +123,7 @@ def path_problem_box(parent: QWidget | None, title: str, intro: str,
     if offer:
         box.add_button = box.addButton(f"Add {offer[0]} → {offer[1]} and check again",
                                        QMessageBox.ButtonRole.AcceptRole)
-    box.addButton("Close" if offer is None else "Cancel", QMessageBox.ButtonRole.RejectRole)
+    box.action_buttons = {label: box.addButton(label, QMessageBox.ButtonRole.AcceptRole)
+                          for label in actions or []}
+    box.addButton("Close" if offer is None and not actions else "Cancel", QMessageBox.ButtonRole.RejectRole)
     return box

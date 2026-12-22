@@ -7,6 +7,7 @@ from __future__ import annotations
 import copy
 import html
 import shlex
+import sys
 import time
 from concurrent.futures import Future, ThreadPoolExecutor
 from pathlib import Path, PurePosixPath
@@ -58,6 +59,7 @@ class Relay(QObject):
 
 
 class RunPage(QWidget):
+    RETRY = object()                          # _paths_for_host: the study moved; check it again
     finished = pyqtSignal(str, bool)          # task, success
     jobs_changed = pyqtSignal()
     job_completed = pyqtSignal(str)           # job id of a cluster job that ended COMPLETED
@@ -308,8 +310,17 @@ class RunPage(QWidget):
             self.r_map.add_row(f"/Volumes/{parts[2]}", f"/project/{parts[2]}")
 
     def _remote(self, need_mapping: bool = True) -> rmt.RemoteHost | None:
-        """The SSH host from the fields (saved to the session), or None after telling the user."""
+        """The SSH host from the fields (saved to the session), or None after telling the user.
+        Shares of the Donders file server mounted here are added as folder mappings
+        (remote.mounted_shares): exact, so they win over a broad one such as /Volumes →
+        /project, also for a second mount named …-1; a row already set for the same
+        folder is kept."""
         host = self.r_host.text().strip()
+        if need_mapping:
+            mapped_here = {lp.rstrip("/") for lp, _ in self.r_map.rows()}
+            for local, remote in rmt.mounted_shares():
+                if local.rstrip("/") not in mapped_here:
+                    self.r_map.add_row(local, remote)
         path_map = self.r_map.rows()
         if not host or (need_mapping and not path_map):
             QMessageBox.warning(self, "SSH", "Set the host" + (" and a folder mapping" if need_mapping
@@ -396,6 +407,9 @@ class RunPage(QWidget):
                 QMessageBox.warning(self, "Submit over SSH", f"Cannot read the sequential config {p}:\n{e}")
                 return
         checked = self._paths_for_host(r, models)
+        if checked is self.RETRY:                 # saved to the cluster home: submit from there
+            self._submit_remote()
+            return
         if checked is None:
             return
         r, over = checked
@@ -432,13 +446,22 @@ class RunPage(QWidget):
             if offer is not None and (self.r_map.has(*offer) or not any(
                     rmt.classify_value(trial, "", v)[0] == "mapped" for _k, v, _f in blocked)):
                 offer = None
+            home_action = self._cluster_home_action(r, models, plans)
             box = path_problem_box(
                 self, "Submit over SSH",
                 "These config values are paths on this computer that the cluster cannot see. "
                 "Nothing was submitted.", blocked,
-                footer="Fix each value, or add a folder mapping (Run › Submit over SSH), then submit again.", offer=offer)
+                footer="Fix each value, or add a folder mapping (Run › Submit over SSH), then submit again.",
+                offer=offer, actions=[home_action[0]] if home_action else [])
             box.exec()
-            if offer is None or box.clickedButton() is not box.add_button:
+            clicked = box.clickedButton()
+            if home_action and clicked is box.action_buttons[home_action[0]]:
+                label, home = home_action
+                if home is None:
+                    self._connect_cluster_home(r, runner=runner)
+                    return None
+                return self.RETRY if self._save_to_cluster_home(home, plans[""].blocked) else None
+            if offer is None or clicked is not box.add_button:
                 return None
             self.r_map.add_row(*offer)
             r = self._remote()
@@ -462,6 +485,95 @@ class RunPage(QWidget):
                              missing, footer="Fix the values (or the folder mappings), then submit again.").exec()
             return None
         return r, {label: plan.mapped for label, plan in plans.items()}
+
+    # ── cluster home (Donders): a study the cluster cannot see ─────────────
+    HOME_SAVE = "Save to my cluster home…"
+    HOME_CONNECT = "Connect my cluster home…"
+
+    @staticmethod
+    def _rebased(value: str, folder: Path, dest: Path) -> str | None:
+        """value with `folder` (as written or resolved) replaced by `dest`; None if not under it."""
+        for prefix in dict.fromkeys((str(folder), str(folder.resolve()))):
+            if value == prefix or value.startswith(prefix.rstrip("/") + "/"):
+                return str(dest) + value[len(prefix.rstrip("/")):]
+        return None
+
+    def _cluster_home_action(self, r: rmt.RemoteHost, models, plans) -> tuple[str, tuple[str, str] | None] | None:
+        """(button label, mounted home share or None) when the study can move to the cluster
+        home: the open study alone (no sequential configs), on the toolbox defaults (a project
+        copy of config_default.yaml would not move along), and every blocked path inside its
+        folder, as for the free-water demo. With the home share not mounted, macOS offers to
+        connect it; elsewhere there is no button."""
+        m = self.model
+        if len(models) != 1 or models[0][1] is not m or m.path is None or m.schema.project_path is not None:
+            return None
+        folder = m.path.parent
+        blocked = plans[""].blocked
+        if not blocked or any("(" in b.key or self._rebased(b.value, folder, folder) is None for b in blocked):
+            return None
+        home = rmt.home_share(rmt.mounted_shares(), rmt.host_user(r.host))
+        if home is not None:
+            return self.HOME_SAVE, home
+        return (self.HOME_CONNECT, None) if sys.platform == "darwin" else None
+
+    def _save_to_cluster_home(self, home: tuple[str, str], blocked) -> bool:
+        """Save the open study to <home>/PRESTUS/<its folder name>, after saying so: the
+        blocked paths (all inside the study folder) move with it; the cluster-home folder
+        mapping is added. False if the user declines or the save fails (nothing changed)."""
+        m = self.model
+        local_home, remote_home = home
+        src = m.path.parent
+        dest = Path(local_home) / rmt.HOME_SUBFOLDER / src.name
+        on_cluster = f"{remote_home.rstrip('/')}/{rmt.HOME_SUBFOLDER}/{src.name}"
+        answer = QMessageBox.question(
+            self, "Save to your cluster home",
+            f"The cluster cannot see {src}. Save this study to your cluster home instead, and "
+            f"submit it from there?\n\n{dest}\n(on the cluster: {on_cluster})\n\n"
+            f"The config is saved there, and its paths that pointed into {src} point into the "
+            f"new folder. Other files in {src} stay where they are.\n\n"
+            "Your cluster home has a limited quota: keep large studies (many participants, "
+            "head models) on a project drive.")
+        if answer != QMessageBox.StandardButton.Yes:
+            return False
+        before = (m.path, m.unwritten, [(b.key, b.value) for b in blocked])
+        for b in blocked:
+            m.set(b.key, self._rebased(b.value, src, dest))
+        m.path, m.unwritten = dest / m.path.name, True
+        self.window.on_model_edited()
+        if not self.window.save():
+            m.path, m.unwritten = before[0], before[1]
+            for key, value in before[2]:
+                m.set(key, value)
+            self.window.on_model_edited()
+            return False
+        self.r_map.add_row(local_home, remote_home)
+        self._append(f"Saved the study to your cluster home: {dest}", "#777")
+        return True
+
+    def _connect_cluster_home(self, r: rmt.RemoteHost, runner=None) -> None:
+        """Ask the host for the account's home folder and let Finder connect it
+        (smb://fileserver.dccn.nl/home/<group>/<user>); the user submits again afterwards."""
+        QApplication.setOverrideCursor(Qt.CursorShape.WaitCursor)
+        try:
+            home, error = rmt.cluster_home(r, runner=runner)
+        finally:
+            QApplication.restoreOverrideCursor()
+        if home is None:
+            QMessageBox.warning(self, "Connect your cluster home",
+                                f"Could not ask {r.host} for your home folder ({error}). "
+                                "Connect… first, then try again.")
+            return
+        url = rmt.home_share_url(r.host, home)
+        import subprocess
+        try:
+            subprocess.Popen(["open", url])
+        except OSError as e:
+            QMessageBox.warning(self, "Connect your cluster home", f"Could not open {url}: {e}")
+            return
+        QMessageBox.information(
+            self, "Connect your cluster home",
+            f"Finder connects to your cluster home ({url}) and may ask for your password.\n\n"
+            "When it shows the folder, submit again: the Nexus then offers to save the study there.")
 
     # ── helpers ─────────────────────────────────────────────────────────
     def _launch_target(self) -> tuple[Path, launcher.PipelineOptions] | None:
@@ -576,7 +688,8 @@ class RunPage(QWidget):
 
     def _show_local_live(self) -> None:
         name = self.model.path.name if self.model.path is not None else "run"
-        self.live_page.show_run("local", self.progress, time.time(), f"Local run · {name}")
+        self.live_page.show_run("local", self.progress, time.time(), f"Local run · {name}",
+                                expected=self._expected)
         self._set_live_tab(True)
 
     def open_live_view(self) -> None:
@@ -589,7 +702,8 @@ class RunPage(QWidget):
         the tab unless the user asked for the job (select)."""
         if self.live_page.source == "local" and self.proc is not None and not select:
             return
-        self.live_page.show_run(job.job_id, p, time.time(), f"Job {job.job_id} · {job.name}", to_local)
+        self.live_page.show_run(job.job_id, p, time.time(), f"Job {job.job_id} · {job.name}", to_local,
+                                getattr(job, "expected", None))
         self._set_live_tab(True, select)
 
     def _set_live_tab(self, visible: bool, select: bool = False) -> None:

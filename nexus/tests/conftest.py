@@ -123,6 +123,15 @@ def _no_host_scheduler(monkeypatch):
 
 
 @pytest.fixture(autouse=True)
+def _no_mounted_shares(monkeypatch):
+    """Tests see no Donders file-server shares mounted, whatever this computer has: the
+    run page adds them as folder mappings, and the demo would go to a mounted cluster home.
+    Tests that need mounts patch remote.mounted_shares themselves (their monkeypatch wins)."""
+    from prestus_nexus import remote
+    monkeypatch.setattr(remote, "mounted_shares", lambda max_age=10.0: [])
+
+
+@pytest.fixture(autouse=True)
 def _no_modal_dialogs(monkeypatch):
     """Offscreen, a modal dialog would block forever: fail instead.
 
