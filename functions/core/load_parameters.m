@@ -159,7 +159,12 @@ function parameters = load_parameters(varargin)
     %% Output file settings validation and sanitization
 
     % Sanitize output file affix to ensure valid characters only
-    % yaml.loadFile reads empty-string YAML values as [] (numeric empty); coerce to char.
+    % yaml.loadFile reads YAML text as a string scalar and empty-string values as []
+    % (numeric empty); coerce both to char. Without the string conversion an affix set
+    % in a config file was silently dropped.
+    if isstring(parameters.io.output_affix) && isscalar(parameters.io.output_affix)
+        parameters.io.output_affix = char(parameters.io.output_affix);
+    end
     if ~ischar(parameters.io.output_affix)
         parameters.io.output_affix = '';
     end
