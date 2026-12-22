@@ -9,7 +9,8 @@ function varargout = live_view(action, parameters, varargin)
 %     and its description, written last,
 %       <io.dir_output>/live/<stage>_sub-<id><affix>.json
 %     (quantity, units, spacing_mm, shape, order, min, max, markers as 0-based
-%     plane indices). The Nexus draws them in its own theme. The thermal
+%     plane indices, optional transducer geometry). The Nexus draws them in
+%     its own theme, with the transducer as a bowl in the plane. The thermal
 %     simulation, jwave and BabelBrain write these.
 %     The k-Wave MATLAB solvers plot the pressure field while they run
 %     (PlotSim); 'watch' with a layout reads the plotted array from that
@@ -32,15 +33,20 @@ function varargout = live_view(action, parameters, varargin)
 %   live_view('data', parameters, stage, plane, meta, true)   % ... always
 %   file = live_view('file', parameters, stage)         % data frame (.json) path ('' when off),
 %                                                       % for solvers that save frames themselves
+%   geom = live_view('transducer', parameters, tr)      % meta.transducer: the bowl's aperture_mm,
+%                                                       % inner_mm (central hole), roc_mm (0: flat)
 %
 % Input:
-%   action     - 'enabled' | 'frame' | 'watch' | 'stop' | 'data' | 'file'
+%   action     - 'enabled' | 'frame' | 'watch' | 'stop' | 'data' | 'file' | 'transducer'
 %   parameters - PRESTUS config (simulation.live_view, io.dir_output, subject_id,
 %                io.output_affix)
+%   tr         - transducer struct ('transducer': parameters.transducer(i))
 %   plane      - 2D field, or a function handle returning it (evaluated only
 %                when a frame is due, e.g. a gather from the GPU)
 %   meta       - struct: quantity ('pressure' | 'temperature'), units, label,
 %                spacing_mm ([2] mm), markers (struct of [2] 0-based indices),
+%                optional transducer (from the 'transducer' action: the Nexus
+%                draws the bowl from markers.trans towards markers.focus),
 %                optional clim ([2] fixed colour limits). For 'watch' also
 %                layout ('axisymmetric' | '2d' | '3d', the k-Wave solver
 %                plotting), scale (factor from the plotted values to units) and
@@ -77,6 +83,9 @@ function varargout = live_view(action, parameters, varargin)
             if is_on(parameters)
                 varargout{1} = data_file(parameters, varargin{1});
             end
+
+        case 'transducer'
+            varargout{1} = transducer_geometry(varargin{1});
 
         case 'data'
             [stage, plane, meta] = varargin{1:3};
@@ -153,6 +162,36 @@ function varargout = live_view(action, parameters, varargin)
         otherwise
             error('live_view:action', 'Unknown action ''%s''.', action);
     end
+end
+
+function geom = transducer_geometry(tr)
+% The bowl as the Nexus draws it [mm]: aperture (largest elem_od_mm, or
+% outer_diameter_mm / aperture_diameter_mm), the central hole (inner diameter
+% of the innermost element, 0 when none), and the radius of curvature (0 when
+% flat). Empty struct when the transducer type gives no aperture.
+    geom = struct();
+    if ~isfield(tr, 'type') || ~isfield(tr, char(tr.type)), return; end
+    sub = tr.(char(tr.type));
+    D = [];
+    for f = {'elem_od_mm', 'outer_diameter_mm', 'aperture_diameter_mm'}
+        if isfield(sub, f{1}) && ~isempty(sub.(f{1}))
+            D = max(double(sub.(f{1})(:)));
+            break
+        end
+    end
+    if isempty(D) || ~isfinite(D) || D <= 0, return; end
+    inner = 0;
+    if isfield(sub, 'elem_id_mm') && ~isempty(sub.elem_id_mm)
+        inner = min(double(sub.elem_id_mm(:)));
+    end
+    R = 0;
+    if isfield(sub, 'curv_radius_mm') && ~isempty(sub.curv_radius_mm) && isfinite(sub.curv_radius_mm)
+        R = double(sub.curv_radius_mm);
+    end
+    if isfield(sub, 'is_curved') && ~isempty(sub.is_curved) && ~sub.is_curved
+        R = 0;
+    end
+    geom = struct('aperture_mm', D, 'inner_mm', max(0, inner), 'roc_mm', R);
 end
 
 function on = is_on(parameters)

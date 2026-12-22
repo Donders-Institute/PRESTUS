@@ -72,7 +72,15 @@ STAGE_NAMES = {
     "acoustic": "Acoustic simulation", "acoustic_analysis": "Acoustic analysis",
     "nifti_acoustic": "Acoustic maps", "thermal": "Thermal simulation",
     "thermal_analysis": "Thermal analysis", "nifti_thermal": "Thermal maps", "report": "Report",
+    "pct": "Skull CT", "preproc_shared": "Head model", "nifti_transducer": "Transducer maps",
+    "group_report": "Group report",
 }
+# log_timer labels in the order prestus_pipeline runs them (the stage strip of the progress card)
+STAGE_ORDER = ("segmentation", "pct", "placement", "preproc", "preproc_shared", "medium",
+               "nifti_medium", "nifti_transducer", "source", "freefield_baseline", "time_reversal",
+               "acoustic", "acoustic_analysis", "nifti_acoustic", "thermal", "thermal_analysis",
+               "nifti_thermal", "report", "group_report")
+PREDICTED_CAP = 0.95     # a stage past its predicted time stays below done until it stops
 SOLVER_NAMES = {
     "matlab_cpu": "k-Wave MATLAB, CPU", "matlab_gpu": "k-Wave MATLAB, GPU",
     "cpp_cpu": "k-Wave C++, CPU", "cpp_gpu": "k-Wave C++, CUDA", "cpp_mlx": "k-Wave MLX",
@@ -82,6 +90,25 @@ SOLVER_NAMES = {
 }
 # Solvers that print nothing between start and end: elapsed time only
 SILENT_SOLVERS = {"jwave_helmholtz"}
+
+
+def stage_name(label: str) -> str:
+    return STAGE_NAMES.get(label, label.replace("_", " ").capitalize())
+
+
+def ordered_stages(labels) -> list[str]:
+    """log_timer labels in pipeline order (STAGE_ORDER); unknown ones after, as given."""
+    labels = list(dict.fromkeys(lb for lb in labels if lb != "prestus_pipeline"))
+    known = sorted((lb for lb in labels if lb in STAGE_ORDER), key=STAGE_ORDER.index)
+    return known + [lb for lb in labels if lb not in STAGE_ORDER]
+
+
+@dataclass
+class StageState:
+    label: str
+    name: str
+    state: str                       # 'done' | 'current' | 'todo'
+    fraction: float = 0.0            # of this stage: 1 done, 0 to do, the estimate when current
 
 
 def scale_time_seconds(text: str) -> float | None:
@@ -128,6 +155,7 @@ class Estimate:
     title: str = ""                  # the stage ('Thermal simulation')
     detail: str = ""                 # solver, time left, and solver detail, ' · '-joined
     outer: str = ""                  # progress over a series of runs ('Depth 2 of 5 · 45.0 mm')
+    predicted: bool = False          # fraction from the predicted stage time (workload.py)
 
     @property
     def percent(self) -> str:
@@ -147,6 +175,7 @@ class RunProgress:
     temperature: list[tuple[float, float, bool, str]] = field(default_factory=list)
     outer: tuple[str, int, int, str] | None = None            # (stage, k, n, detail): OUTER_STAGES
     children: list[tuple[str, str]] = field(default_factory=list)   # (name, id) submitted by the run
+    stage_started: dict[str, float] = field(default_factory=dict)   # label -> epoch (live logs only)
     finished: bool = False
     failed: bool = False
     _partial: str = ""
@@ -195,6 +224,8 @@ class RunProgress:
             if label in self.open_stages:
                 self.open_stages.remove(label)
             self.open_stages.append(label)
+            if now is not None:
+                self.stage_started[label] = now
             return
         m = STAGE_STOP.match(line)
         if m:
@@ -275,29 +306,98 @@ class RunProgress:
             s.loop_est_s = scale_time_seconds(m.group(1))
 
     # ── estimate ──────────────────────────────────────────────────────────
+    def current_label(self, expected: dict[str, float] | None = None) -> str:
+        """The stage the run is in, as a log_timer label: the solver's stage when it is a
+        predicted one (a baseline inside the acoustic stage), else the innermost open stage."""
+        if self.solver is not None and expected and self.solver.owner in expected:
+            return self.solver.owner
+        return self.stage
+
+    def _predicted(self, label: str, expected: dict[str, float] | None, now: float):
+        """(fraction, seconds left, elapsed) of the stage from its predicted time; None when
+        there is no prediction or no start time (a log read later has none for stages
+        without a solver)."""
+        if not expected or not expected.get(label):
+            return None
+        start = self.stage_started.get(label)
+        if self.solver is not None and self.solver.owner == label:
+            start = self.solver.start if start is None else min(start, self.solver.start)
+        if start is None:
+            return None
+        elapsed = max(0.0, now - start)
+        return min(PREDICTED_CAP, elapsed / expected[label]), max(0.0, expected[label] - elapsed), elapsed
+
+    def stage_fraction(self, label: str, expected: dict[str, float] | None, now: float):
+        """(fraction, seconds left) of the current stage: the solver's own progress when it
+        reports any, else the predicted stage time; (None, None) when neither is known."""
+        if self.solver is not None and self.solver.owner == label:
+            frac, eta, _est, _note = self._solver_fraction(self.solver, now)
+            if frac is not None:
+                return frac, eta
+        pred = self._predicted(label, expected, now)
+        return (pred[0], pred[1]) if pred is not None else (None, None)
+
+    def stages(self, expected: dict[str, float] | None, now: float) -> list[StageState]:
+        """The requested stages in pipeline order (predicted ones, and any the log names),
+        each done, current, or to do."""
+        labels = ordered_stages(list(expected or {}) + self.done_stages + self.open_stages)
+        cur = "" if self.finished or self.failed else self.current_label(expected)
+        open_ = set(self.open_stages)
+        out = []
+        for lb in labels:
+            if lb in self.done_stages and lb not in open_ or (self.finished and not self.open_stages):
+                out.append(StageState(lb, stage_name(lb), "done", 1.0))
+            elif lb == cur or lb in open_:
+                frac = self.stage_fraction(lb, expected, now)[0] if lb == cur else None
+                out.append(StageState(lb, stage_name(lb), "current", frac or 0.0))
+            else:
+                out.append(StageState(lb, stage_name(lb), "todo", 0.0))
+        return out
+
     def overall(self, expected: dict[str, float] | None, now: float) -> tuple[float, float] | None:
         """(fraction, seconds left) of the whole run from predicted seconds per stage label
         (workload.expected_seconds): finished stages count in full, the current stage by its
-        solver's fraction (and time left), later stages by their prediction. None without a
-        prediction."""
+        solver's fraction (else by the time it has run against its prediction), later stages
+        by their prediction. None without a prediction."""
         if not expected or sum(expected.values()) <= 0:
             return None
         if self.finished and not self.open_stages:
             return 1.0, 0.0
         total = sum(expected.values())
         done = sum(v for k, v in expected.items() if k in self.done_stages)
-        cur = self.solver.owner if self.solver is not None and self.solver.owner in expected else self.stage
+        cur = self.current_label(expected)
         left_cur = 0.0
         if cur in expected and cur not in self.done_stages:
-            e = self._estimate(now)
-            f = e.fraction if self.solver is not None and e.fraction is not None else 0.0
+            f, eta = self.stage_fraction(cur, expected, now)
+            f = f or 0.0
             done += f * expected[cur]
-            left_cur = e.eta_s if self.solver is not None and e.eta_s is not None else (1 - f) * expected[cur]
+            left_cur = eta if eta is not None else (1 - f) * expected[cur]
         later = sum(v for k, v in expected.items() if k not in self.done_stages and k != cur)
         return min(0.99, done / total), left_cur + later
 
-    def estimate(self, now: float) -> Estimate:
+    def estimate(self, now: float, expected: dict[str, float] | None = None) -> Estimate:
+        """The current stage at time now; expected (predicted seconds per label) fills in a
+        fraction when the solver reports none (k-Wave MATLAB before its time estimate,
+        stages without a solver)."""
         e = self._estimate(now)
+        if e.fraction is None and not (self.finished or self.failed):
+            pred = self._predicted(self.current_label(expected), expected, now)
+            if pred is not None:
+                frac, left, elapsed = pred
+                e.fraction, e.estimated, e.predicted = frac, True, True
+                if frac >= PREDICTED_CAP:
+                    note = f"longer than predicted · {format_duration(elapsed)} elapsed"
+                else:
+                    e.eta_s = left
+                    note = f"about {format_duration(left)} left (predicted)"
+                parts = [d for d in e.detail.split(" · ") if d and not d.endswith("elapsed")
+                         and "reports no progress" not in d]
+                solver = SOLVER_NAMES.get(self.solver.name, "") if self.solver is not None else ""
+                at = 1 if solver and parts[:1] == [solver] else 0
+                parts.insert(at, note)
+                e.detail = " · ".join(parts)
+                e.text = " · ".join([e.title + (f" ({solver})" if solver else ""), e.percent]
+                                    + [d for d in parts if d != solver])
         if self.outer is not None:
             stage, k, n, detail = self.outer
             e.outer = f"{OUTER_STAGES[stage]} {k} of {n}" + (f" · {detail}" if detail else "")
@@ -308,7 +408,7 @@ class RunProgress:
             return Estimate(None, None, False, "Failed: see the log", "Failed", "see the log")
         if self.finished and not self.open_stages:
             return Estimate(1.0, 0.0, False, "Finished", "Finished")
-        stage = STAGE_NAMES.get(self.stage, self.stage.replace("_", " ").capitalize()) if self.stage else ""
+        stage = stage_name(self.stage) if self.stage else ""
         s = self.solver
         if s is None:
             text = stage or ("Starting" if not self.done_stages else "Working")

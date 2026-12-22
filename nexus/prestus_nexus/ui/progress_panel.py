@@ -2,6 +2,9 @@
 
 - ProgressPanel: a compact card with the stage, the percentage, a bar, and one line of
   detail (solver, time left, temperature), plus a "Live view" button once frames exist.
+  Below, StageStrip: one segment per requested stage (done, current, to do) and the line
+  "Stage k of n · whole run (predicted) …". A stage whose solver reports no progress
+  (k-Wave MATLAB before its time estimate) is estimated from its predicted time.
   Used by the Run page (local runs) and the jobs view (the selected cluster job).
 - LiveViewPage: the Run section's "Live view" sub-tab, shown once a run has frames: the
   run's progress card and, filling the rest, the newest frame of each field that PRESTUS
@@ -17,12 +20,12 @@ import time
 from pathlib import Path
 from typing import Callable
 
-from PyQt6.QtCore import Qt, pyqtSignal
-from PyQt6.QtGui import QColor, QImage, QPalette, QPixmap
+from PyQt6.QtCore import QRectF, QSize, Qt, pyqtSignal
+from PyQt6.QtGui import QColor, QImage, QPainter, QPainterPath, QPalette, QPixmap
 from PyQt6.QtWidgets import (QFrame, QHBoxLayout, QLabel, QProgressBar, QPushButton,
                              QSizePolicy, QStackedWidget, QVBoxLayout, QWidget)
 
-from ..progress import RunProgress
+from ..progress import RunProgress, StageState
 from .tabbar import EmphasisTabBar
 
 FIELD_NAMES = {"acoustic": "Pressure", "thermal": "Temperature"}
@@ -78,6 +81,88 @@ def live_stage(p: RunProgress | None) -> str:
     return p.solver.stage
 
 
+class StageStrip(QWidget):
+    """The requested stages as equal segments: done filled, the current one filled to its
+    fraction and outlined, the rest empty. Each segment's tooltip names its stage."""
+
+    GAP, HEIGHT = 3, 8
+
+    def __init__(self, parent: QWidget | None = None):
+        super().__init__(parent)
+        self.stages: list[StageState] = []
+        self.setFixedHeight(self.HEIGHT + 2)
+        self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
+        self.setMouseTracking(True)
+
+    def sizeHint(self) -> QSize:                          # noqa: N802 (Qt)
+        return QSize(200, self.HEIGHT + 2)
+
+    def set_stages(self, stages: list[StageState]) -> None:
+        self.stages = list(stages)
+        self.setVisible(len(self.stages) > 1)
+        self.update()
+
+    def _rects(self) -> list[QRectF]:
+        n = len(self.stages)
+        if not n:
+            return []
+        w = (self.width() - self.GAP * (n - 1)) / n
+        return [QRectF(i * (w + self.GAP), 1, max(1.0, w), self.HEIGHT) for i in range(n)]
+
+    def event(self, ev) -> bool:                          # the tooltip of the segment under the mouse
+        from PyQt6.QtCore import QEvent
+        if ev.type() == QEvent.Type.ToolTip:
+            from PyQt6.QtWidgets import QToolTip
+            pos = ev.position() if hasattr(ev, "position") else ev.pos()
+            for st, r in zip(self.stages, self._rects()):
+                if r.left() - self.GAP <= pos.x() <= r.right() + self.GAP:
+                    state = {"done": "done", "current": "now", "todo": "to do"}[st.state]
+                    QToolTip.showText(ev.globalPos(), f"{st.name}: {state}", self)
+                    return True
+            QToolTip.hideText()
+            return True
+        return super().event(ev)
+
+    def paintEvent(self, _ev) -> None:                    # noqa: N802 (Qt)
+        from . import style
+        c = style.active()
+        qp = QPainter(self)
+        qp.setRenderHint(QPainter.RenderHint.Antialiasing)
+        qp.setPen(Qt.PenStyle.NoPen)
+        for st, r in zip(self.stages, self._rects()):
+            path = QPainterPath()
+            path.addRoundedRect(r, 2.5, 2.5)
+            if st.state == "done":
+                qp.fillPath(path, QColor(c["brand"]))
+                continue
+            qp.fillPath(path, QColor(c["brand_soft"] if st.state == "current" else c["line2"]))
+            if st.state == "current":
+                if st.fraction > 0:
+                    qp.save()
+                    qp.setClipPath(path)
+                    qp.fillRect(QRectF(r.left(), r.top(), r.width() * min(1.0, st.fraction), r.height()),
+                                QColor(c["brand"]))
+                    qp.restore()
+                pen_colour = QColor(c["brand"])
+                qp.setPen(pen_colour)
+                qp.drawPath(path)
+                qp.setPen(Qt.PenStyle.NoPen)
+        qp.end()
+
+
+def stage_line(stages: list[StageState], overall) -> str:
+    """'Stage 3 of 7 · whole run (predicted) ~38 % · about 2 min left'."""
+    parts = []
+    cur = [i for i, st in enumerate(stages) if st.state == "current"]
+    if len(stages) > 1 and cur:
+        parts.append(f"Stage {cur[-1] + 1} of {len(stages)}")
+    if overall is not None:
+        from ..progress import format_duration
+        frac, left = overall
+        parts.append(f"whole run (predicted) ~{100 * frac:.0f} % · about {format_duration(left)} left")
+    return " · ".join(parts)
+
+
 class ProgressPanel(QFrame):
     live_requested = pyqtSignal()
 
@@ -110,10 +195,13 @@ class ProgressPanel(QFrame):
         self.detail.setWordWrap(True)
         self.detail.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
         v.addWidget(self.detail)
-        self.whole = QLabel()                            # whole run, from the predicted stage times
+        self.strip = StageStrip()                        # the requested stages
+        v.addSpacing(2)
+        v.addWidget(self.strip)
+        self.whole = QLabel()                            # stage k of n, whole run from the predicted times
         self.whole.setObjectName("CardSub")
-        self.whole.setToolTip("The whole run, from the predicted time of each stage (Plan, 'Expected "
-                              "run load') and the progress of the current one.")
+        self.whole.setToolTip("Stages of this run. The whole run is estimated from the predicted time "
+                              "of each stage (Plan, 'Expected run load') and the progress of the current one.")
         v.addWidget(self.whole)
         self.warning = QLabel()                          # e.g. 'will not finish before the time limit'
         self.warning.setWordWrap(True)
@@ -124,6 +212,7 @@ class ProgressPanel(QFrame):
 
     def clear(self) -> None:
         self.frames, self.missing = {}, {}
+        self.strip.set_stages([])
         self.b_live.hide()
         self.warning.hide()
         self.setVisible(False)
@@ -145,7 +234,7 @@ class ProgressPanel(QFrame):
             self.clear()
             return
         self.setVisible(True)
-        est = p.estimate(now)
+        est = p.estimate(now, expected)
         if est.fraction is None and not (p.finished or p.failed):
             self.bar.setRange(0, 0)                      # busy: no fraction known
         else:
@@ -156,13 +245,19 @@ class ProgressPanel(QFrame):
         self.detail.setText(est.detail)
         self.detail.setVisible(bool(est.detail))
         self.overall = p.overall(expected, now)
-        if self.overall is not None and not (p.finished or p.failed):
-            from ..progress import format_duration
-            frac, left = self.overall
-            self.whole.setText(f"Whole run (predicted): ~{100 * frac:.0f} % · about {format_duration(left)} left")
-        self.whole.setVisible(self.overall is not None and not (p.finished or p.failed))
-        tip = ("Estimated from k-Wave's time estimate: k-Wave's MATLAB solvers print no "
-               "progress while they run." if est.estimated else "")
+        ended = p.finished or p.failed
+        stages = p.stages(expected, now) if expected else []   # the requested stages are known from the plan
+        self.strip.set_stages(stages if not ended else [])
+        line = stage_line(stages, self.overall if not ended else None) if not ended else ""
+        self.whole.setText(line)
+        self.whole.setVisible(bool(line))
+        if est.predicted:
+            tip = ("Estimated from the predicted time of this stage (Plan, 'Expected run load'): "
+                   "the solver reports no progress yet.")
+        elif est.estimated:
+            tip = "Estimated from k-Wave's time estimate: k-Wave's MATLAB solvers print no progress while they run."
+        else:
+            tip = ""
         done = [s for s in p.done_stages if s != "prestus_pipeline"]
         if done:
             tip += ("\n" if tip else "") + "Done: " + ", ".join(done)
@@ -321,10 +416,11 @@ class LiveViewPage(QWidget):
         self.source = None                # 'local', or the job id shown
 
     def show_run(self, source, p: RunProgress | None, now: float, heading: str,
-                 to_local: Callable[[str], str | None] | None = None) -> bool:
-        """Show this run; returns whether it has frames."""
+                 to_local: Callable[[str], str | None] | None = None,
+                 expected: dict | None = None) -> bool:
+        """Show this run (expected: predicted seconds per stage); returns whether it has frames."""
         self.source = source
-        self.card.show_progress(p, now, to_local)
+        self.card.show_progress(p, now, to_local, expected)
         self.card.b_live.hide()                       # this is the live view
         self.view.update_frames(self.card.frames, self.card.missing, live_stage(p), heading,
                                 p.temperature if p is not None else None)

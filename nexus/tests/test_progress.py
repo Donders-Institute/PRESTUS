@@ -593,7 +593,8 @@ def test_card_whole_run_line_and_timeout_warning(page):
     p = P.RunProgress.from_text("▶ prestus_pipeline [#1] x\n▶ acoustic [#1] x\n"
                                 f"[progress] acoustic 0/1 @{T0} solver cpp_gpu\n|    50%   |   10.0s  |   20.0s  | x |\n")
     card.show_progress(p, T0, expected={"acoustic": 40.0, "thermal": 60.0})
-    assert not card.whole.isHidden() and "Whole run (predicted): ~20 %" in card.whole.text()
+    assert not card.whole.isHidden() and card.whole.text() == "Stage 1 of 2 · whole run (predicted) ~20 % · about 1 min 20 s left"
+    assert [st.state for st in card.strip.stages] == ["current", "todo"] and not card.strip.isHidden()
     card.show_progress(p, T0)
     assert card.whole.isHidden()
     job = jobs.Job("9", "PS", "RUNNING", time_left="0:00:30")
@@ -647,3 +648,140 @@ def test_pressure_frame_colour_limits(clim, expected):
     im = canvas.figure.axes[0].images[0]
     assert im.get_clim() == pytest.approx(expected)
     assert im.get_extent() == pytest.approx((0, 1.0, 2.0, 0))        # mm, from spacing_mm
+
+
+# ── predicted stage progress and the stage strip ─────────────────────────
+EXPECTED = {"preproc": 100.0, "medium": 50.0, "acoustic": 300.0, "acoustic_analysis": 20.0, "thermal": 600.0}
+
+
+def _matlab_run() -> P.RunProgress:
+    """A live k-Wave MATLAB run before its time estimate (no progress printed yet)."""
+    p = P.RunProgress()
+    p.feed("▶ prestus_pipeline [#1] x\n▶ preproc [#1] x\n", T0 - 200)
+    p.feed("⏱ preproc 90.0s\n▶ medium [#1] x\n", T0 - 110)
+    p.feed("⏱ medium 40.0s\n▶ acoustic [#1] x\n", T0 - 70)
+    p.feed(f"[progress] acoustic 0/1 @{T0 - 60} solver matlab_cpu\n", T0 - 60)
+    return p
+
+
+def test_silent_solver_is_estimated_from_the_predicted_stage_time():
+    p = _matlab_run()
+    e = p.estimate(T0, EXPECTED)
+    assert e.predicted and e.estimated and e.fraction == pytest.approx(70 / 300)
+    assert e.percent == "~23 %" and e.detail == "k-Wave MATLAB, CPU · about 3 min 50 s left (predicted)"
+    # negative control: without a prediction the fraction stays unknown (busy bar)
+    bare = p.estimate(T0)
+    assert bare.fraction is None and not bare.predicted and "elapsed" in bare.detail
+    # the whole-run time left shrinks as the stage runs (it ignored the elapsed time before)
+    left = [p.overall(EXPECTED, T0 + dt)[1] for dt in (0, 60)]
+    assert left[0] - left[1] == pytest.approx(60)
+
+
+def test_solver_progress_wins_over_the_prediction():
+    p = _matlab_run()
+    p.feed("  precomputation completed in 0s\n  estimated simulation time 200s...\n", T0)
+    e = p.estimate(T0, EXPECTED)
+    assert not e.predicted and e.fraction == pytest.approx(60 / 200)
+
+
+def test_stage_past_its_prediction_stays_below_done():
+    p = _matlab_run()
+    e = p.estimate(T0 + 1000, EXPECTED)
+    assert e.fraction == P.PREDICTED_CAP and e.eta_s is None and "longer than predicted" in e.detail
+
+
+def test_log_read_later_has_no_start_for_stages_without_a_solver():
+    p = P.RunProgress.from_text("▶ prestus_pipeline [#1] x\n▶ preproc [#1] x\n")   # cluster log: no clock
+    assert p.estimate(T0, EXPECTED).fraction is None
+    q = P.RunProgress.from_text("▶ acoustic [#1] x\n" f"[progress] acoustic 0/1 @{T0 - 30} solver matlab_gpu\n")
+    assert q.estimate(T0, EXPECTED).fraction == pytest.approx(30 / 300)   # the solver line carries its epoch
+
+
+@pytest.mark.parametrize("now, states", [
+    (T0, ["done", "done", "current", "todo", "todo"]),
+    (None, ["done"] * 5),
+])
+def test_stages_in_pipeline_order(now, states):
+    p = _matlab_run()
+    if now is None:
+        p.feed("⏱ acoustic 1s\n▶ acoustic_analysis [#1] x\n⏱ acoustic_analysis 1s\n▶ thermal [#1] x\n"
+               "⏱ thermal 1s\n[PRESTUS Nexus] OK\n", T0)
+        p.open_stages = []
+    got = p.stages(dict(reversed(list(EXPECTED.items()))), now or T0)    # order of the plan does not matter
+    assert [st.label for st in got] == list(EXPECTED) and [st.state for st in got] == states
+
+
+def test_unknown_and_nested_stages_are_kept():
+    assert P.ordered_stages(["report", "zz_new", "pct", "segmentation", "prestus_pipeline"]) == \
+        ["segmentation", "pct", "report", "zz_new"]
+
+
+def test_card_shows_the_predicted_fraction_and_the_strip(page):
+    from prestus_nexus.ui.progress_panel import stage_line
+    card = page.progress_panel
+    card.show_progress(_matlab_run(), T0, expected=EXPECTED)
+    assert card.bar.maximum() == 1000 and card.bar.value() == int(1000 * 70 / 300)   # not the busy bar
+    assert card.percent.text() == "~23 %" and "predicted" in card.bar.toolTip()
+    assert [st.state for st in card.strip.stages] == ["done", "done", "current", "todo", "todo"]
+    assert card.whole.text().startswith("Stage 3 of 5 · whole run (predicted) ~")
+    card.show_progress(_matlab_run(), T0)                    # negative control: no plan, no strip
+    assert card.bar.maximum() == 0 and card.strip.isHidden() and card.whole.isHidden()
+    assert stage_line([], None) == ""
+
+
+# ── live view: the transducer as its bowl, the colour scale ──────────────
+@pytest.mark.parametrize("focus", [(10.0, 70.0), (40.0, 55.0), None])
+@pytest.mark.parametrize("geom, pieces", [
+    ({"aperture_mm": 64.0, "inner_mm": 0.0, "roc_mm": 63.2}, 1),     # CTX-like bowl
+    ({"aperture_mm": 64.0, "inner_mm": 20.0, "roc_mm": 63.2}, 2),    # central hole
+    ({"aperture_mm": 30.0, "inner_mm": 0.0, "roc_mm": 0.0}, 1),      # flat piston
+    ({"aperture_mm": 30.0, "inner_mm": 10.0, "roc_mm": 0.0}, 2),
+])
+def test_transducer_outline_geometry(geom, pieces, focus):
+    np = pytest.importorskip("numpy")
+    from prestus_nexus.ui.live_field import transducer_outline
+    apex = np.array([10.0, 2.0])
+    out = transducer_outline(apex, focus, geom)
+    assert len(out) == pieces
+    u = (np.array(focus) - apex if focus is not None else np.array([0.0, 1.0]))
+    u = u / np.linalg.norm(u)
+    pts = np.vstack(out)
+    r, d, inner = geom["roc_mm"], geom["aperture_mm"], geom["inner_mm"]
+    side = pts - apex - np.outer((pts - apex) @ u, u)          # distance from the beam axis
+    off = np.linalg.norm(side, axis=1)
+    assert off.max() == pytest.approx(d / 2) and off.min() == pytest.approx(inner / 2, abs=1e-6)
+    if r > 0:                                                   # on the sphere, opening towards the focus
+        assert np.linalg.norm(pts - (apex + r * u), axis=1) == pytest.approx(np.full(len(pts), r))
+        assert ((pts - apex) @ u).min() >= -1e-9
+    else:                                                       # flat: through the apex, across the axis
+        assert (pts - apex) @ u == pytest.approx(np.zeros(len(pts)), abs=1e-9)
+
+
+@pytest.mark.parametrize("geom", [{}, {"aperture_mm": 0}, {"aperture_mm": "x"}, None])
+def test_transducer_outline_needs_an_aperture(geom):
+    from prestus_nexus.ui.live_field import transducer_outline
+    assert transducer_outline((0, 0), (0, 10), geom or {}) == []
+
+
+@pytest.mark.parametrize("geom", [{"aperture_mm": 20.0, "inner_mm": 0.0, "roc_mm": 30.0}, {}])
+def test_temperature_frame_draws_the_bowl_or_the_marker(geom):
+    np = pytest.importorskip("numpy")
+    from PyQt6.QtWidgets import QApplication
+    app = QApplication.instance() or QApplication([])  # noqa: F841
+    from prestus_nexus.ui.live_field import FieldCanvas
+    meta = {"quantity": "temperature", "units": "°C", "spacing_mm": [1.0, 1.0],
+            "markers": {"trans": [20, 1], "focus": [20, 30]}, "transducer": geom}
+    canvas = FieldCanvas()
+    plane = np.full((40, 40), 37.0, dtype="<f4")
+    plane[0, 0] += 1e-5                                         # near-uniform: the start of heating
+    canvas.draw_frame(meta, plane)
+    ax = canvas.figure.axes[0]
+    labels = [ln.get_label() for ln in ax.lines]
+    assert ("^" in [ln.get_marker() for ln in ax.lines]) == (not geom)   # the marker only without geometry
+    assert "transducer" in labels and "focus" in labels
+    assert ax.get_xlim() == pytest.approx((0, 40)) and ax.get_ylim() == pytest.approx((40, 0))
+    lo, hi = ax.images[0].get_clim()
+    assert hi - lo == pytest.approx(0.1, rel=1e-3)               # no '1e-5 + 3.7e1' offset scale
+    cb_ax = ax.child_axes[0]                                    # the colour bar (inset)
+    canvas.figure.canvas.draw()
+    assert cb_ax.yaxis.get_major_formatter().get_offset() == ""

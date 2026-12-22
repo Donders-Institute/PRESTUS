@@ -389,6 +389,7 @@ if live_on
             live_meta.markers.(strrep(live_m{1}, '_pos', '')) = double(tr.(live_m{1})(live_axes)) - 1;
         end
     end
+    live_meta.transducer = live_view('transducer', parameters, tr);   % the Nexus draws the bowl
     live_view('data', parameters, 'thermal', live_plane, live_meta, true);
 end
 prestus_progress('thermal', 0, 1, 'solver kWaveDiffusion');

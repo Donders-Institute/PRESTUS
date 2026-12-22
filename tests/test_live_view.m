@@ -6,7 +6,8 @@ classdef (SharedTestFixtures = {prestus_paths}, TestTags = {'unit'}) test_live_v
 % so no frame is ever saved). With a figure open, 'stop' saves its last frame as a PNG; a
 % waitbar alone is not a frame (negative control). With a layout ('data mode'), the plotted
 % array is read from the figure's image in each k-Wave layout and saved as a data frame; after
-% k-Wave closed its figure, 'stop' writes the last plane read. No k-Wave run.
+% k-Wave closed its figure, 'stop' writes the last plane read. The 'transducer' action gives
+% the bowl geometry the Nexus draws. No k-Wave run.
 %
 % Run with:   results = runtests('tests/test_live_view.m');
 
@@ -116,6 +117,23 @@ classdef (SharedTestFixtures = {prestus_paths}, TestTags = {'unit'}) test_live_v
             tc.verifyTrue(isfile(js));
             m = jsondecode(fileread(js));
             tc.verifyEqual(m.max, 16);
+        end
+
+        function transducer_geometry_for_the_bowl(tc)
+            % The Nexus draws the bowl from aperture_mm, inner_mm, and roc_mm (0: flat)
+            tr = struct('type', 'annular', 'annular', struct('elem_od_mm', [32 64], ...
+                'elem_id_mm', [10 32], 'curv_radius_mm', 63.2));
+            g = live_view('transducer', tc.params, tr);
+            tc.verifyEqual([g.aperture_mm g.inner_mm g.roc_mm], [64 10 63.2]);
+            tr.annular.curv_radius_mm = Inf;              % plane piston
+            tc.verifyEqual(live_view('transducer', tc.params, tr).roc_mm, 0);
+            mx = struct('type', 'matrix', 'matrix', struct('outer_diameter_mm', 50, 'is_curved', false));
+            g = live_view('transducer', tc.params, mx);
+            tc.verifyEqual([g.aperture_mm g.inner_mm g.roc_mm], [50 0 0]);
+            % negative control: no aperture, no geometry (the Nexus keeps the marker)
+            tc.verifyEmpty(fieldnames(live_view('transducer', tc.params, struct('type', 'annular', ...
+                'annular', struct('curv_radius_mm', 60)))));
+            tc.verifyEqual(jsonencode(live_view('transducer', tc.params, struct())), '{}');
         end
     end
 
