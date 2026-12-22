@@ -125,9 +125,18 @@ def test_remote_adds_mounted_shares_as_mappings(study, monkeypatch):
     assert ["/Volumes/3000000.01-1", "/project/3000000.01"] in page.window.session.get(rmt.MAP_KEY)
 
 
-def test_save_to_cluster_home_moves_the_study_and_submits_from_there(study, monkeypatch):
+@pytest.mark.parametrize("local_only", ["default", "none"])
+def test_save_to_cluster_home_moves_the_study_and_submits_from_there(study, monkeypatch, local_only):
+    """Every path into the study folder moves, also one the plan keeps rather than blocks:
+    with no local-only prefixes (a Linux workstation, the cluster's /scratch), path.sim,
+    not made yet, is 'kept' while path.anat, which exists here, blocks."""
     from PyQt6.QtWidgets import QMessageBox
     page, folder, home = study
+    if local_only == "none":
+        monkeypatch.setattr(rmt, "LOCAL_ONLY", ())
+        r = rmt.RemoteHost("me@login", path_map=[(str(home), "/home/grp/me")])
+        kinds = {k: rmt.classify_value(r, k, page.model.get(k))[0] for k in ("path.sim", "path.anat")}
+        assert kinds == {"path.sim": "kept", "path.anat": "blocked"}    # the case that failed
     _mount_home(monkeypatch, home)
     shown, asked = _dialogs(monkeypatch, click=page.HOME_SAVE, answer=QMessageBox.StandardButton.Yes)
     calls = []

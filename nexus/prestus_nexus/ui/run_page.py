@@ -460,7 +460,7 @@ class RunPage(QWidget):
                 if home is None:
                     self._connect_cluster_home(r, runner=runner)
                     return None
-                return self.RETRY if self._save_to_cluster_home(home, plans[""].blocked) else None
+                return self.RETRY if self._save_to_cluster_home(home) else None
             if offer is None or clicked is not box.add_button:
                 return None
             self.r_map.add_row(*offer)
@@ -516,9 +516,9 @@ class RunPage(QWidget):
             return self.HOME_SAVE, home
         return (self.HOME_CONNECT, None) if sys.platform == "darwin" else None
 
-    def _save_to_cluster_home(self, home: tuple[str, str], blocked) -> bool:
+    def _save_to_cluster_home(self, home: tuple[str, str]) -> bool:
         """Save the open study to <home>/PRESTUS/<its folder name>, after saying so: the
-        blocked paths (all inside the study folder) move with it; the cluster-home folder
+        paths inside the study folder move with it; the cluster-home folder
         mapping is added. False if the user declines or the save fails (nothing changed)."""
         m = self.model
         local_home, remote_home = home
@@ -535,9 +535,25 @@ class RunPage(QWidget):
             "head models) on a project drive.")
         if answer != QMessageBox.StandardButton.Yes:
             return False
-        before = (m.path, m.unwritten, [(b.key, b.value) for b in blocked])
-        for b in blocked:
-            m.set(b.key, self._rebased(b.value, src, dest))
+        # every path into src moves, not only the blocked ones: an output folder not made
+        # yet (path.sim) is 'kept' by classify_paths on Linux, yet the cluster cannot see it
+        moves = []
+        for key, value in rmt._config_leaves(m):
+            if "(" in key:
+                continue
+            if isinstance(value, str):
+                new = self._rebased(value, src, dest)
+            elif isinstance(value, list) and value and all(isinstance(v, str) for v in value):
+                rebased = [self._rebased(v, src, dest) for v in value]
+                new = None if all(r is None for r in rebased) else \
+                    [r if r is not None else v for r, v in zip(rebased, value)]
+            else:
+                new = None
+            if new is not None:
+                moves.append((key, value, new))
+        before = (m.path, m.unwritten, [(key, value) for key, value, _ in moves])
+        for key, _value, new in moves:
+            m.set(key, new)
         m.path, m.unwritten = dest / m.path.name, True
         self.window.on_model_edited()
         if not self.window.save():
